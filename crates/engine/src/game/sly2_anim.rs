@@ -386,6 +386,20 @@ impl Sly2Anim {
         out
     }
 
+    /// The object a playback's object option names (its target, its clip), itself rather than its ID: a search for
+    /// the ID found the first copy's clip, not the playback's (m1_heist's valves share clip IDs 9216 and 88367).
+    pub fn object_option(&self, playback: Handle, option: u16) -> Option<Handle> {
+        if let Some(p) = self.machines.get(&playback.index()) {
+            return (option == opt::TARGET).then_some(p.target);
+        }
+        let c = self.clips.get(&playback.index())?;
+        match option {
+            opt::CLIP => Some(c.clip),
+            opt::CLIP_TARGET => Some(c.target),
+            _ => None,
+        }
+    }
+
     /// A playback option the store answers (module documentation), or `None`.
     pub fn get_option(&self, world: &World, playback: Handle, option: u16) -> Option<OptionValue> {
         let obj = |h: Handle| OptionValue::Int(world.sly2_id(h).unwrap_or(-1));

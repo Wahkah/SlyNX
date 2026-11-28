@@ -542,6 +542,8 @@ pub struct Sly2Guard {
     pub ballistic: bool,
     /// Seconds since it was knocked out (a swarming creature leaves the world after [`SWARMER_LINGER`]).
     pub down_for: f32,
+    /// Its knock-out has been told to the tasks (once; a reset keeps it, a release of its copy clears it).
+    pub ko_noticed: bool,
     /// An escort job (guards.md 4.4: script ID 970, m1_neela's chase), while it runs.
     pub escort: Option<Escort>,
     /// The task item in its pocket (option 309), until it is taken.
@@ -585,6 +587,7 @@ impl Sly2Guard {
             on_curve: false,
             ballistic: false,
             down_for: 0.0,
+            ko_noticed: false,
             escort: None,
             pocket_item: None,
             acting: None,
@@ -618,6 +621,26 @@ impl Sly2Guard {
         self.sight = 0;
         self.down_for = 0.0;
         self.commands = None;
+        self.ko_noticed = false;
+    }
+
+    /// A full reset (script ID 454, stream 330; guards.md 7): hit points and block back to their start values, every
+    /// AI job cleared (a knock-out included), its current place and heading its new home, its pocket refilled. The
+    /// knock-out notice is not re-armed. The caller raises script events 15 and 14 around it.
+    pub fn reset(&mut self, world: &World, h: Handle) {
+        let noticed = self.ko_noticed;
+        let fresh = Sly2Guard::new(world, h);
+        self.revive(world, h);
+        self.ko_noticed = noticed;
+        self.block = fresh.block;
+        self.pocket = fresh.pocket;
+        self.escort = None;
+        self.held = false;
+        self.flight = None;
+        if let Some(w) = world.world_transform(h) {
+            self.post = w.t;
+            self.yaw = crate::math::atan2(w.cols[0][1], w.cols[0][0]);
+        }
     }
 
     /// Knocked out.
@@ -843,8 +866,10 @@ impl Sly2Guard {
 
     fn knock_out(&mut self, cx: &mut Cx<'_>, by: Option<Handle>) {
         // Task event 24 with the creature (missions.md 4.3): a swarming creature killed by an accepted hit, a guard
-        // knocked out by the current player character; 23 for a guard knocked out by anything else. Once each.
-        if !self.knocked_out() {
+        // knocked out by the current player character; 23 for a guard knocked out by anything else. Once each: a
+        // reset (script ID 454) does not re-arm it, only a release of the copy does (guards.md 7).
+        if !self.knocked_out() && !self.ko_noticed {
+            self.ko_noticed = true;
             let by_player = by.is_some() && by == cx.world.player;
             let e = if self.swarmer || by_player { KILLED_BY_PLAYER } else { KILLED_OTHERWISE };
             super::sly2_props::send_task_event_from(cx.world, e, Some(cx.me));
@@ -1289,8 +1314,10 @@ impl ClassBehavior for Sly2Guard {
                 self.escort = None;
             }
         }
-        // An escorted character does not react to the player it walks with.
-        if self.escort.is_some() {
+        // An escorted character does not react to the player it walks with, nor does one running a list a sequence
+        // or script gave it (*stand-in*: its reaction job's handling of the player is not specified; m1_boss's 1732
+        // has the reset Dimitri walk lists 1726 to 1729 with Sly beside him).
+        if self.escort.is_some() || self.commands.as_ref().is_some_and(|c| c.told) {
             return;
         }
         // Sight (3).

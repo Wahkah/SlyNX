@@ -95,8 +95,11 @@ pub enum Request {
     Instance { placement: i32, take: bool },
     /// `0x13`: player `player`'s control goes to `object`.
     Control { object: i32, player: i32 },
-    /// `0x12`: activate `object` (scripts.md 7.3: by its class).
-    Activate { object: i32 },
+    /// `0x12`: activate `object` (scripts.md 7.3: by its class). Classes 33, 71 and 80 act with the run's target, a
+    /// character: here the first character among `users`, the context (`0x18`), the target (`0x14`) and the run's
+    /// object (−1 none). Working choice [I]: 2363 names door 93391 with `0x18` before it activates safe 15342 with
+    /// Bentley, the use point's user, as the character.
+    Activate { object: i32, users: [i32; 3] },
     /// `0x69`: return the player to the nearest suitable mission waypoint (scripts.md 7.3, interpretation).
     ReturnToWaypoint,
     /// `0x15`: call `script`'s module with message 4 and `value`; `copy` is the script object the run was started
@@ -122,6 +125,8 @@ pub struct View {
     pub plays: BTreeMap<i32, i32>,
     /// The tasks are being restored (task mode 1), for conditions 1889 and 1890.
     pub restoring: bool,
+    /// The objects an `0x12` activation keeps running (a clue screen open, a safe in use), by ID, for `0x51`.
+    pub busy: BTreeSet<i32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -145,6 +150,9 @@ enum Wait {
     /// `0x0D`: a rendezvous of the named runners, by meeting ID (missions.md 4.1a).
     Meet(Vec<i32>, i32),
     Runners(Vec<i32>),
+    /// `0x51`: an activated object, until it is no longer busy; the first frame always waits (the activation is
+    /// applied after the scripts' step).
+    Busy(i32, bool),
 }
 
 #[derive(Clone, Debug)]
@@ -458,6 +466,8 @@ impl Scripts {
             }
             Wait::Alarm(a, _) if !self.alarm_set_for(s.oid, *a) => Some(w.clone()),
             Wait::Runners(n) if s.runners.iter().any(|r| n.contains(&r.name) && !r.stack.is_empty()) => Some(w.clone()),
+            Wait::Busy(o, true) => Some(Wait::Busy(*o, false)),
+            Wait::Busy(o, false) if view.busy.contains(o) => Some(w.clone()),
             _ => None,
         }
     }
@@ -635,7 +645,12 @@ impl Scripts {
                     self.alarm_owners.remove(&word(&a, 0));
                 }
                 0x11 => {
-                    let script = word(&a, 0);
+                    // −1 names the script itself (working choice [I]: 2363 ends with `0x11 −1` after its task
+                    // requests, and otherwise loops on).
+                    let script = match word(&a, 0) {
+                        -1 => s.oid,
+                        w => w,
+                    };
                     self.running.retain(|x| x.oid != script);
                     self.stopped.insert(script);
                 }
@@ -694,7 +709,10 @@ impl Scripts {
                 0x68 => self.requests.push(Request::FireExit { exit: word(&a, 0), point: word(&a, 1) }),
                 0x14 => s.target = word(&a, 0),
                 0x18 => s.context = word(&a, 0),
-                0x12 => self.requests.push(Request::Activate { object: word(&a, 0) }),
+                0x12 => self
+                    .requests
+                    .push(Request::Activate { object: word(&a, 0), users: [s.context, s.target, s.object] }),
+                0x51 => r.wait = Some(Wait::Busy(word(&a, 0), true)),
                 0x69 => self.requests.push(Request::ReturnToWaypoint),
                 0x13 => {
                     self.requests.push(Request::Control { object: word(&a, 0), player: *a.get(4).unwrap_or(&0) as i32 })
@@ -737,6 +755,14 @@ impl Scripts {
                     }
                 }
                 0x55 | 0x56 => {}
+                // A sound on an object (scripts.md 7.2a), kept by the runner until it retires or `0x44` stops it:
+                // the command scripts play no sounds here, so both are taken without effect.
+                0x43 | 0x44 => {}
+                // A prize (scripts.md 7.2a: animation, prize object, value; 2363's `(7335, 139920, 1180)`): the
+                // animation is the character's, and character clips from scripts are not played here (as `0x16`);
+                // what the prize gives is not in the specs, so no reward is made [I]. The script removes the prize
+                // itself.
+                0x2E => {}
                 // The binocucom (interactables.md 5a): the character (24 Sly), the object looked at (the eleventh
                 // word; working reading of the layout).
                 0x46 => {

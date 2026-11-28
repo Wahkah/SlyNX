@@ -49,7 +49,7 @@ sources:
     what: SafeHouse @ c70803ce, Sly2-Release/aijobs.cpp (the proximity job), launcher.cpp (method 970)
     used_for: section 4.4 [R]
 reviewed_by: pending
-date: 2026-11-26
+date: 2026-11-27
 ---
 
 # Sly 2 guards and swarming creatures
@@ -418,6 +418,30 @@ spider mini (13179, 0.5 s), cobra and tentacle (65388, 1.6667 s), bear (17901, 3
 state machine 122437), Jean Bison (19643 → 32389, 2.0 s; 32373 → 32387, 0.6667 s; vehicles-and-minigames.md 7.5).
 
 ## 7. Being hit and knocked out
+
+- **Script ID 454: the full reset, which also revives** (added 2026-11-27). On guards and other enemy characters
+  (classes 58, 59 and the rest of 56–67), script ID 454 is stream option 330 (handler `0x00103FE8` → `0x00206820`)
+  [D for the calls]. It:
+  1. raises script event 15 on the guard;
+  2. runs the guard's reset (vtable slot 26);
+  3. raises script event 14.
+
+  The reset [R]:
+  - restores the hit points (+0x33C from the starting +0x338) and the block;
+  - clears every AI job (a knockout job included) and the state mask;
+  - makes the guard's current place and heading its home;
+  - re-adds the gang to its detector;
+  - refills its pocket and pushes a fresh reaction job (`0x9C`).
+
+  So a knocked-out guard is standing and ready again. One thing is **not** re-armed: the one-time knockout notice
+  (the flag that sends task event 23/24), which only the copy's release clears. A guard reset this way does not
+  report a second knockout unless it is released and leased again [R].
+- **Lists from sequences need the reaction job.** Command 711 and script ID 441 give a guard a command list by sending
+  its reaction job (`0x9C`) message 5 [R]. A knocked-out guard is held by its knockout job until it recovers or is
+  reset, so it does not run a list it is given [I].
+  - That is why the boss sequences reset the guard first. In row 2, sequence 1732's start calls Dimitri's 454, and the
+    sequence then gives him lists 1726–1729 with command 711 and waits for signal 123960 [D for the commands; the
+    454 call as reported].
 
 - **Hit points**: option 254 sets the starting value. **Every guard template sets 40** [D]. Swarmers: chopper 15,
   spider 10, cobra and tentacle 5, mole 0, goat 30, goose 60, monkey, pelican, rat, ratso and wolf 40 [D]. Each hit

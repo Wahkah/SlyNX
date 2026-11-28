@@ -264,6 +264,12 @@ impl WorldHost<'_> {
             if let Some(v) = self.job_option(object, option) {
                 return v;
             }
+            // A playback's target or clip (script ID 250 on a clip playback): the object itself.
+            if let Some(h) = self.obj(object)
+                && let Some(o) = self.world.sly2.as_deref().and_then(|l| l.anim.object_option(h, option))
+            {
+                return Value::Object(Some(o.to_script()));
+            }
             if let Some(h) = self.obj(object)
                 && let Some(v) = self.world.sly2.as_deref().and_then(|l| l.anim.get_option(self.world, h, option))
             {
@@ -578,7 +584,24 @@ impl WorldHost<'_> {
             // 1019 (1175) also needs a single-root prefab: one top-level object (the rat pool 125315).
             let single = placed.is_some_and(|(_, tops, _)| tops == 1);
             let can_take = single && if held && !fixed { grade >= 3 } else { grade >= 2 };
-            if option == LEASE_TAKE && !can_take {
+            // *Stand-in* (the pools' sizes are not traced, classes/placement.md 2.1): a fixed placement nested in a
+            // character's copy (class 56 and derived: the swarming rat's ammo placements 19815 and 19872) has no spare
+            // copy for 1019. Taken, the siege generator's leases went to them and only three of its nine spawns were
+            // rats. (A generator's own rat pool, 125315, nested in the generator's copy, is still leased.)
+            // Any ancestor a character: the copy's root may have been detached from its placement by a spawn.
+            let nested = fixed && {
+                let mut at = self.world.parent(h);
+                let mut found = false;
+                while let Some(a) = at {
+                    if self.world.class(a).is_some_and(|c| crate::world::sly2::is_a(c, 56)) {
+                        found = true;
+                        break;
+                    }
+                    at = self.world.parent(a);
+                }
+                found
+            };
+            if option == LEASE_TAKE && (!can_take || nested) {
                 return Some(Value::Object(None));
             }
             if option == LEASE_OF && grade < 1 {
@@ -686,6 +709,23 @@ impl WorldHost<'_> {
                 .zip(crate::behavior::sly2_props::volume_box(self.world, h))
                 .is_some_and(|(p, b)| crate::behavior::sly2_props::in_volume(&b, p));
             return Some(Value::Bool(inside));
+        }
+        // Object-model hook: script ID 454 (stream option 330) on a guard or character (class 56 and derived) is a
+        // full reset (guards.md 7): event 15, the reset (which revives a knocked-out guard), event 14 (m1_boss's 1732
+        // resets the knocked-out Dimitri, then gives him lists).
+        if option == GUARD_RESET
+            && args.is_empty()
+            && let Some(h) =
+                self.obj(object).filter(|&h| self.world.class(h).is_some_and(|c| crate::world::sly2::is_a(c, 56)))
+        {
+            self.world.raise(h, 15, alloc::vec::Vec::new());
+            let mut b = self.world.take_behavior(h.index());
+            if let crate::behavior::Behavior::Sly2Guard(g) = &mut b {
+                g.reset(self.world, h);
+            }
+            self.world.put_behavior(h.index(), b);
+            self.world.raise(h, 14, alloc::vec::Vec::new());
+            return Some(Value::Void);
         }
         // Object-model hook: script ID 939 (stream option 1051) on Murray (class 54) has him take Bentley up ready to
         // throw (missions.md 4.3: 1895's state 1), done by the gang.
@@ -1047,6 +1087,8 @@ const LEASE_OF: u16 = 1177;
 const LEASE_EVENT: u32 = 14;
 /// A fixed placement (its copy kept out of the world as a pool; classes/placement.md 2.1).
 const FIXED_PLACEMENT: u16 = 1178;
+/// A guard's full reset (script ID 454).
+const GUARD_RESET: u16 = 330;
 /// Murray takes Bentley up to throw (script ID 939).
 const HOLD_BENTLEY: u16 = 1051;
 /// The in-world flag (script ID 41).

@@ -839,6 +839,14 @@ I where marked]:
   - **The blockers:** the job (2187, v_macro module 40) answers task event 29 from a class-21 trigger whose
     placement row is one of the blockers 139453 to 139459 by starting script **2188** (the boss's taunt lines 1616
     to 1621), unless the game's 283 says otherwise. An exit (class 24) raising 29 calls the job's 1263.
+  - **What gives list 2218 to the boss:** script 2216's own module (v_macro module 49). On event 5 (2216
+    starting) it calls job 2187's **2687**, which takes the boss from pool 139446 and places him, and then 2649.
+    On event 4, raised by 2216's closing **`0x15 −1`**, it calls the job's **2068 with 2218**, which is
+    `((op117 boss 485) list-2218 Sly)`: the boss is given the list, with Sly as its target [D]. No option or list
+    names 2218, because the ID is passed by this module.
+  - **Replacing a running list** goes through the guard's AI job of kind 200 (`0x00198540`, message {5, list}).
+    Whether the old list's module gets event 3 when it is replaced was **not traced** [I: the list modules'
+    events 2 / 3 match "list taken / list ended"].
   - Job methods registered for the chase include **2687** (take the boss from pool 139446 and place him at
     waypoint 139447, 200 above), 2068 (the boss's 485 toward an object and Sly), 2689 (a lerp), 2690 (the boss
     instance), 2683 / 2685 (take / give back the guards 139440 and 139441), and 2691 / 2692 (the same for
@@ -859,6 +867,102 @@ I where marked]:
   ([../sly2/interactables.md](../sly2/interactables.md) 3.2) [R]. After the last event the part raises event 5,
   which is the trigger above. The part's own option values could not be read with the tools here (its 49 KB body
   defeats the end-anchored reader), so **the number of hits is open**.
+
+**m1_disguise (job 2352, v_ext and v_apt): gates passed in disguise, apartment puzzles as Bentley** [D; I
+where marked]:
+
+- **Worlds and characters:** the intro and the gates are in v_ext (world 3) as **Sly (24)**; the apartment tasks
+  are in **v_apt (world 5)** as **Bentley (25)**.
+- **Task chain:**
+  1. 2353 `intro` (waypoint 140822, checkpoint 140823; script 2354), whose successors are 2355 `use_disguise_remind`
+     (script 2356) and 2357;
+  2. 2357 `gate1_pass` (switches in 140824; script 2358), then 2361 `apt1_intro` (v_apt, checkpoint 139910;
+     2362), 2364 `apt1_puzzle`, 2365 `apt1_complete` (1399; 2366) and 2368 `gate1_complete` (v_ext; 2369);
+  3. 2371 `gate2_pass` (140829; 2372), then 2375 `apt2_intro` (2376), 2378 `apt2_puzzle`, 2379 `apt2_complete`
+     (1399; 2380) and 2382 `gate2_complete` (2383);
+  4. 2385 `gate3_pass_initial` (140833; 2386), then 2388 `gate3_pass_final` (140834; 2389), 2393 `apt3_intro`
+     (checkpoint 140036; 2394), 2396 `apt3_puzzle`, 2397 `apt3_alarm` (1399; 2398) and onward to 2400.
+- **The job's module** (v_macro module 84), as decoded:
+  - **Gates:** the job pairs gate objects with tasks: (139877 2357), (139878 2371), (139879 2385) and
+    (139879 2388). On **task event 80** whose object is the gate's current instance (`(op117 (op33 gate) 1208)`)
+    it requests that gate task **→ 4 (make current)**. *Interpretation:* code 80 is a guard at the gate
+    accepting the disguise [I].
+  - On task event **16** from one of those gate instances, in v_ext, it calls the job's **1259 with 1223**:
+    the failure line [I: the disguise seen through].
+  - **Disguise:** custom methods 2707 / 2708 (v_ext) take and give back an instance from a pool passed in.
+    While a disguise is on, object 93167 is hidden. On leaving (event 23) Sly's 466 and 389 are reset and script
+    2401 is stopped.
+  - **Apartments (v_ext → v_apt):** on task event 29 from an exit (class 24) with mode 903 = 3, while one of
+    the puzzle tasks 2364 / 2378 / 2396 is available, it calls the job's 1263. On task event 78 in v_apt, entering
+    139884 / 139885 / 139886 while the matching puzzle task is not yet current calls the game object's 1002
+    with that object. The puzzles' own state machines are driven by their tasks' 1417 (93391 / 93417 / 140048 on
+    93392: 13758 in states 0 / 1, 93409 in 2 / 3).
+- **The gate scripts** (decoded):
+  - **2358 (gate 1), 2372 (gate 2) and 2389 (gate 3, final):**
+    1. the gate's lines (1191 …, 1195 …, 1202 …);
+    2. the gate guard (139877 / 139878 / 139879) gets a command list (2359 / 2373 / 2390);
+    3. hook 139895, then a wait for **alarm 139896** (presumably set by that list when the guard steps aside [I]);
+    4. **player 0 is given Bentley** (`0x13` (25, 0)) and more lines play;
+    5. **the gate task → 2**, and **exit 2048** fires to v_apt at the apartment's point (139910, 139967 or
+       140036).
+  - **2386 (gate 3, first try)** plays lines 1215 to 1222 and then requests **2385 → 5** (stop being current):
+    the guard turns Sly away once. That re-evaluates 2385's successor 2388 [I].
+- **Task event 80** is broadcast from `0x0018BB20`, at `0x0018BE98`. That routine is a 14-state routine of the
+  **task / job base** [X]: its callers are `0x0018B700` and `0x0018B780`, which are vtable slots 62 / 63 of jobs
+  (class 168) and 116 / 117 of tasks (class 169), and `0x0018B828`. Which state raises 80, and what object it
+  carries, was not settled. *Interpretation:* the gate guard accepting Sly's disguise [I]. The job
+  requires the event's object to be the gate guard's current instance.
+- **Game-object method 1002** (stream option 1002, handler `0x0010AE38` → `0x001B6E58`, the reference's
+  ShowJtAura) **shows Sly's highlight ("aura") on the object passed**. The job uses it for the safe-house door
+  15152 in v_ext and for the puzzle entrances 139884 to 139886 in v_apt, on task event 78 [X for the routine;
+  I for "highlight"].
+- **The apartment puzzles (v_apt, as Bentley)** [D; apartment 1 decoded, apartments 2 and 3 assumed alike]:
+  - Bentley uses the use point **139916** (class 33, switched in by 2364's 1416), which runs script **2363**. That
+    script removes 139916, plays line 1167 and loops:
+    1. **Stage 1:** the player is held; cameras, and the door state machine 93392 on 93391 → 13758. Bentley
+       walks up. The hold is released, then hook 93395 (the game's 290 with 36). Then:
+       - **`0x12` activates 139918** (class **71**, `v_apt_disguise`, with Bentley as the run's character, scripts.md
+         7.3);
+       - screen object **93397** (class 158) is shown (`0x1A`);
+       - the script waits on `0x51` until 139918 finishes, then hides 93397 and runs hook 93398.
+       - Then, if 139918's **1189** is false (class 71's stream option 1256, a bool at +0x1C0: "failed" [I]),
+         stage 2 follows; otherwise a retry camera plays and the loop starts again.
+    2. **Stage 2:** state machine 93392 → 93402, cameras and Bentley's animation, the hold released. Then **`0x12`
+       activates 15342**, the wall safe of `h_wall_safe` (class **80**, the safe controller of
+       pickpocket-and-pickups.md 6.1), and the script waits for it to finish.
+       - If its **1189** is false (class 80's stream option 1609, bool at +0x1D0, "failed" [I]): sound 490, the prize
+         139920 is added, **player 0 is given Bentley** (`0x13`), the door goes to **93409** (open), the prize is
+         awarded (`0x2E` (7335, 139920, 1180)) and removed, and then **2364 → 2**, **2365 → 4 (make current)** and
+         the script stops.
+       - Otherwise a retry camera plays and the loop goes on.
+  - The safe combinations are in the v_apt placement blocks: **113, 968 and 479** for the three apartments
+    (pickpocket-and-pickups.md 6.1).
+  - **Class 71, stage 1: a screen the player reads and then closes** [X]. Its activation (`0x001E8E40`) stores
+    the user (+0x190) and enters state 0 (`0x001E8E60`). That gives **player 0's control to the class-71 object**
+    and shows its screen object (option **1255**, a class-158 screen at +0x1BC, through vtable slot 56, the 1149
+    "show").
+    - While in state 0, the update (`0x001E8D80`) runs the screen logic (`0x001E8F38`) and tests buttons
+      `0x30` (`0x001A7A80`, 0.15 s). On a press it stores **`pressed & 0x10`** in +0x1C0, which is **1189**, and
+      goes to state 1.
+    - State 1 gives control back to the user, hides the screen (slot 54), and clears its fields.
+    - So **1189 is set when the player leaves with button `0x10`** (*Triangle* [I], back out: retry). Leaving
+      with `0x20` (*Circle* [I]) leaves it 0, which counts as done.
+    - *Interpretation:* the screen shows a clue, presumably the safe's combination (113 / 968 / 479), which
+      Bentley then dials in stage 2 [I]. Group `h_hangar_b_roster` uses the same class for a roster screen.
+    - Hooks 93405 / 93406 start and stop Bentley's effect 7295 around it.
+- **Back from the apartment** [D, partial]. Script 2366 (2365's) plays a camera the first time and line 1168, then
+  requests 2365 → 2. It fires no exit, and no exit option, 1416 or 489 request in v_apt names 2368. 2368
+  (`gate1_complete`, world 3, checkpoint 140828, Sly) has no 1399. **What takes Bentley back to v_ext and makes
+  2368 current is open.** Candidates:
+  - the apartment's own exit (a class-24 exit back to v_ext, fired by walking out, whose arrival point would be
+    2368's checkpoint 140828);
+  - the carried task key at the v_ext world start (conditions.md 3.1, missions 4.1a step 2).
+
+  Neither was traced to 2368.
+- **Open:** the disguise mechanic itself (putting it on with 2707 / 2708 and what it changes), and how the
+  task-base routine's state that raises event 80 relates to the gate guard. Both were not resolved after a
+  dedicated pass. Their state machines are set by their 1417, and their
+  triggers 139916 / 139971 / 140046 are switched in by their 1416.
 
 **Clearing the job and task keys** [X]:
 

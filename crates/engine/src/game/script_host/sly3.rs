@@ -130,6 +130,10 @@ const TAKE: u16 = 1283;
 const LOCK_ROW: u16 = 1285;
 const UNLOCK_ROW: u16 = 1286;
 const GIVE_BACK: u16 = 1287;
+/// Script ID 1208 (stream 1284), on a placement or its copy root: the placement's current instance, which
+/// m1_disguise's job compares with task event 80's object (missions.md 4.1a). Working choice [I]: the instance last
+/// taken from the placement's pool when there is one, else the placement's own copy root; none once given back.
+const CURRENT_INSTANCE: u16 = 1284;
 /// Script ID 33 (stream 19, value type 0x2008): the object's placement row object, the copy's anchor (missions.md
 /// 4.1a), which holds the turf-war enemies' per-spawn properties 2664 to 2675.
 const PLACEMENT_OF: u16 = 19;
@@ -139,6 +143,15 @@ const PLACEMENT_OF: u16 = 19;
 const GUARD_GIVE_LIST: u16 = 334;
 const GUARD_STOP_LIST: u16 = 335;
 const GUARD_RUNS: u16 = 336;
+/// Script ID 485 (stream 358 on classes 58 and 62; 62 is m1_run's lion boss) (missions.md 4.1a): give a command list with a target,
+/// two arguments, as `(op117 boss 485) 2218 Sly` from job 2187's 2068. Working choice [I]: the list is given as 461
+/// gives one; the target is not kept (the list's commands name their own objects).
+const GUARD_GIVE_TARGETED: u16 = 358;
+/// Script ID 1189 ("failed", missions.md 4.1a): class 71's stream 1256 (the clue screen left with Triangle) and class
+/// 80's stream 1609 (the safe left with Triangle), from `World::shared.sly3_failed`.
+const CLUE_FAILED: (i16, u16) = (71, 1256);
+const SAFE_FAILED: (i16, u16) = (80, 1609);
+const TARGETED_GUARD_CLASS: i16 = 62;
 /// Script ID 552 (stream 442) on a projectile (classes 89 to 92): its shooter (missions.md 4.1a), kept in
 /// `World::shared.sly3_shooters` by the launcher.
 const SHOOTER: u16 = 442;
@@ -329,6 +342,24 @@ impl WorldHost<'_> {
         // A task's mode (mode 3, a silent change, raises no events, so scripts never see it).
         if option == task_method::MODE && self.world.class(h) == Some(TASK_CLASS) {
             return Some(Value::Int(i32::from(self.world.shared.sly3_restore_mode)));
+        }
+        // A placement's current instance (1208, above).
+        if option == CURRENT_INSTANCE {
+            let placement =
+                if self.world.class(h) == Some(PLACEMENT_CLASS) { Some(h) } else { self.sly3_placement_of(h) };
+            if let Some(ps) = placement.and_then(|p| self.world.slot(p)) {
+                let taken = self.world.shared.sly3_instance_of.iter().filter(|e| *e.1 == ps).map(|e| *e.0).max();
+                let got = taken
+                    .or_else(|| self.sly3_copy_root(ps))
+                    .filter(|s| !self.world.shared.sly3_given_back.contains(s))
+                    .and_then(|s| self.world.handle(s));
+                return Some(Value::Object(got.map(Handle::to_script)));
+            }
+        }
+        // Whether an activated clue screen or safe was left with Triangle (1189).
+        if self.world.class(h).is_some_and(|c| [CLUE_FAILED, SAFE_FAILED].contains(&(c, option))) {
+            let slot = self.world.slot(h)?;
+            return Some(Value::Bool(self.world.shared.sly3_failed.contains(&slot)));
         }
         // Whether the object is the one with an ID (or a copy of it): same object ID. Adding to and removing from the
         // world. Whether its class derives from another. Re-parenting.
@@ -572,6 +603,21 @@ impl WorldHost<'_> {
             }
             let given = list;
             self.world.shared.sly3_guard_commands.push((h, given));
+            return Some(Value::Void);
+        }
+        // A list given with a target (485, above).
+        if option == GUARD_GIVE_TARGETED {
+            let h = self.obj(object)?;
+            if !matches!(self.world.class(h), Some(GUARD_CLASS | TARGETED_GUARD_CLASS)) {
+                return None;
+            }
+            let list = match args.first() {
+                Some(Value::Object(Some(o))) => self.obj(*o),
+                _ => None,
+            };
+            if list.is_some() {
+                self.world.shared.sly3_guard_commands.push((h, list));
+            }
             return Some(Value::Void);
         }
         // The placement methods on a placement or its copy root (missions.md 4.1a). Take gives a free pooled copy of

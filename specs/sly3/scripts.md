@@ -530,6 +530,18 @@ waits until the segment retracts.
 *Interpretation:* `0x69` **returns the player to the nearest suitable mission waypoint**. It is a reset used after
 falls and failed sections [I]. The record field names are not established.
 
+### 7.2a Commands `0x2E` and `0x43` [X; R for argument names]
+
+- **`0x2E` (`www`: animation, prize object, value)** awards a **prize**: the handler (`0x00227C64`) finds the
+  objects and calls `0x00154EF0`, the reference's StartPrizeInteract. In 2363 it is `0x2E (7335, 139920, 1180)`:
+  Bentley's prize animation 7335 on the prize placement 139920, with 1180 [I: the third word's meaning]. Then
+  the script removes the prize.
+- **`0x43` (sound, object, fall-off start, fall-off end, three floats)** **plays a sound on an object**. The handler
+  (`0x0022846C`) calls `0x0025DB38` (GSoundPitchOffset in the reference's map; the reference's PlayAsegaSound),
+  and the runner keeps the sound, so it is stopped when the runner retires (7.3a). The three floats are volume,
+  pitch offset and a third value [R]. In 2363 it is `0x43 (490, 93391, 300, 3000, 0, 0, 1.0)`: sound 490 at the
+  door. `0x44` stops it.
+
 ### 7.3a When a script ends, and what a runner releases [X]
 
 - **A runner retires** when it runs past its last command and is not waiting (`0x00226D00`), when `0x0B` retires

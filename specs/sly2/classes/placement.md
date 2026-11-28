@@ -25,7 +25,7 @@ sources:
   - kind: reference-project
     what: sly2-decomp @ 33e2bab9, nonmatching and src/new_1c90d0 (lease routines)
     used_for: what the lease routines do (section 2.1) [R]
-date: 2026-11-26
+date: 2026-11-27
 ---
 
 # Prefab placement layout (Sly 2)
@@ -153,6 +153,24 @@ after the instances that copy placements use). Its grade is:
 - "The copy must not be in the world" is close to this. The exact rule also covers locks (grade 0), and a non-fixed
   placement can only take back its own copy.
 - In row 7, a class-79 placement that auto-leased at load, and whose copy is in the world, therefore fails 1019.
+
+**Placements inside a copy** (added 2026-11-27). A package's own records can include placements, for example records
+nested in a character's solid body. The same rule applies to them: only the **fresh** ones become class-6 objects, one
+per loaded instance of the package. They hang below that instance, so a class search under an ancestor (op120) does
+return them [R for the search, D for the records].
+
+- Example: the swarming rat's package `npc_swarmer_rat` (root 125317, row 2) holds 27 nested placements [D].
+  - 25 of them are copy placements of unshared effect packages (`explode_…`, `pe_…`, `aim_manager_guard_pebble`,
+    `pickpocket_item_dispenser`, `dazed_birds_circling`). They are not objects.
+  - Two are fresh placements of shared single-root packages: **19815** (`rock_throw_ammo`, its root bound to module 1
+    of the rat package) and **19872** (`pipe_bomb_throw_ammo`). Both set option 1178 = 1 (fixed).
+  - So each rat copy adds **two** class-6 objects to a search, not three.
+- 1019 on such a nested ammo placement passes the single-root test. Being fixed, it then searches its package's
+  spare copies and succeeds if one is unheld, or held with all its objects removed (grade 2 or more) [R]. Nothing in
+  the lease routines excludes it.
+- So a spawner's list can hold ammo placements, and an attempt that reaches one can lease ammo when a spare ammo copy
+  is free [I]. In practice the rats' throws hold the ammo copies, so whether this happens depends on the pool sizes and
+  on the list order, which follows the class lists' order [I]. Those were not traced.
 
 **Automatic leases and option 1178** (script ID 1022, field +0xE4, a flag) [D for the test, R for the rest].
 

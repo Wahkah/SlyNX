@@ -507,9 +507,25 @@ impl ClassBehavior for Safe {
     fn update(&mut self, cx: &mut Cx<'_>) {
         let input = if self.state == 2 { SafeInput::from_frame(&cx.world.shared.input) } else { SafeInput::default() };
         let rng = &mut *cx.rng;
+        let was = self.state;
         let sounds = self.step(cx.dt, &input, || (rng.next_u32() % 10) as u8);
         for s in sounds {
             cx.world.play_sound(s, Some(cx.me));
+        }
+        // Leaving use (solved, or Triangle through state 3): no longer busy for the scripts; leaving with Triangle
+        // sets 1189 (+0x1D0, set by state 3).
+        if was == 2
+            && self.state != 2
+            && let Some(slot) = cx.world.slot(cx.me)
+        {
+            cx.world.shared.sly3_busy.remove(&slot);
+            if self.left {
+                cx.world.shared.sly3_failed.insert(slot);
+            }
+            // Control goes back to the user (the crew: no object drives).
+            if cx.world.shared.driving == Some(cx.me) {
+                cx.world.shared.driving = None;
+            }
         }
     }
 
@@ -521,6 +537,16 @@ impl ClassBehavior for Safe {
                     _ => None,
                 });
                 self.enter(2);
+                // Working choice [I]: a new use clears the last one's leaving flag (1189).
+                self.left = false;
+                self.solved = false;
+                if let Some(slot) = world.slot(me) {
+                    world.shared.sly3_busy.insert(slot);
+                    world.shared.sly3_failed.remove(&slot);
+                }
+                // The safe takes player 0's control while in use (leaving state 2 hands it back), as `0x13` hands
+                // control over, so the user stands still while the stick turns the dials.
+                world.shared.driving = Some(me);
             }
             opt::SAFE_RESET => self.reset(),
             opt::SAFE_SNAP => self.snap(),

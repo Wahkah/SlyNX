@@ -2077,14 +2077,43 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
     pursuer moves onto it, with none it stops at the edge. The route's toss fetches Murray to a free rat within 4,000
     of the volume (they wait at the ledge above the water main);
   - route: a boss (classes 59 to 68) is attacked until the next play rather than for 3 s;
-  - still forced in `m1_heist`: 1896 (the pipe-room valves: each use plays a turn clip whose timed type-12 events
-    step the valve's 1737 through module 181 or 183 on event 4 of the clip playback, which is not raised, and the
-    handler reads script ID 250 of the playback, not specified) and the siege 1911 (Sly plays it and the generator
-    spawns its 9, but the route fights two and then finds none in the world). 1895 is done by play only when prop
-    123934 survives until then: until 1895's state 1 sets its bytes nothing seals it (1895's state-0 handler does not
-    run at a world start here), and in some runs an attack near it in 1893's fight breaks it early, so its request
-    for 1895 is refused and 1895 is forced. `m1_boss` (1929): Dimitri is active and pursues; the route does not knock
-    him out yet;
+  - clip playbacks raise script event 4 with the value of each timed type-12 event their clip fires
+    (`sly2_commands::clip_value_events`, animation.md 2): the clip's module answers, with the playback as its object.
+    A playback's object options (its clip, script ID 250 = option 116, and its target) answer the objects themselves
+    (`Sly2Anim::object_option`): a search for the ID found the first copy's clip, so every valve's turn moved the
+    first valve;
+  - route: the valve puzzle (`sly2_turn_valve`; missions.md 4.3, 1896): the module whose recompute asks for the task
+    gives the pipes (pipe, level) and links (from, valve, direction, to, sign); every ±1 setting of the valves is
+    simulated, and Bentley turns the first valve whose sign is wrong (put beside its spot on the side it answers and
+    using it, a stand-in for walking up and pressing Circle; a use flips the valve, its sequence's clip stepping 1737
+    ten times by 0.2). All five flip and 1896 is done by play;
+  - route: no creature within 1,500 of a prop that asks for a task not available yet is fought (props start
+    unsealed, interactables.md 3.2; 123934, which asks for 1895, stands by 1893's fight), so 1895 is done by play;
+  - script ID 454 (option 330) on a guard is a full reset (guards.md 7; `Sly2Guard::reset`): script event 15, hit
+    points and block back to their start values, every job cleared (a knock-out included), its place and heading its
+    new home, its pocket refilled, then event 14. The knock-out's task event is not re-armed (`ko_noticed`; a
+    release of the copy clears it). A list a sequence or script gives a guard that is up takes it out of a pursuit
+    (its reaction job's message 5), and a guard running such a list does not react to the player (*stand-in*: the
+    reaction job's handling is not specified). m1_boss's 1732 resets the knocked-out Dimitri and walks him through
+    lists 1726 to 1729, and 1931 is done by play;
+  - route: an attack ends when another task becomes current (the fight's attacks went on into the closing scene);
+  - the siege 1911: the generator's candidates (op120 class 6 under 141788) are the four rat placements 141790 to
+    141796 and, inside each rat copy, the fresh fixed placements nested in it (the ammo placements 19815 and 19872,
+    and 693 in a nested package). *Stand-in* (the pools' sizes are not traced, classes/placement.md 2.1): 1019 on a
+    fixed placement with a character (class 56 and derived) among its ancestors fails, so the generator's leases go
+    to rats; 1911 is done by play. In the run with it, `m1_waterpump`'s toss (1884) did not finish: the one rat
+    out keeps hitting Murray, who stays in his hit reaction and does not lift it (the route's toss is fragile; the
+    spawn order changed). The route's toss now waits out Murray's hit reaction, puts him behind the creature
+    (`SLY2_TOSS_BEHIND`) while it faces him, and round it while he is off the ground (a seam that is no floor to the
+    gang); 24 tosses a run. Murray then lifts and throws, and the rat lands in the water main and leaves the world,
+    but 1884 still does not finish: only the pool's one rat (#423) comes out, leased again after each toss;
+  - **handover (open)**: with the nested-placement stand-in, `m1_waterpump`'s generator 17346 leases only pool 125315's
+    one rat, again and again, and the water main's count does not reach its five (four tosses did it before the
+    stand-in, when the generator also leased the placements nested in the pool's rat). Next: read how the water main
+    counts (volume 125273's module and option 447, its first object) and whether it counts the same rat twice, and
+    whether the generator's nested candidates there were what brought further rats; the probe's `PROBE_VARS` reads a
+    module's variables (`Interpreter::lookup_for`). The rest of episode 1 plays by play (12 jobs, 1911 and 1931
+    included) when 1884 is forced;
   - the route's toss: Murray waits on a floor 1,000 from the volume toward where the creature was loaded, for the
     rats that pursue him, or is put beside a free one on a floor within 2,000 of the volume; the nearest free one in
     reach he turns to and lifts, then he steers the aim onto the volume and throws; a toss lasts up to 20 s and holds
@@ -3199,11 +3228,60 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
             attacks; it breaks at once (1301.8 s). 2210 and 2212 follow (1316.2 s; trigger 140689 completes 2212),
             then `t1_run_chase_intro` (2214, 1326.3 s): its script 2216 starts the chase director 2217 and requests
             2214 → 2.
-          - Stop: `t1_run_chase` (2220) is available, has no script, and nothing names it; 2217 waits on alarm 139527
-            (and its runner 139523 on 139524). What makes 2220 current, what sets the alarms and what completes the
-            chase are open (missions.md 4.1a).
+          - The chase (2220, completed from state 1, never current): the lion boss runs his route list 2218. The guard
+            lists' runner (`game::sly3::guards`) now takes 733 (a message: script event 4 on the list's object with
+            the value; 2218's module sets the director 2217's alarms from them and, on 50261, completes 2220 when
+            player 0 is inside volume 139532), 736 (go to an object, walked at the runner's speed; its speed argument
+            is not read [I]) and 740 (jumps and rails, walked to). A list given to a guard raises event 2 on the
+            list's object, one stopped or run to its end event 3; a list replaced by another raises none [I] (the
+            lion's idle list 2235 answers 3 by being given again).
+          - 2218 reaches the boss through 2216's own module (missions.md 4.1a): on event 4 (raised by 2216's closing
+            `0x15 −1`) it calls job 2187's 2068 with 2218, which calls the boss's 485 with 2218 and Sly. Script ID 485
+            (stream 358 on class 62) gives a list with a target; working choice [I]: the list is given as 461 gives one
+            and the target is not kept (2218's commands name their own objects).
+          - A task made current also runs the task events queued with the change before its script's first step
+            (another task's event 24, which may stop a script: the lion's idle loop 2233 in m1_follow).
+          - The boss is the instance job 2187's 2687 takes from placement 139446 (class 62, under the placement,
+            whose transform turns it). The guard lists' walk puts a guard of a class other than 58 under a placement
+            through the placement's transform; the class-58 guards keep the local rule (working choice [I]: the
+            turf-war enemies' walks were made with it and stall in battle 2 with the world rule).
+          - Route: Sly is kept 300 units behind the guard running 2218 along his way, put there twice a second (no
+            path-finding). The boss runs his route from 1361.9 s; 2220 → 2 at 1510.1 s; `t1_run_complete` (2221)
+            plays and m1_run ends (1523.0 s). The walk to the next job's waypoint begins m1_disguise at
+            `t1_disguise_intro` (2353, 1533.1 s).
           - `smoke_sly3_job` asserts 2171 with `SLYNX_ROUTE_SECONDS` of 1,150 or more and 2184 with 1,190 or more
             (the long release run).
+      38. m1_disguise (job 2352; missions.md 4.1a, stand-ins [I] where marked):
+          - Gates (`game::sly3::disguise`): the job's module makes a gate task current on task event 80 whose object
+            is the gate guard's current instance (`(op117 (op33 gate) 1208)`). Script ID 1208 (stream 1284, on a
+            placement or, through the placement fallback, its copy root) is the placement's current instance:
+            working choice [I], the instance last taken from its pool, else its own copy root, none once given back.
+          - Stand-in [I] (open: what raises event 80, and the disguise itself, methods 2707 / 2708): while a gate
+            task (2357, 2371, 2385, 2388) is available and the player is Sly within 400 units of the gate guard
+            (139877, 139878, 139879), task event 80 is raised once with the guard. Sly counts as disguised
+            throughout the job.
+          - Script ID 485 (give a list with a target) is mapped on class 58 too (stream 358), and is taken there.
+          - `0x12` on a clue screen (class 71, `game::sly3::clue`) or a safe (class 80) acts with the run's target, a
+            character: the first character among the context (`0x18`), the target (`0x14`) and the run's object
+            (working choice [I]: 2363 names door 93391 with `0x18` before it activates safe 15342 for Bentley); a
+            crew member's owner code (24 to 26, a use point's user) names that member.
+            The clue screen takes player 0's control and shows its screen (option 1255); Triangle or Circle closes
+            it, Triangle setting its 1189 (stream 1256). The safe takes control while in use and gives it back on
+            leaving; leaving with Triangle sets its 1189 (stream 1609); a new use clears it [I]. Both are busy for
+            the scripts while open (`World::shared.sly3_busy`, `sly3_failed`).
+          - `0x51` waits while the named object is busy (missions.md 4.1a: 2363 waits on 139918 and 15342); the
+            first frame always waits, as the activation is applied after the scripts' step [I].
+          - Game method 1002 (the highlight on the puzzle entrances) is not drawn.
+          - `0x11 −1` stops the script itself [I] (2363 ends so after its task requests). `0x43` / `0x44` (a sound
+            on an object, scripts.md 7.2a) and `0x2E` (a prize: the character's animation, not played here; what the
+            prize gives is not in the specs, so no reward is made [I]) are taken without effect.
+          - Open: the way back to v_ext after 2365 (missions.md 4.1a). v_apt's class-24 objects are only the
+            script-fired exits (2045 to 2053, 2135, 2226, 2417: no position, no volume), and 2368's checkpoint 140828
+            is not in v_apt, so the route stops there (1606.9 s; 2365 at state 2, 2368 available).
+          - Route: closes a clue screen with Circle and dials a safe in use to its combination (each dial up its
+            digit's number of times, then right to the next, a move a second; the safe opens when the dials match).
+            Gate 1 passes at 1536.8 s, v_apt loads at 1549.7 s, the clue closes at 1566.0 s, the safe is dialled to
+            1, 1, 3 from 1568.5 s and 2365 is current at 1576.8 s.
       - Module frames (scripts.md 7.4): each object attaches with its copy's ordinal within its group
         (`World::sly3_copy_ordinals`, through `world::sly2::copy_ordinals` and `script::Interpreter::attach_copy`):
         a group's first copy keeps the module frame of the load, every further copy gets a clone (bindings copied,

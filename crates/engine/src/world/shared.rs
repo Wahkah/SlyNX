@@ -259,6 +259,12 @@ pub struct Shared {
     /// Sly 3 hook: the guard command lists running, by (guard slot, list ID), mirrored by the session for script ID
     /// 463 on a guard.
     pub sly3_guard_runs: alloc::collections::BTreeSet<(u32, i32)>,
+    /// Sly 3 hook (missions.md 4.1a, the apartment puzzles): objects activated by `0x12` that are still running (a
+    /// clue screen of class 71 open, a safe of class 80 in use), by slot, for the scripts' wait on them.
+    pub sly3_busy: alloc::collections::BTreeSet<u32>,
+    /// Sly 3 hook (missions.md 4.1a): the activated objects left with Triangle, by slot: their 1189 ("failed": class
+    /// 71's stream 1256, class 80's stream 1609).
+    pub sly3_failed: alloc::collections::BTreeSet<u32>,
     /// Sly 3 hook (missions.md 4.1a): whether the tasks are in mode 1 (the restore and world-start step 2, until step
     /// 3 runs); scripts read a task's mode as script ID 1280 (stream 1411): 1 then, else 0 (live play).
     pub sly3_restore_mode: bool,
@@ -423,6 +429,8 @@ impl Default for Shared {
             sly3_shooters: BTreeMap::new(),
             sly3_guard_commands: Vec::new(),
             sly3_guard_runs: alloc::collections::BTreeSet::new(),
+            sly3_busy: alloc::collections::BTreeSet::new(),
+            sly3_failed: alloc::collections::BTreeSet::new(),
             sly3_restore_mode: false,
             sly3_script_starts: Vec::new(),
             sly3_script_stops: Vec::new(),

@@ -562,6 +562,118 @@ fn knockout_input(
     Some(sly2_attack_input(k))
 }
 
+/// How far behind the lion boss the route keeps Sly in the chase.
+const CHASE_BEHIND: f32 = 300.0;
+
+/// m1_run's chase (missions.md 4.1a): while the boss runs his route list (2218) and the chase
+/// task (2220) is available, the route keeps Sly [`CHASE_BEHIND`] behind him along the way he is moving, put there
+/// twice a second (no path-finding), so Sly is inside volume 139532 when the route's last message (50261) asks.
+fn chase_input(
+    s: &mut game::sly3::Sly3Session<NullBackend, DiscFile>,
+    f: u32,
+    journal: &mut Vec<String>,
+    state: &mut (Option<[f32; 3]>, bool),
+) -> Option<FrameInput> {
+    // m1_run's chase task, the lion boss and his route list (missions.md 4.1a).
+    const TASK: i32 = 2220;
+    const ROUTE: i32 = 2218;
+    let time = f as f32 / FPS as f32;
+    if s.jobs.as_ref().and_then(|j| j.task_state(TASK)) != Some(1) {
+        if state.1 {
+            state.1 = false;
+            journal.push(format!(
+                "{time:.1} s: chase over (2220 state {:?})",
+                s.jobs.as_ref().and_then(|j| j.task_state(TASK))
+            ));
+        }
+        return None;
+    }
+    let g = s.game.as_mut()?;
+    // The guard running the route: the instance job 2187's 2687 takes from placement 139446.
+    let boss = s.guards.iter().find(|r| r.list == ROUTE)?.guard;
+    if !state.1 {
+        state.1 = true;
+        journal.push(format!("{time:.1} s: chasing the boss (Sly kept {CHASE_BEHIND} behind him, no path-finding)"));
+    }
+    let at = g.world.position(boss)?;
+    let last = state.0.replace(at).unwrap_or(at);
+    if f.is_multiple_of(FPS / 2) {
+        let (dx, dy) = (at[0] - last[0], at[1] - last[1]);
+        let l = (dx * dx + dy * dy).sqrt();
+        let (ux, uy) = if l > 1e-3 { (dx / l, dy / l) } else { (1.0, 0.0) };
+        let floor = [at[0] - ux * CHASE_BEHIND, at[1] - uy * CHASE_BEHIND, at[2] + 5.0];
+        let to = engine::math::Affine { cols: [[ux, uy, 0.0], [-uy, ux, 0.0], [0.0, 0.0, 1.0]], t: floor };
+        g.systems.player.place(&mut g.world, to);
+    }
+    Some(FrameInput::default())
+}
+
+/// Seconds between the route's moves on a safe's dials (each waits for the tumbler to rest).
+const DIAL_STEP: f32 = 1.0;
+
+/// m1_disguise's apartment puzzles (missions.md 4.1a; pickpocket-and-pickups.md 6.1). An open clue screen (class 71,
+/// `game::sly3::clue`) is closed with Circle half a second after it opens. A safe in use (class 80, busy in
+/// `World::shared.sly3_busy`) is dialled to its combination (option 1606): its digits go to the dials from the last
+/// backwards, each dial starts at 0 (the safe is never scrambled: 1607 is never set), so the route turns each dial up
+/// its digit's number of times and moves right to the next, one move every [`DIAL_STEP`]; the safe opens as soon as
+/// the dials match (1608).
+fn apartment_input(
+    s: &mut game::sly3::Sly3Session<NullBackend, DiscFile>,
+    f: u32,
+    journal: &mut Vec<String>,
+    state: &mut (Option<u32>, Vec<[f32; 2]>),
+) -> Option<FrameInput> {
+    use engine::behavior::sly3::devices::opt;
+    let time = f as f32 / FPS as f32;
+    if let Some(c) = s.clue.as_ref() {
+        if c.open >= 0.5 {
+            journal.push(format!("{time:.1} s: clue screen closed with Circle"));
+            return Some(FrameInput {
+                pressed: platform_api::Buttons::A.0,
+                buttons: platform_api::Buttons::A.0,
+                ..FrameInput::default()
+            });
+        }
+        return Some(FrameInput::default());
+    }
+    let g = s.game.as_ref()?;
+    let Some(safe) =
+        g.world.shared.sly3_busy.iter().filter_map(|&k| g.world.handle(k)).find(|&h| g.world.class(h) == Some(80))
+    else {
+        state.0 = None;
+        return None;
+    };
+    if state.0.is_none() {
+        let o = g.world.options(safe)?;
+        let dials = o.all(opt::SAFE_TUMBLER).count();
+        let mut n = o.i32(opt::SAFE_COMBINATION).unwrap_or(0).max(0);
+        let mut wanted = vec![0; dials];
+        for w in wanted.iter_mut().rev() {
+            *w = n % 10;
+            n /= 10;
+        }
+        let mut moves = Vec::new();
+        for (i, &w) in wanted.iter().enumerate() {
+            if i > 0 {
+                moves.push([1.0, 0.0]);
+            }
+            moves.extend(core::iter::repeat_n([0.0, 1.0], w as usize));
+        }
+        journal.push(format!("{time:.1} s: dialling the safe to {wanted:?}"));
+        *state = (Some(f), moves);
+    }
+    let start = state.0?;
+    let step = (DIAL_STEP * FPS as f32) as u32;
+    let since = f - start;
+    let mut input = FrameInput::default();
+    if since.is_multiple_of(step)
+        && let Some(m) = state.1.get((since / step) as usize)
+    {
+        input.left = *m;
+    }
+    Some(input)
+}
+
 /// m1_run's opera sign (missions.md 4.1a): `t1_run_gauntlet` (2208) becomes current when the sign's breakable part
 /// 158868 (class 111) breaks, its prop model's event 5. While 2208 is available, the route puts Sly beside the part
 /// once a second (no path-finding; it is up on a roof) and jumps and attacks (Cross, then Square), which reaches it
@@ -1097,6 +1209,9 @@ pub fn run_sly3_job(cfg: &Config) -> JobRun {
     let mut balling = Balling::default();
     // m1_run's opera sign: since which frame the route has been knocking it.
     let mut breaking: Option<u32> = None;
+    // m1_run's chase: the boss's last position seen, and whether the chase was journalled.
+    let mut chasing: (Option<[f32; 3]>, bool) = (None, false);
+    let mut dialling: (Option<u32>, Vec<[f32; 2]>) = (None, Vec::new());
     // The frame of the last load into another world, the character's height just after it, and since when the route
     // has had nothing to do.
     let mut loaded: Option<u32> = None;
@@ -1218,6 +1333,12 @@ pub fn run_sly3_job(cfg: &Config) -> JobRun {
             input = i;
         }
         if let Some(i) = prop_input(&mut s, f, &mut journal, &mut breaking) {
+            input = i;
+        }
+        if let Some(i) = chase_input(&mut s, f, &mut journal, &mut chasing) {
+            input = i;
+        }
+        if let Some(i) = apartment_input(&mut s, f, &mut journal, &mut dialling) {
             input = i;
         }
         s.update(&input, 1.0 / FPS as f32);
@@ -1770,6 +1891,9 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
     let mut in_follow = false;
     let mut trail: Vec<[f32; 3]> = Vec::new();
     let mut attack_from: Option<u32> = None;
+    // The task current when the attack started: the attack ends when another becomes current (m1_boss: the fight's
+    // attacks went on into the closing scene and broke it).
+    let mut attack_task: Option<usize> = None;
     let mut attack_target: Option<engine::object::Handle> = None;
     let mut photo_from: Option<(u32, engine::object::Handle)> = None;
     let mut toss: Option<(u32, engine::object::Handle, engine::object::Handle)> = None;
@@ -1824,7 +1948,8 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             // A boss (classes 59 to 68) is fought until the next play (m1_boss: Dimitri takes 36 of Sly's strikes).
             let boss =
                 attack_target.and_then(|h| s.game.as_ref()?.world.class(h)).is_some_and(|c| (59..=68).contains(&c));
-            k < if boss { SLY2_STALL_AFTER as u32 * FPS } else { 3 * FPS }
+            let same_task = sly2_jobs(&s).and_then(|j| j.current) == attack_task;
+            same_task && k < if boss { SLY2_STALL_AFTER as u32 * FPS } else { 3 * FPS }
         }) {
             // Each jump starts beside the target again (it moves; no path-finding).
             if k % FPS == 0
@@ -2077,6 +2202,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                     // Brief settle, then the attack.
                     hold_until = f + FPS / 2;
                     attack_from = Some(hold_until);
+                    attack_task = sly2_jobs(&s).and_then(|j| j.current);
                 }
                 continue;
             }
@@ -2380,6 +2506,10 @@ fn sly2_play_by_script(
     attack: &mut Option<engine::object::Handle>,
 ) -> Option<String> {
     use engine::behavior::Behavior;
+    // A valve puzzle that finishes the task: Bentley turns the valves whose setting is wrong (m1_heist's pipe room).
+    if let Some(what) = sly2_turn_valve(s, id) {
+        return Some(what);
+    }
     // A running sequence waits for a signal (629) that a volume's script sends on entry (640): the player walks in
     // (row 0: 1674 waits for 152661 from volume 150308).
     let waited: Vec<i32> = {
@@ -2525,12 +2655,31 @@ fn sly2_play_by_script(
                 })
         })
     });
+    // Props that ask for a task not available yet would break for nothing (interactables.md 3.2: a reactive prop
+    // starts unsealed; m1_heist's 123934, which asks for 1895, stands by 1893's fight): no creature near one is
+    // fought.
+    let early_props: Vec<[f32; 3]> = {
+        let j = sly2_jobs(s);
+        w.handles()
+            .filter(|&h| w.in_world(h))
+            .filter(|&h| {
+                matches!(w.behavior(h), Some(Behavior::Sly2Prop(p)) if !p.done()
+                    && p.events.iter().flat_map(|e| &e.items).any(|i| matches!(i,
+                        engine::behavior::sly2_props::Item::Task(t, _)
+                            if j.and_then(|j| j.graph.task_ids.get(t).map(|&k| j.states[k])).is_some_and(|st| st < 1))))
+            })
+            .filter_map(|h| w.position(h))
+            .collect()
+    };
     let creature = || {
         if !by_job && !counts_kills {
             return None;
         }
         w.handles()
             .filter(|&h| w.in_world(h))
+            .filter(|&h| {
+                w.position(h).is_some_and(|c| early_props.iter().all(|&p| d2(p, c) > SLY2_PROP_CLEAR * SLY2_PROP_CLEAR))
+            })
             .filter(|&h| {
                 matches!(w.behavior(h), Some(Behavior::Sly2Guard(g))
                     if ((by_job && g.swarmer) || counts_kills) && !g.knocked_out() && g.escort.is_none())
@@ -2629,6 +2778,7 @@ fn sly2_toss_input(s: &mut Sly2, k: u32, c: engine::object::Handle, v: engine::o
         return FrameInput::default();
     };
     let (state, carrying, me, aim, my_yaw) = (m.state, m.carrying, m.position, m.aim, m.yaw);
+    let grounded = m.grounded;
     // Wedged in the air in a hit reaction (between two steep surfaces near the generator, neither counting as
     // ground, his reaction never ends): put back on his spot, as a player would steer out.
     let wedged = state == murray::DAMAGE && !m.grounded && m.state_time > SLY2_TOSS_WEDGED;
@@ -2707,8 +2857,30 @@ fn sly2_toss_input(s: &mut Sly2, k: u32, c: engine::object::Handle, v: engine::o
             place(s, spot[0], spot[1], yaw, post[2]);
             return FrameInput::default();
         }
-        let Some((_, p)) = near else { return FrameInput::default() };
+        let Some((rat, p)) = near else { return FrameInput::default() };
+        // Off the ground beside it (a seam that is no floor to the gang: he hops in place and never lifts): put on
+        // another side of it, going round it a step each second.
+        if !grounded && k % FPS == 15 && k > FPS {
+            let a = (k / FPS) as f32 * std::f32::consts::FRAC_PI_4;
+            let (x, y) = (p[0] + a.cos() * SLY2_TOSS_BEHIND, p[1] + a.sin() * SLY2_TOSS_BEHIND);
+            place(s, x, y, (p[1] - y).atan2(p[0] - x), p[2]);
+            return FrameInput::default();
+        }
+        // A hit reaction is waited out (a rat that faces him keeps hitting him, and he never lifts it).
         if !ready {
+            return FrameInput::default();
+        }
+        // Behind it first, facing it (out of its strikes' angle; no path-finding): put SLY2_TOSS_BEHIND behind the
+        // creature's heading, once a second while it faces him.
+        let rat_yaw = guard(rat).map_or(0.0, |gd| gd.yaw);
+        let (bx, by) = (p[0] - rat_yaw.cos() * SLY2_TOSS_BEHIND, p[1] - rat_yaw.sin() * SLY2_TOSS_BEHIND);
+        let facing_me = {
+            let to_me = (me[1] - p[1]).atan2(me[0] - p[0]);
+            ((to_me - rat_yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI).abs()
+                < std::f32::consts::FRAC_PI_2
+        };
+        if facing_me && k % FPS == 5 {
+            place(s, bx, by, rat_yaw, p[2]);
             return FrameInput::default();
         }
         // Turned to it where he stands (the lift takes what is within 0.5 rad of his heading).
@@ -2769,6 +2941,108 @@ fn sly2_toss_input(s: &mut Sly2, k: u32, c: engine::object::Handle, v: engine::o
         _ => FrameInput::default(),
     }
 }
+
+/// The numbers of a quoted list of lists in a definition's text, `(quote ((a b ...) (c d ...)))`, if every inner
+/// list has `width` integers.
+fn quoted_rows(text: &str, width: usize) -> Option<Vec<Vec<i32>>> {
+    let inner = text.strip_prefix("(quote (")?.strip_suffix("))")?;
+    let rows: Vec<Vec<i32>> = inner
+        .split(')')
+        .map(|r| r.trim().trim_start_matches('('))
+        .filter(|r| !r.is_empty())
+        .map(|r| r.split_whitespace().filter_map(|x| x.parse().ok()).collect::<Vec<i32>>())
+        .collect();
+    (!rows.is_empty() && rows.iter().all(|r| r.len() == width)).then_some(rows)
+}
+
+/// The valve puzzle for task `id` (missions.md 4.3, `t1_heist_piperoom`): the module whose recompute asks for the
+/// task holds pipe levels (pipe, level) and links (from pipe, valve, direction, to pipe, sign); each link adds the
+/// from pipe's level times max(0, the valve's 1737 × direction) times the sign to the to pipe, in order; the task is
+/// done when the pipe its test reads is above 0.5. Every setting of ±1 for the valves is tried, and Bentley turns
+/// the first valve whose sign is wrong: put beside its spot on the side the spot answers (its +x) and using it (a
+/// stand-in for walking up and pressing Circle; each use flips the valve: from +1 its sequence turns it to −1, and
+/// back). Returns the play, if one is made.
+fn sly2_turn_valve(s: &mut Sly2, id: i32) -> Option<String> {
+    use engine::game::systems::PlayerSystem;
+    let g = s.game.as_ref()?;
+    let interp = g.scripts()?;
+    let p = interp.program();
+    let w = &g.world;
+    let needle = id.to_string();
+    let module = (0..p.module_count()).find(|&m| {
+        p.definitions(m).iter().any(|&(_, n)| {
+            let t = format!("{}", p.display(n));
+            names_literal(&t, &needle) && t.contains("1738")
+        })
+    })?;
+    let texts: Vec<String> = p.definitions(module).iter().map(|&(_, n)| format!("{}", p.display(n))).collect();
+    let pipes = texts.iter().find_map(|t| quoted_rows(t, 2))?;
+    let links = texts.iter().find_map(|t| quoted_rows(t, 5))?;
+    let recompute = texts.iter().find(|t| names_literal(t, &needle))?;
+    let target = pipes.iter().map(|r| r[0]).rev().find(|pid| recompute.contains(&format!("(op115 {pid} ")))?;
+    let mut valves: Vec<i32> = links.iter().map(|l| l[1]).collect();
+    valves.sort_unstable();
+    valves.dedup();
+    // A valve's root: the object of its placement's copy that holds 1737; its spot: the interaction spot (class 35)
+    // whose copy that root is in.
+    let root_of = |v: i32| {
+        let pl = w.find_sly2_id(v, None)?;
+        engine::behavior::sly2_commands::placed_root(w, pl)
+    };
+    let setting = |h: engine::object::Handle| match interp.custom_property(h.to_script(), 1737) {
+        Some(script::Value::Float(x)) => Some(*x),
+        Some(script::Value::Int(x)) => Some(*x as f32),
+        _ => None,
+    };
+    let now: Vec<(i32, engine::object::Handle, f32)> = valves
+        .iter()
+        .filter_map(|&v| Some((v, root_of(v)?, 0.0)))
+        .filter_map(|(v, r, _)| Some((v, r, setting(r)?)))
+        .collect();
+    if now.len() != valves.len() {
+        return None;
+    }
+    let level = |signs: &[f32]| {
+        let mut lv: std::collections::BTreeMap<i32, f32> = pipes.iter().map(|r| (r[0], r[1] as f32)).collect();
+        for l in &links {
+            let k = valves.iter().position(|&v| v == l[1]).unwrap_or(0);
+            let open = (signs[k] * l[2] as f32).max(0.0);
+            let add = lv.get(&l[0]).copied().unwrap_or(0.0) * open * l[4] as f32;
+            *lv.entry(l[3]).or_insert(0.0) += add;
+        }
+        lv.get(&target).copied().unwrap_or(0.0)
+    };
+    let n = valves.len();
+    let best = (0..1u32 << n)
+        .map(|m| (0..n).map(|i| if m >> i & 1 == 1 { 1.0 } else { -1.0 }).collect::<Vec<f32>>())
+        .max_by(|a, b| level(a).total_cmp(&level(b)))?;
+    if level(&best) <= 0.5 {
+        return None;
+    }
+    let (vid, root, _) =
+        *now.iter().enumerate().find(|(i, (_, _, x))| (x.signum() > 0.0) != (best[*i] > 0.0)).map(|(_, v)| v)?;
+    let copy = |h: engine::object::Handle| w.sly2_object(h).map(|o| o.copy);
+    let spot = w.handles().find(|&h| w.class(h) == Some(35) && copy(h).is_some() && copy(h) == copy(root))?;
+    let at = w.world_transform(spot)?.transform_point([SLY2_VALVE_SIDE, 0.0, 0.0]);
+    let bentley = w.handles().find(|&h| w.class(h) == Some(55) && w.in_world(h))?;
+    let g = s.game.as_mut()?;
+    if let Some(gang) = g.systems.player.gang_mut() {
+        gang.switch_to(engine::gang::Who::Bentley);
+    }
+    let to = engine::math::Affine { cols: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], t: at };
+    g.systems.player.place(&mut g.world, to);
+    if let Some(gang) = g.systems.player.gang_mut()
+        && let Some(b) = gang.get_mut(engine::gang::Who::Bentley)
+    {
+        b.position = at;
+    }
+    g.world.set_world_transform(bentley, to);
+    engine::behavior::sly2_commands::use_spot(&mut g.world, spot, Some(bentley));
+    Some(format!("turned valve {vid} with spot {:?} as Bentley", g.world.sly2_id(spot)))
+}
+
+/// See [`sly2_turn_valve`]: how far to the side the spot answers Bentley stands.
+const SLY2_VALVE_SIDE: f32 = 80.0;
 
 /// A Bentley toss for task `id` (missions.md 4.3, 1895): a reactive prop the task's script names that takes thrown
 /// objects (contact kind 0x100) and not strikes. Returns (Bentley, the prop).
@@ -2865,11 +3139,16 @@ const SLY2_BENTLEY_TOSSES_MAX: u32 = 4;
 /// See [`sly2_bentley_toss_input`]: how far from the prop Murray throws Bentley from.
 const SLY2_BENTLEY_TOSS_FROM: f32 = 700.0;
 
+/// See [`sly2_play_by_script`]: how far a fought creature must be from a prop that asks for a task not available yet.
+const SLY2_PROP_CLEAR: f32 = 1500.0;
+
 /// See [`sly2_toss_input`]: how far from the volume a creature may be for Murray to be put beside it (pursuers stop
 /// at edges, so a rat waits on the ledge above the water main).
 const SLY2_TOSS_FETCH: f32 = 4000.0;
 /// How long one toss play lasts: the creatures pursuing Murray may come from far.
 const SLY2_TOSS_WINDOW: u32 = 20 * FPS;
+/// See [`sly2_toss_input`]: how far behind the creature Murray is put to lift it.
+const SLY2_TOSS_BEHIND: f32 = 120.0;
 /// See [`sly2_toss_input`]: how near the creature Murray must be to lift it.
 const SLY2_TOSS_REACH: f32 = 250.0;
 /// See [`sly2_toss_input`]: how far below the creature's height Murray may fall before he is put back.
@@ -3049,7 +3328,7 @@ const SLY2_TOSS_RANGE: f32 = 1500.0;
 /// See [`sly2_toss_input`]: how far from the volume Murray is carried to throw when he is beyond the range.
 const SLY2_TOSS_DISTANCE: f32 = 1000.0;
 /// The most tosses one run plays.
-const SLY2_TOSSES_MAX: u32 = 12;
+const SLY2_TOSSES_MAX: u32 = 24;
 
 fn d2(a: [f32; 3], b: [f32; 3]) -> f32 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)

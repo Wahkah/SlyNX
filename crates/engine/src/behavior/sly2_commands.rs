@@ -163,6 +163,34 @@ pub fn clip_object_events(world: &mut World) {
     }
 }
 
+/// The clip event type that carries a value for the playback's script (animation.md 2).
+pub const EVENT_VALUE: i8 = 12;
+/// The script event a playback raises for a type-12 clip event (animation.md 2).
+pub const PLAYBACK_VALUE: u32 = 4;
+
+/// Raises script event 4 with its value on the playback for each type-12 event the clips fired this frame
+/// (animation.md 2: the clip's module answers, called with the playback; m1_heist's valve clips 9216 and 88367 step
+/// their valve's 1737 by ±0.2). Call after the poses are stepped.
+pub fn clip_value_events(world: &mut World) {
+    let Some(level) = world.sly2.as_deref() else { return };
+    let mut todo: Vec<(Handle, i32)> = Vec::new();
+    for e in &level.poser.fired {
+        if e.kind != EVENT_VALUE {
+            continue;
+        }
+        let Some(ev) = level.poser.event_of(world, e) else { continue };
+        let Some(b) = ev.payload.get(..4) else { continue };
+        let value = i32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        let playback = level.anim.clips.values().find(|c| c.target == e.target && c.clip == e.clip).map(|c| c.object);
+        if let Some(p) = playback {
+            todo.push((p, value));
+        }
+    }
+    for (p, value) in todo {
+        world.raise(p, PLAYBACK_VALUE, alloc::vec![script::Value::Int(value)]);
+    }
+}
+
 /// The Sly 2 sequence class.
 pub const SEQUENCE_CLASS: i16 = 114;
 
@@ -444,6 +472,8 @@ pub struct CommandRun {
     pub ballistic: bool,
     /// A use (command 13) is under way.
     pub using: bool,
+    /// Given by a sequence or a script (command 711, script ID 441), not the guard's own route.
+    pub told: bool,
     /// Locks held (commands 11 and 12, 607 and 608): while any is, the guard stays active whatever the camera's zone
     /// mask (options-by-class.md 2.2, clock-and-loop.md 3.2).
     pub locks: u32,
@@ -466,6 +496,7 @@ impl CommandRun {
             path_at: 0,
             ballistic: false,
             using: false,
+            told: false,
             locks: 0,
             started: false,
         }
@@ -477,7 +508,12 @@ pub fn run_commands(world: &mut World, guard: Handle, list: Handle) -> bool {
     let guard = placed_root(world, guard).unwrap_or(guard);
     match world.behavior_mut(guard) {
         Some(super::Behavior::Sly2Guard(g)) => {
-            g.commands = Some(CommandRun::new(list));
+            g.commands = Some(CommandRun { told: true, ..CommandRun::new(list) });
+            // The list comes to its reaction job (message 5; guards.md 7): a guard that is up leaves its pursuit or
+            // investigation to run it; a knocked-out one does not act on it until it recovers or is reset.
+            if !g.knocked_out() {
+                g.job = super::sly2::Job::Patrol;
+            }
             true
         }
         _ => false,

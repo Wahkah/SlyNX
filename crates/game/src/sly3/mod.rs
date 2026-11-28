@@ -43,8 +43,10 @@ pub mod ball; // Sly 3 hook: m1_ball, Murray launched as a ball at tanks (launch
 pub mod boat; // Sly 3 hook: the canal chase's boat (movement by option 194, jumps).
 pub mod carmelita; // Sly 3 hook: Carmelita played in the turf-war battles (health, the shot stand-in).
 pub mod clips; // Sly 3 hook: clips' add and remove events (knock-out clips).
+pub mod clue; // Sly 3 hook: the clue screen (class 71) of m1_disguise's apartment puzzles.
 pub mod commands;
 pub mod crew;
+pub mod disguise; // Sly 3 hook: m1_disguise's gates (the task event 80 stand-in).
 pub mod flow;
 pub mod front; // Sly 3 hook: the title, the save slots, the episode menu and the movies.
 pub mod grid; // Sly 3 hook: the gadget assignment screen.
@@ -114,6 +116,8 @@ enum SessionAction {
     Hint(Option<(i32, f32)>),
     /// `0x16`: an animation segment plays on its own (looping or not).
     Segment(engine::object::Handle, bool),
+    /// `0x12` on a clue screen (class 71): it opens.
+    Clue(engine::object::Handle),
 }
 
 /// Bentley's bomb stand-in (see the session's update): the first press plants, the second sets it off.
@@ -198,7 +202,9 @@ fn script_view(jobs: Option<&engine::game::sly2_jobs::Jobs>, g: &Game) -> comman
             })
             .collect()
     });
-    commands::View { line_playing: false, plays, restoring: g.world.shared.sly3_restore_mode }
+    let busy =
+        g.world.shared.sly3_busy.iter().filter_map(|&k| g.world.handle(k)).filter_map(|h| g.world.sly3_id(h)).collect();
+    commands::View { line_playing: false, plays, restoring: g.world.shared.sly3_restore_mode, busy }
 }
 
 /// The current task's script (option 1408) starts when the task becomes current, with player 0's controlled object
@@ -217,6 +223,12 @@ fn start_task_script(
     }
     *last_task = j.current;
     let Some(script) = j.current.and_then(|t| j.graph.tasks[t].script) else { return };
+    // The task events of the same change (another task's event 24 on closing, which may stop a script with method
+    // 749: m1_follow's lion idle loop 2233) run first, as they do inside the game's request.
+    g.flush_events();
+    for s in core::mem::take(&mut g.world.shared.sly3_script_stops) {
+        scripts.stop(s);
+    }
     let me = g.world.player.and_then(|h| g.world.sly3_id(h)).unwrap_or(-1);
     if !scripts.start(&g.world, script, me) {
         return;
@@ -302,12 +314,40 @@ fn apply_request(
                 .or_else(|| handles.first().and_then(|&p| world.children(p).next()))?;
             return control_to(world, h);
         }
-        Request::Activate { object } => {
+        Request::Activate { object, users } => {
             // scripts.md 7.3: by the object's class. Exits fire, points become the checkpoint, a screen fade (138)
-            // comes into the world (the 2D layer draws it); the classes with routines of their own (21, 33, 71,
-            // 77, 80, 93, 113) are not modelled; any other gets script event 5.
-            let h = world.find_sly3_id(object, None)?;
+            // comes into the world (the 2D layer draws it). A clue screen (71, `clue`) opens and a safe (80,
+            // pickpocket-and-pickups.md 6.1) is used with the run's target, which must be a character (class 51
+            // or one derived from it, as the crew are); the other classes with routines of their own (21, 33, 77,
+            // 93, 113) are not modelled; any other gets script event 5. A placement (class 8) stands for the object
+            // it placed.
+            let found = world.find_sly3_id(object, None)?;
+            let h = if world.class(found) == Some(formats_sly3::stream::PLACEMENT) {
+                world.children(found).next().unwrap_or(found)
+            } else {
+                found
+            };
+            // A crew member's owner code (Sly 24, Bentley 25, Murray 26; characters.md 3.1) names that member, as a
+            // use point's run names its user.
+            let user = users.into_iter().find(|&u| {
+                (24..=26).contains(&u)
+                    || (u != -1
+                        && world
+                            .find_sly3_id(u, None)
+                            .and_then(|u| world.class(u))
+                            .is_some_and(|c| c == 51 || Member::from_class(c).is_some()))
+            });
+            let character = user.is_some();
+            let user = user.unwrap_or(-1);
             match world.class(h)? {
+                clue::CLASS if character => return Some(SessionAction::Clue(h)),
+                80 if character => {
+                    world.run_action(
+                        h,
+                        engine::behavior::sly3::devices::opt::SAFE_USE,
+                        &[engine::object::Arg::Int(user)],
+                    );
+                }
                 24 => {
                     if let Some(f) = flow {
                         f.fire(object, -1);
@@ -466,6 +506,10 @@ pub struct Sly3Session<B: Backend, R: ReadAt> {
     pub ball: ball::Ball,
     /// Sly 3 hook: the state machines' states (`machines`).
     pub machines: machines::Machines,
+    /// Sly 3 hook: an open clue screen (`clue`).
+    pub clue: Option<clue::Clue>,
+    /// Sly 3 hook: m1_disguise's gates (`disguise`).
+    pub gates: disguise::Gates,
     /// The world's mission waypoints (class 120) and, by base class, the classes deriving from it.
     pub waypoints: Vec<waypoints::Waypoint>,
     derived: alloc::collections::BTreeMap<i16, Vec<i16>>,
@@ -556,6 +600,8 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
             shot_cooldown: 0.0,
             ball: ball::Ball::new(),
             machines: machines::Machines::default(),
+            clue: None,
+            gates: disguise::Gates::default(),
             waypoints: Vec::new(),
             derived: alloc::collections::BTreeMap::new(),
         }
@@ -782,6 +828,8 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
         self.bomb = None;
         self.clips = clips::Clips::default();
         self.machines = machines::Machines::default();
+        self.clue = None;
+        self.gates = disguise::Gates::default();
         self.boats = boat::Boats::default();
         self.guards.clear();
         self.in_safe_house = false;
@@ -1103,6 +1151,15 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
             for (h, user) in core::mem::take(&mut g.world.shared.sly3_lock_starts) {
                 self.lock = Some(lock::Lock::start(h, user, &mut g.world, &mut self.scripts));
             }
+            // Sly 3 hook (missions.md 4.1a): an open clue screen reads the pad and closes with Triangle or Circle.
+            if let Some(c) = self.clue.as_mut()
+                && c.update(input, measured, &mut g.world)
+            {
+                if let Some(id) = c.screen {
+                    screens.push((id, false));
+                }
+                self.clue = None;
+            }
             if let Some(l) = self.lock.as_mut() {
                 l.update(input, measured, &mut g.world, &mut self.scripts);
                 // Done (5) or given up (0): the lock no longer runs.
@@ -1163,15 +1220,18 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
             // Sly 3 hook (guards.md 4a): the guards' command lists; their alarms are the command scripts'. Lists given
             // and stopped by scripts (461, 462 on a guard) first.
             for (guard, list) in core::mem::take(&mut g.world.shared.sly3_guard_commands) {
-                self.guards.retain(|r| r.guard != guard);
-                if let Some(run) = list.and_then(|l| guards::GuardRun::with(&g.world, guard, l)) {
-                    self.guards.push(run);
+                match list.and_then(|l| guards::GuardRun::with(&g.world, guard, l)) {
+                    Some(run) => guards::GuardRun::give(&mut self.guards, &mut g.world, run),
+                    None => guards::GuardRun::take(&mut self.guards, &mut g.world, guard),
                 }
+            }
+            if let Some(j) = self.jobs.as_mut() {
+                self.gates.update(&g.world, j);
             }
             for r in &mut self.guards {
                 r.update(measured, &mut g.world, &mut self.scripts.alarms);
             }
-            self.guards.retain(|r| !r.done());
+            guards::GuardRun::retire(&mut self.guards, &mut g.world);
             let runs = self.guards.iter().filter_map(|r| Some((g.world.slot(r.guard)?, r.list))).collect();
             g.world.shared.sly3_guard_runs = runs;
             if let Some(j) = self.jobs.as_mut() {
@@ -1283,13 +1343,19 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
                     }
                     Some(SessionAction::SafeHouse) => self.in_safe_house = self.safe_house.is_some(),
                     Some(SessionAction::Hint(h)) => self.hint = h,
+                    Some(SessionAction::Clue(h)) => {
+                        let c = clue::Clue::start(h, &mut g.world);
+                        if let Some(id) = c.screen {
+                            screens.push((id, true));
+                        }
+                        self.clue = Some(c);
+                    }
                     Some(SessionAction::Goal(object, machine, goal, snap, near)) => {
                         self.machines.goal_near(&mut g.world, &mut self.clips, (object, near), machine, goal, snap);
                     }
                     Some(SessionAction::GuardList(guard, list)) => {
                         if let Some(run) = guards::GuardRun::new(&g.world, guard, list) {
-                            self.guards.retain(|r| r.guard != run.guard);
-                            self.guards.push(run);
+                            guards::GuardRun::give(&mut self.guards, &mut g.world, run);
                         }
                     }
                     None => {}
