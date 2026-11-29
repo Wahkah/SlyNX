@@ -95,11 +95,11 @@ pub enum Request {
     Instance { placement: i32, take: bool },
     /// `0x13`: player `player`'s control goes to `object`.
     Control { object: i32, player: i32 },
-    /// `0x12`: activate `object` (scripts.md 7.3: by its class). Classes 33, 71 and 80 act with the run's target, a
-    /// character: here the first character among `users`, the context (`0x18`), the target (`0x14`) and the run's
-    /// object (−1 none). Working choice [I]: 2363 names door 93391 with `0x18` before it activates safe 15342 with
-    /// Bentley, the use point's user, as the character.
-    Activate { object: i32, users: [i32; 3] },
+    /// `0x12`: activate `object` (scripts.md 7.3: by its class), looked up in the copy of `scope` (`0x18`, −1 none;
+    /// a placement stands for its current instance: each apartment's puzzle script names its placement, so
+    /// `0x12 15342` finds that apartment's safe). Classes 33, 71 and 80 act with the run's target, a character: the
+    /// first character among `users`, the target (`0x14`) and the run's object (−1 none).
+    Activate { object: i32, scope: i32, users: [i32; 2] },
     /// `0x69`: return the player to the nearest suitable mission waypoint (scripts.md 7.3, interpretation).
     ReturnToWaypoint,
     /// `0x15`: call `script`'s module with message 4 and `value`; `copy` is the script object the run was started
@@ -709,9 +709,11 @@ impl Scripts {
                 0x68 => self.requests.push(Request::FireExit { exit: word(&a, 0), point: word(&a, 1) }),
                 0x14 => s.target = word(&a, 0),
                 0x18 => s.context = word(&a, 0),
-                0x12 => self
-                    .requests
-                    .push(Request::Activate { object: word(&a, 0), users: [s.context, s.target, s.object] }),
+                0x12 => self.requests.push(Request::Activate {
+                    object: word(&a, 0),
+                    scope: s.context,
+                    users: [s.target, s.object],
+                }),
                 0x51 => r.wait = Some(Wait::Busy(word(&a, 0), true)),
                 0x69 => self.requests.push(Request::ReturnToWaypoint),
                 0x13 => {

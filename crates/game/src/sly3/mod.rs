@@ -192,16 +192,7 @@ fn control_to(world: &mut World, h: engine::object::Handle) -> Option<SessionAct
 /// What the command scripts see of the session: the tasks' play counts (each focus key of the progress block) and the
 /// restore mode, for the object tests 1888 to 1890.
 fn script_view(jobs: Option<&engine::game::sly2_jobs::Jobs>, g: &Game) -> commands::View {
-    let plays = jobs.map_or_else(Default::default, |j| {
-        j.graph
-            .tasks
-            .iter()
-            .map(|t| {
-                let n = t.keys.focus.as_ref().and_then(|k| j.progress.get(k, None)).map_or(0, |v| v.as_i32());
-                (t.id, n)
-            })
-            .collect()
-    });
+    let plays = jobs.map_or_else(Default::default, jobs::plays);
     let busy =
         g.world.shared.sly3_busy.iter().filter_map(|&k| g.world.handle(k)).filter_map(|h| g.world.sly3_id(h)).collect();
     commands::View { line_playing: false, plays, restoring: g.world.shared.sly3_restore_mode, busy }
@@ -314,14 +305,22 @@ fn apply_request(
                 .or_else(|| handles.first().and_then(|&p| world.children(p).next()))?;
             return control_to(world, h);
         }
-        Request::Activate { object, users } => {
+        Request::Activate { object, scope, users } => {
             // scripts.md 7.3: by the object's class. Exits fire, points become the checkpoint, a screen fade (138)
             // comes into the world (the 2D layer draws it). A clue screen (71, `clue`) opens and a safe (80,
             // pickpocket-and-pickups.md 6.1) is used with the run's target, which must be a character (class 51
             // or one derived from it, as the crew are); the other classes with routines of their own (21, 33, 77,
             // 93, 113) are not modelled; any other gets script event 5. A placement (class 8) stands for the object
             // it placed.
-            let found = world.find_sly3_id(object, None)?;
+            // The lookup scope (`0x18`): its copy, a placement standing for the copy it placed.
+            let scope = world.find_sly3_id(scope, None).map(|h| {
+                if world.class(h) == Some(formats_sly3::stream::PLACEMENT) {
+                    world.children(h).next().unwrap_or(h)
+                } else {
+                    h
+                }
+            });
+            let found = world.find_sly3_id(object, scope)?;
             let h = if world.class(found) == Some(formats_sly3::stream::PLACEMENT) {
                 world.children(found).next().unwrap_or(found)
             } else {
@@ -859,8 +858,11 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
                     jobs::set_task(j, &mut game.world, task, state);
                 }
             }
+            // Started with player 0's object (level-flow.md 5.2; m1_disguise's 139929 starts 2370, which makes 2368
+            // current).
             if let Some(script) = game.world.options(a.handle).and_then(|o| o.i32(flow::opt::ARRIVAL_SCRIPT)) {
-                self.scripts.start(&game.world, script, -1);
+                let me = game.world.player.and_then(|h| game.world.sly3_id(h)).unwrap_or(-1);
+                self.scripts.start(&game.world, script, me);
             }
         }
         self.current = Some(Sly3Current { slot, name: entry.name, id, objects: game.world.len() });

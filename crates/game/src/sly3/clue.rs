@@ -50,13 +50,7 @@ impl Clue {
     /// One frame with the pad `input`; true when the screen closed (control back, the 1189 flag set).
     pub fn update(&mut self, input: &FrameInput, dt: f32, world: &mut World) -> bool {
         self.open += dt;
-        if self.open < PRESS_DELAY {
-            return false;
-        }
-        let triangle = input.just_pressed(Buttons::X);
-        if !triangle && !input.just_pressed(Buttons::A) {
-            return false;
-        }
+        let Some(triangle) = closing(input, self.open) else { return false };
         if world.shared.driving == Some(self.handle) {
             world.shared.driving = None;
         }
@@ -67,5 +61,43 @@ impl Clue {
             }
         }
         true
+    }
+}
+
+/// Whether the pad closes a screen open for `open` seconds: `Some(failed)`, the 1189 flag (Triangle, `0x10`, backs
+/// out; Circle, `0x20`, goes on), or `None` while it stays open.
+pub fn closing(input: &FrameInput, open: f32) -> Option<bool> {
+    if open < PRESS_DELAY {
+        return None;
+    }
+    let triangle = input.just_pressed(Buttons::X);
+    (triangle || input.just_pressed(Buttons::A)).then_some(triangle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(b: Buttons) -> FrameInput {
+        FrameInput { buttons: b.0, pressed: b.0, ..FrameInput::default() }
+    }
+
+    #[test]
+    fn circle_closes_and_goes_on_triangle_closes_and_fails() {
+        // Circle (0x20) closes with 1189 clear; Triangle (0x10) closes with it set.
+        assert_eq!(closing(&press(Buttons::A), 1.0), Some(false));
+        assert_eq!(closing(&press(Buttons::X), 1.0), Some(true));
+        // Other buttons, and no press, keep it open.
+        assert_eq!(closing(&press(Buttons::B), 1.0), None);
+        assert_eq!(closing(&FrameInput::default(), 1.0), None);
+        // A button only held (pressed earlier) does not close it.
+        let held = FrameInput { buttons: Buttons::A.0, ..FrameInput::default() };
+        assert_eq!(closing(&held, 1.0), None);
+    }
+
+    #[test]
+    fn presses_before_the_delay_do_not_count() {
+        assert_eq!(closing(&press(Buttons::A), PRESS_DELAY * 0.5), None);
+        assert_eq!(closing(&press(Buttons::A), PRESS_DELAY), Some(false));
     }
 }

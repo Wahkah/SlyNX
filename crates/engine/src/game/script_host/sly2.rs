@@ -28,7 +28,7 @@
 //!   - 138 whether item n of the item table is owned (false for −1), 139 sets item n's owned flag
 //!     (`powerUps/mppukfAcquired` in the progress block) and, when it sets it, raises task event 59
 //!     (`Sly2Level::task_events`).
-//! - **The job system** (`game::sly2_jobs`, when attached) answers task options 1282 (state) and 1267 (play count)
+//! - **The job system** (`game::sly2_jobs`, when attached) answers task options 1286 (state), 1282 (a field, 0) and 1267 (play count)
 //!   and runs the methods 1280 and 1281 (task requests), 1238 and 1239 (end, restart a job), 786 (fire an exit) and
 //!   778 (warp). Options of value type `0x2000` + c hold the ID of an object of class c (1243, 1264, 1259, ...);
 //!   reading one gives the object, found from the reading object, or the null object.
@@ -950,10 +950,15 @@ impl WorldHost<'_> {
     /// count (1267).
     fn job_option(&self, object: ObjectId, option: u16) -> Option<Value> {
         use crate::game::sly2_jobs::opt;
-        // Object-model hook: option 1286 (script ID 342) also reads the task's state (level-flow.md 4.1: the episode
-        // macros' intro handlers test it).
-        let option = if option == TASK_STATE_342 { opt::STATE } else { option };
+        // Object-model hook: option 1286 (script ID 342) reads the task's state (level-flow.md 4.1: the episode
+        // macros' intro handlers test it). Option 1282 (script ID 1082) is not the state but an enumerated field
+        // (missions.md 4.3, row 8: 2010's event 19 starts 2011 only while it is 0); a task record's own value, else 0
+        // (0 the ordinary case [I]).
         let h = self.obj(object)?;
+        if option == opt::STATE && self.world.class(h) == Some(133) {
+            return Some(Value::Int(self.world.options(h).and_then(|o| o.i32(opt::STATE)).unwrap_or(0)));
+        }
+        let option = if option == TASK_STATE_342 { opt::STATE } else { option };
         let jobs = self.world.sly2.as_deref()?.jobs.as_deref()?;
         let id = self.world.sly2_id(h)?;
         // Object-model hook: the read-only job and task options of missions.md 3.1: task 1268 (done) and 1269

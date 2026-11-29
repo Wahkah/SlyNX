@@ -513,7 +513,7 @@ impl ClassBehavior for Safe {
             cx.world.play_sound(s, Some(cx.me));
         }
         // Leaving use (solved, or Triangle through state 3): no longer busy for the scripts; leaving with Triangle
-        // sets 1189 (+0x1D0, set by state 3).
+        // sets 1189 (pickpocket-and-pickups.md 6.1: set by state 3).
         if was == 2
             && self.state != 2
             && let Some(slot) = cx.world.slot(cx.me)

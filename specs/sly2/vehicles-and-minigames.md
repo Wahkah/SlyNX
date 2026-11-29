@@ -48,7 +48,7 @@ sources:
     what: SafeHouse @ c70803ce, Sly2-Release dance.cpp, scpt.cpp (dance command builders), hack.cpp, damage.cpp, projectile.cpp, launcher.cpp, turret.cpp, vehiclecontrol.cpp (2026-11-19)
     used_for: task events raised by the dance and the hack, projectile speeds and radii [R] (section 10)
 reviewed_by: pending
-date: 2026-11-20
+date: 2026-11-28
 ---
 
 # Sly 2 driven machines, turrets, hacking, dance, the combat car and bosses
@@ -128,6 +128,48 @@ The RC chopper template is identical in its four worlds [D]. Its custom properti
 What each property drives is defined only by the chopper's script (open; to be read with the script spec). The
 machine's control loop therefore has to be implemented by running its script, not as native behaviour [I].
 
+### 2.1 `m2_rc_chopper` (job 2063, row 8) (added 2026-11-28) [D unless marked]
+
+- **Start.** Task 2067 (`t2_rc_chopper_destroy_enemy`, option 1272) calls the job's property 1265 on becoming current.
+  That:
+  - hides the area's other objects;
+  - shows the health bar (screen 2064);
+  - adds the RC chopper (placement **49605**, package `rc_chopper`, root 50723, class 50) and the jeep (17612);
+  - starts the intro sequence 2066.
+
+  2066's value 77139 sets the chopper's option 806 to 1, which makes **the chopper the player**. The intro's end sets
+  its 69 to 5.
+- **The pad.** The chopper's per-frame handler (event 1) reads its pad object, the chopper's option 810 (class 137:
+  900 / 901 stick x / y, 902 the stick's angle, 903 its size, 908 buttons pressed, 909 held).
+  - **Steering.** When the stick is past 0.3, the heading turns toward the stick's angle by at most property 1538 =
+    0.1 per frame [I for "per frame"].
+  - **Flying.** Each frame it adds a push of 1537 / 1539 = 2100 / 20 forward. A volume can set a guide point, and
+    the push toward it is scaled by 1540 / 1539. The velocity (option 187) is clamped to 1537 = **2100**.
+  - **Dropping bombs: Cross.** When Cross is pressed and the 0.5 s cooldown (1533) has passed, it leases a bomb from
+    placement 50744 (1532) and releases it at its own velocity × 0.6 (1535), plus (0, 0, −8000) (1536).
+  - The Square weapon is gated by 1530, which is false here, so it is off.
+- **Its health.** 100 (s2487 / s2488). A hit (event 11) costs 20, or for a thrown object (class 79) the size of that
+  object's option 498. The bar shows what is left.
+  - At 0 the chopper explodes (50468's 616), and 2 s later the job counts a failure (1067): "Job Failed" and a
+    retry, through the job's handler for event 29.
+- **The jeep** (package `jeep_target`, root 118489, class 98, nested in 17612). 17612's patch names the job (1529 /
+  1348 = 2063) and **1857 = task 2067**. The jeep's module 0 answers its own value events:
+  - **119844, a hit:** a camera shake. It counts the hit and sets the job's bar to (15 − hits) / 15, so **15 hits**.
+  - **30808, start:** every 5 s it leases a missile from 51203, up to 1858 live, and fires it at the chopper's height
+    and position.
+  - **49660, destroyed:** it asks **task 1857 = 2067 for state 2** and stops firing.
+- **The end.** 2068 (`t2_rc_chopper_complete`, "Destroy jeep", 1272) becomes current and starts 2069, which sets
+  2068 → 2. On 2068's state 3 its module calls the job's property 1601, which:
+  - removes the chopper, the jeep and their helpers;
+  - restores the area;
+  - makes Bentley (8) the player again (option 806).
+- **The route's trigger volumes** 106993–107004 (in `i_palace_ext_rc_chopper`). Each is used once (event 5, then it
+  removes itself), and either:
+  - leases enemies or bombs from placements 118440–118457 at set delays (0.5 to 9 s), or
+  - plays a music cue (1709–1713).
+
+  Volume 77417 sets the chopper's guide point (1526) while the chopper is inside it.
+
 ## 3. Turrets (class 69)
 
 A gun or grapple launcher the player sits in [R]. Six records [D]: `turret_player` (object 28548) nested in job
@@ -159,6 +201,45 @@ packages of rows 8, 12, 17 and 38, and `grapple_turret` / `c_grapple_turret` at 
 - **Fire.** Any of the eight face/shoulder buttons pressed this frame takes a free object from the projectile pool,
   throws it from the launcher, and raises script event 5 on the turret.
 - **Camera.** While current, the turret takes the view at stack priority 9 ([camera.md](camera.md)).
+
+### 3.3 `m2_turret` "Battle the Chopper" (row 8) (added 2026-11-28) [D unless marked]
+
+- **The player.** Task 2016 (`t2_turret_attack_chopper`, character 9 Murray, checkpoint 106881 in row 8) mounts
+  Murray on turret 28548 when it becomes current (missions.md 4.3). The left stick aims and the right stick zooms
+  (section 3.2). **Any of the eight buttons fires** one shot from the turret's pool through its launcher [R].
+  Row 8's limits: tilt −0.75 … 1.4 rad, pan −1.5 … 3.0 rad (options 1000 and 1001), zoom 1.0 / 1.0.
+- **The target.** The chopper is placement **106716**, a copy of `i_tiger_chopper`, whose root **118349** is a class-98
+  prop with its own module 0.
+  - When told the turret's position (its property 1824), it sets its contact bytes so that only kind **0x100** counts
+    as a hit (script ID 125 with (256, 8)). The turret's shots are fired objects of that kind, so only they hurt it.
+  - It also shows its health bar (screen 118350).
+- **Its health.** Property 1775 = **102** is the maximum, and 1774 is the current value, starting at 1775.
+  - Every hit raises the prop's script event 16 (once per hit [R]). The handler lowers 1774 by 1 (never below 0) and
+    sets the bar to 1774 / 1775.
+  - A watcher every 5 s sets the chopper's damage look (state machine 118371 on 118341): 119835 at full health, 119814
+    at half or less, 119813 otherwise.
+- **Winning.** When the prop's last event is done it raises script event 5 (interactables.md 3.2). Module 2 of
+  `i_palace_ext_turret`, bound to 106716, then sets **2016 → 2** if job 2012's script ID 1081 is true and 2016 is in
+  state 1. The hit counts of the prop's event list are not decoded here, so the exact number of shots is [I]: the bar
+  suggests 102.
+  - 2018 (`t2_turret_complete`, "Destroy the chopper") follows. Its switch keeps 106716 only in state 0.
+- **The chopper's attack** (its module 0, the scheduled procedure `s3574`):
+  - It fires bursts at the stored turret position: it leases a bomb from placement 100661 (script ID 1019) and sends
+    it through launcher 9070 (method 1803; 504 = the target point).
+  - **Burst and pause.** A burst is `s3817` shots (3 or 4), `s3819` s apart; then it waits `s3820` s. Both times are
+    multiplied by 1 + 2 × the difficulty help (op103), so it fires more slowly with more help.
+  - **Stages.** The values its state machine raises (event 4) set the stage:
+
+| Value | Shots | Bombs from | Gap | Pause |
+|---|---:|---|---:|---:|
+| 105226 (start) | 3 | 105209 | 2.0 s | 6.0 s |
+| 119813 | 3 | 105209 | 1.9 s | 6.0 s |
+| 119814 | 3 | 105210 | 1.9 s | 6.0 s |
+| 119815 | 4 | 105209 and 105210 | 1.7 s | 5.0 s |
+| 119816 | 4 | 105209 and 105210 | 1.0 s | 4.0 s |
+
+  - On value 49660 it hides the bar and fires its remaining live bombs (their 493).
+  - What a bomb does to the turret, and any failure rule, were not traced.
 
 ## 4. Hacking games (classes 72 to 76)
 
@@ -227,6 +308,91 @@ beat (dancer, button, music time), and set a dancer's default move [R].
   `clamp(1.2 − 0.6·h, 0, 1)` with `h` the job's difficulty help [D for `(1.2, −0.6, 0)` at `0x002BDBE0`].
 - The mean of the last 8 scores (kept within −1.5..1, smoothed) drives the crowd's 3 reaction levels and the job's
   script; each score raises task event 54 [R].
+
+### 5.1 `m2_dance_audition` (job 2055, row 11) (added 2026-11-28) [D unless marked]
+
+- **The tasks.** The job's module 68 sets up the dance in row 11. Each task starts one sequence when it becomes
+  current (modules 69–72):
+
+| Task | Name | Option | Sequence |
+|---:|---|---|---|
+| 2057 | `t2_dance_audition_intro` | — | 1945, with the current character |
+| 2058 | `t2_dance_audition_opening` | 1272 | 1946 |
+| 2059 | `t2_dance_audition` | 1272; checkpoint 106189 in row 11, character 106193 | **1947**, with dancer 106193 as starter |
+| 2060 | `t2_dance_audition_complete`, "Complete the dance" | 1272 | 1952 |
+
+  The job's exit (1259) is 2056.
+- **Who dances.** Sequence 1947 removes Sly (7), Neyla (8438), Bentley (8) and 12934, and adds the dancer
+  **106193** (class 68) and 106186. Command 632 then makes **106193 the player** (missions.md 4.3).
+- **The beats.** 1947 holds **92 beats** (command 700: music time, button, optional object), from 8.0 s to 134.0 s of
+  the music. By button:
+  - Triangle (`0x10`): 40;
+  - Circle (`0x20`): 26;
+  - Cross (`0x40`): 22;
+  - Square (`0x80`): 4.
+
+  Between the beats, the sequence:
+  - sets the director's state (699: 1 prompts shown, 2 playing, 0 at the end);
+  - plays move clips on 106193 (635);
+  - sets the dancer's default move (701);
+  - waits on music times (704).
+
+  Scoring follows section 5's rules.
+- **Winning.** The sequence's last commands set the director to state 0 and **2059 → 2**. So the dance succeeds by
+  reaching its end.
+- **Failing.** Each scored press raises task event 54 with the director. The job's event-17 handler tests the
+  director's running mean (script ID 1169 = stream option 1355, a float at +0x284).
+  - **Below −0.75** it counts a failure (script ID 1067). That broadcasts task event 29 (0x1D) and raises the
+    difficulty help by 0.1.
+  - The job's handler for 29 stops 1947 (script ID 530), sets the fail screen 1973's reason to string 670 ("Job
+    Failed!") and starts **1948**. 1948 resets the scene (Sly and Neyla back, the dancer removed) for another try.
+
+### 5.2 `m2_elephant_rampage` (job 2070, row 8) (added 2026-11-28) [D unless marked]
+
+Sly breaks two elephants out of their pen, then knocks the jewels off their headdresses as they run: three jewels
+per elephant, one task each.
+
+- **The tasks in order:**
+  - **2072** (intro, Sly, checkpoint 106778 area): starts sequence 1955.
+  - **2073** "Break elephants out of pen". Its state-1 switches bring in 106962, 106963 and two `f_mini_rat`
+    placements, 106767 and 106768, with their 887 / 886 set to 1000 / 1500. It starts 2074, which plays the pen
+    clip and sets 2073 → 2.
+  - **2075** (intro 2). The first time it starts sequence 1956; otherwise it shows hint 895 "Break the jewels off of
+    the elephants' headdresses." and is done.
+    - It becomes current on task event 27 (0x1B) from **106769 or 106770**. Those are class-27 crawl spaces
+      (interactables.md 9), so finishing a crawl through either makes it current.
+    - On state 1 it calls the job's start (1265); on state 2 the job's 1836, which plays the looping clip 106764.
+  - **2076–2078** (`collect_1a`–`1c`) and **2079–2081** (`collect_2a`–`2c`): the three jewels of each elephant. They
+    are listed on HUD screen 2071 (option 1151 × 6).
+  - **2083** "Get gems off the elephants" (1272): starts the finale 2085. On its state 3 it calls the job's end
+    (1601).
+- **The elephants** are placements 106765 and 106766 of `npc_runner_elephant`. The headdress is a part of the
+  elephant (a prop) with module 4 of that package:
+  - **Every hit by something** (script event 16 with a hitter): it marks the hit as the player's, shakes the camera
+    and plays burst 118754.
+  - If the elephant's part 118720 answers 1476 true (the jewel can be taken now [I]), it adds 1 to a counter.
+  - At **7** counted hits it starts **sequence 2082** with the elephant as starter, resets the counter and hides mesh
+    group 118738.
+- **Sequence 2082** (module 86) raises its own values in order. They:
+  - attach object 106772 to the elephant's point 106771;
+  - set the job's 1837;
+  - play the grab (command 659, Sly with 106772);
+  - set state-machine goals;
+  - on **106777**, take the **first task** in the elephant's task list (property 1841), ask it for **state 2**, and
+    drop it from the list.
+
+  On 106775, when only one task is left in that list, it starts the elephant's final sequence 106776 and a music cue.
+  So **each 7 counted hits on an elephant's headdress finish one of its three tasks**. The lists hold 2076–2078 and
+  2079–2081 [I for which list is which elephant].
+- **Collecting.** When 2076 or 2079 reaches state 2, its module sets both elephants' 1840 to true. The job's 1839 then
+  plays music 3190 once.
+- **The job's other handlers** (module 80, event 17):
+  - task event 16 restarts the job (1068);
+  - task event 29 (a failure counted) starts sequence 1749;
+  - task event 26 from a door ends the job (1069);
+  - task event 61 from the markers 106703–106709 calls the world's 861 on them.
+
+  No failure rule of its own was found in the job's script [D for the handlers].
 
 ## 6. The combat car battle (class 77)
 

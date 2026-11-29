@@ -78,7 +78,7 @@ sources:
     what: SafeHouse @ c70803ce, Sly2-Release/binoc.cpp, photo.cpp (window and prompt states)
     used_for: section 4.3, which state change raises which event [R]
 reviewed_by: pending
-date: 2026-11-26
+date: 2026-11-28
 ---
 
 # Sly 2 jobs and tasks
@@ -766,6 +766,23 @@ about Dimitri (knocked out) sets 1929 to state 2.
 - The fight is the shared enemy rules: each accepted hit lowers his 360 points by the hit's contact value
   (characters.md 2.3), and at 0 he is knocked out (guards.md 7; vehicles-and-minigames.md 7.4) [R].
 
+**Episode 2, row 8 (`2_palace/00_0x052_hub`)** (added 2026-11-28) [D unless marked]:
+
+- **`t2_lower_drawbridge_complete` (2010).** Its module 37 starts **sequence 2011** with the current character from
+  its event-19 handler: when 2010 becomes current, in state 1, with its script ID 1082 at 0. 2011 then sets 2010 → 2.
+  - Spot 106714's request for state 4 is what makes it current. Its event-18 handler shows hint 886 for that request.
+  - Script ID 1082 is stream option 1282 (field +0xF4, an enumerated value); 0 is the ordinary case [I for its
+    meaning].
+- **`t2_turret_attack_chopper` (2016).** The turret appears when 2016 becomes current. Its module 42's event-19 handler:
+  - calls property **1294** on placement 106717 (a copy of `i_turret`, root 27891). That package's module 0 defines
+    1294 to add turret **28548** (script ID 39), set its option 806 to 1, and remove the current character (op117's
+    844) and object 30820;
+  - tells the chopper 106716 the turret's position (its 1824);
+  - shows HUD string 765 for 8 s and queues music.
+
+  Option 806 = 1 makes the turret the current player (vehicles-and-minigames.md 3.3) [R]. Module 150's 5 s wait and
+  its test of 2016's play count (1078) are a separate hint (sequence 2017, Murray's line, on the first two plays).
+
 **Job `m1_heist` (1889), row 2: three of its tasks** (added 2026-11-26) [D unless marked]:
 
 - **`t1_heist_open_piperoom` (1895).** On a state change, module 118 sets prop **123934**'s contact bytes (script ID
@@ -871,6 +888,13 @@ Rules [R]:
   closed (unless option 1242), event 0x20, the job ends, and the game autosaves (unless option 1242). Then the next
   task is requested: the first successor of the last task whose other prerequisites are done; if none, the job's exit
   (option 1259) fires.
+  - **Correction (2026-11-28)** [R; D for the field]: only successors that carry their own **task exit** (option
+    1278, field +0xC4) are candidates.
+  - A successor without one, such as episode 1's `t1_complete` 1934 after `m1_boss`'s last task 1931, is passed over.
+    The job's exit then fires.
+  - So `m1_boss` (1915) fires its option 1259, **exit 1933**: a class-26 door with wipe 778 to the menu world, row 1,
+    with movie 2010 as its extra record. That is episode 1's ending. No sequence or task names the exit; the job's own
+    option does [D for the option].
 - **End.** Event 0x22, switch group 5; in the episode's hub the respawn point is reset to object 393 (`0x189`).
   A task event listed by the job's option 1237 also ends it; one listed by option 1236 counts a failure (section 3.1).
 - **Failure and restart.** When the player is defeated during a job (event 0x10) the job restarts at its checkpoint:

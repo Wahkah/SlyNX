@@ -198,6 +198,10 @@ impl SilentRun {
 /// it ended. Lines are not played; a sub-sequence started with no-wait 0 is waited for while it is among `running`
 /// (dialogue-and-voice.md 2.1: m1_neela's 1854 starts 1856, which starts Neyla's escort, only after 1855). Threads it
 /// opens (625) go to `spawn`, threads it stops (627) to `stop`.
+///
+/// **Gap:** command 704 (wait for a music time) is not waited for: there is no music clock without a sound engine.
+/// A sequence that finishes a task by reaching its end therefore finishes it at once (m2_dance_audition's dance
+/// 1947 sets 2059 → 2 the frame after it starts, before a beat is played).
 fn step_silent(
     world: &mut engine::world::World,
     run: &mut SilentRun,

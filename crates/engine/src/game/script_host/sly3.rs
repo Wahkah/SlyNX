@@ -74,6 +74,9 @@ pub mod task_method {
     pub const STATE: u16 = 1415;
     /// A task's mode (script ID 1280; missions.md 4.1a): 0 live play, 1 the restore or world-start step 2.
     pub const MODE: u16 = 1411;
+    /// A task's play count (script ID 1277; missions.md 4.1b: 2385's module starts 2387 once 2385 has been current),
+    /// read from the session's mirror.
+    pub const PLAYS: u16 = 1394;
 }
 
 /// Command-script method 747 (script ID 247; missions.md 4.1a): starts the script, with one argument (the object).
@@ -338,6 +341,11 @@ impl WorldHost<'_> {
         if option == task_method::STATE && self.world.class(h) == Some(TASK_CLASS) {
             let id = self.world.sly3_id(h)?;
             return self.world.shared.sly3_task_states.get(&id).map(|&s| Value::Int(s as i32));
+        }
+        // A task's play count.
+        if option == task_method::PLAYS && self.world.class(h) == Some(TASK_CLASS) {
+            let id = self.world.sly3_id(h)?;
+            return Some(Value::Int(self.world.shared.sly3_task_plays.get(&id).copied().unwrap_or(0)));
         }
         // A task's mode (mode 3, a silent change, raises no events, so scripts never see it).
         if option == task_method::MODE && self.world.class(h) == Some(TASK_CLASS) {

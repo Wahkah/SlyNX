@@ -221,7 +221,7 @@ Lookup, application and where characters are placed: [characters.md](characters.
 | 846 | 793 | method, 4 arguments | set a state-machine goal on arrival (a flag, the object, the state machine, the state) | never |
 | 847 | 794 | method, 2 arguments | a (task, state) pair applied on arrival | 1 point: (2985, 4) |
 | 848 | 795 | method, 2 arguments | place the first object at the second on arrival | 17 points, e.g. (24, 113265), (25, 113263), (26, 113261): Sly, Bentley, Murray placed at three markers |
-| 845 | — | object ID, field +0x170 | a command script (class 135) of the episode's macro group [D]; *interpretation:* run when the point is applied [I] | 16 points (Venice, Outback and Holland worlds and `p_ext`) |
+| 845 | — | object ID, field +0x170 | a command script (class 135) of the episode's macro group [D]. **Started when the point is applied** (`0x00280010`), last, with player 0's object as context (`0x00226010`), after the 848 placements, the 847 pairs and script event 5 on the point; it does not replace that event [X]. Example: m1_disguise's apartment returns, missions.md 4.1a [D] | 16 points (Venice, Outback and Holland worlds and `p_ext`) |
 
 Each point answers to at most 4 ids, and holds at most 4 pairs of each kind [R].
 
@@ -322,7 +322,7 @@ Other vectors:
 ## 9. Open questions
 
 1. What fires the four unreferenced exits to `dvd_menu` and exits 2050, 3830, 4237, 4240, 4243, 4569.
-2. Option 845's script: when it runs, and whether it replaces the point's own script event.
+2. *(Settled: option 845's script runs last when the point is applied, after event 5; table 5.2.)*
 3. The episode-1 save test (`0x0025E4A0`).
 4. The game-state flag that suppresses the restart, and which code raises event 12.
 5. The wipe animations' lengths (screen-object data, user-interface spec).

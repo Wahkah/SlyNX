@@ -241,6 +241,9 @@ pub struct Shared {
     /// Sly 3 hook (job system): each task's state by object ID, mirrored by the session for scripts (task option
     /// 1415, missions.md 4.1a).
     pub sly3_task_states: BTreeMap<i32, i8>,
+    /// Sly 3 hook (job system): each task's play count (how many times it has been current, its focus key) by object
+    /// ID, mirrored by the session for task option 1394 (script ID 1277; missions.md 4.1b).
+    pub sly3_task_plays: BTreeMap<i32, i32>,
     /// Sly 3 hook (job system): the slots of the current job and the current task, mirrored by the session for
     /// game operations 104 and 105 (Sly 2's 100 and 101, scripts.md 4).
     pub sly3_current: [Option<u32>; 2],
@@ -423,6 +426,7 @@ impl Default for Shared {
             task_calls: Vec::new(),
             sly3_holds: 0,
             sly3_task_states: BTreeMap::new(),
+            sly3_task_plays: BTreeMap::new(),
             sly3_current: [None; 2],
             sly3_instance_of: BTreeMap::new(),
             sly3_given_back: alloc::collections::BTreeSet::new(),

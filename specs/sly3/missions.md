@@ -69,7 +69,7 @@ job's ending and closing events are task events as in Sly 2 [R].
 |---:|---|---:|---|---|
 | 1391 | job (object of class 168) at +0x6C | 1264 | the task's job | 5,137 |
 | 1392 | 16-bit string ID at +0x4C | 1265 | on-screen objective | 1,103 |
-| 1398 | bool at +0x5C | **1271** | while available, the task already **counts as done** for its successors' prerequisites | 45, all 1 |
+| 1398 | bool at +0x5C | **1271** | while available, the task already **counts as done** for its successors' prerequisites, in requests only (section 4.1b) | 45, all 1 |
 | 1399 | bool at +0x60 | **1272** | the task **becomes current as soon as it becomes available** | 3,010 (1 ×2,871, 0 ×139) |
 | 1400 | arrival point (class 40) at +0xA8 | 1274 | **checkpoint** | 2,136 ([level-flow.md](level-flow.md) 5.3) |
 | 1401 | 16-bit world slot at +0xAC | 1275 | the world the task starts in (15 ×296, 23 ×272, 3 ×220, …) | 2,136 |
@@ -108,7 +108,7 @@ named below, and returns nothing.
 
 | Script ID | Stream option | Arguments | Handler → routine | What it does | Sly 2 (stream / script ID) |
 |---:|---:|---:|---|---|---|
-| **1309** | 1409 | 2: state, requester | `0x0010E090` → `0x00189078` | **requests a state** through the request queue (`0x00189240`, kind 0: checked). As in Sly 2, −1 or 4 makes the task current and 5 stops it being current [R] | 1280 / 1104 |
+| **1309** | 1409 | 2: state, requester | `0x0010E090` → `0x00189078` | **requests a state** through the request queue (`0x00189240`, kind 0: checked). −1 or 4 makes the task current and 5 stops it being current without changing its state (section 4.1b) [X] | 1280 / 1104 |
 | **1310** | 1410 | 2: state, requester | `0x0010E138` → `0x001890B0` | the same request, **forced** (`0x00189240`, kind 1: no checks) | 1281 / 1105 |
 | **1311** | 1413 | 1: integer | `0x0010E1E0` → `0x00189DA0` | raises script event 23 on the task with the integer | 1284 / 1106 |
 | **1314** | 1418 | 0 | `0x0010E460` → `0x00189710` | **forces state 0**, then re-chooses the current job (`0x00189640`) | 1290 / 1110 |
@@ -881,7 +881,8 @@ where marked]:
   3. 2371 `gate2_pass` (140829; 2372), then 2375 `apt2_intro` (2376), 2378 `apt2_puzzle`, 2379 `apt2_complete`
      (1399; 2380) and 2382 `gate2_complete` (2383);
   4. 2385 `gate3_pass_initial` (140833; 2386), then 2388 `gate3_pass_final` (140834; 2389), 2393 `apt3_intro`
-     (checkpoint 140036; 2394), 2396 `apt3_puzzle`, 2397 `apt3_alarm` (1399; 2398) and onward to 2400.
+     (checkpoint 140036; 2394), 2396 `apt3_puzzle`, 2397 `apt3_alarm` (1399; 2398), then 2400 `escape_intro` (v_ext, checkpoint 140071, Bentley; 2402) and 2405
+     `complete` (2406), the job's last task (1365). 2405's successor is 1827 `t1_chalktalk3`, outside the job.
 - **The job's module** (v_macro module 84), as decoded:
   - **Gates:** the job pairs gate objects with tasks: (139877 2357), (139878 2371), (139879 2385) and
     (139879 2388). On **task event 80** whose object is the gate's current instance (`(op117 (op33 gate) 1208)`)
@@ -893,9 +894,9 @@ where marked]:
     While a disguise is on, object 93167 is hidden. On leaving (event 23) Sly's 466 and 389 are reset and script
     2401 is stopped.
   - **Apartments (v_ext → v_apt):** on task event 29 from an exit (class 24) with mode 903 = 3, while one of
-    the puzzle tasks 2364 / 2378 / 2396 is available, it calls the job's 1263. On task event 78 in v_apt, entering
-    139884 / 139885 / 139886 while the matching puzzle task is not yet current calls the game object's 1002
-    with that object. The puzzles' own state machines are driven by their tasks' 1417 (93391 / 93417 / 140048 on
+    the puzzle tasks 2364 / 2378 / 2396 is available, it calls the job's 1263. On task event 78 in v_apt, for the
+    apartment doors 139884 / 139885 / 139886 while the matching puzzle task is not finished, it calls the game
+    object's 1002 with that object (see "The highlight on the doors" below). The puzzles' own state machines are driven by their tasks' 1417 (93391 / 93417 / 140048 on
     93392: 13758 in states 0 / 1, 93409 in 2 / 3).
 - **The gate scripts** (decoded):
   - **2358 (gate 1), 2372 (gate 2) and 2389 (gate 3, final):**
@@ -905,8 +906,30 @@ where marked]:
     4. **player 0 is given Bentley** (`0x13` (25, 0)) and more lines play;
     5. **the gate task → 2**, and **exit 2048** fires to v_apt at the apartment's point (139910, 139967 or
        140036).
-  - **2386 (gate 3, first try)** plays lines 1215 to 1222 and then requests **2385 → 5** (stop being current):
-    the guard turns Sly away once. That re-evaluates 2385's successor 2388 [I].
+  - **2386 (gate 3, first try)** plays lines 1215 to 1222. It ends with a hint (1190) and line 1220, removes
+    93167 and 93224, adds 139875 and 139876, and requests **2385 → 5**. That only stops 2385 being current: it
+    stays **available (1)**, so 2388 is **not** opened by it [X, section 4.1b].
+  - **How 2388 opens: 2385's own module and script 2387** [D; X for the task rules]:
+    1. 2385 names v_macro module 97. On **task event 80**, it starts script **2387** with the event's object as
+       context (script method 247), when both of these hold:
+       - 2385's **1277 is above 0**. Task script ID 1277 is the field +0x54, the play counter of test 1888, so this
+         means "2385 has been current at least once", that is, after 2386.
+       - The event's object has **no placement row (33), or a row other than 139879**, the gate-3 guard.
+       *Interpretation:* after being turned away, Sly gets the disguise accepted by **another guard** [I].
+    2. **2387** keeps a counter in its module (reset by its event-17 handler; condition 140012 is "counter ≥ 1";
+       hook 140021 adds 1 at the end of each run).
+       - **First run** (counter 0): camera 140017, the guard (the script's context) says 1206 and 1208 through
+         the game object's method 281 (hooks 140018 / 140019), and Sly says line 1207. No task changes.
+       - **Second and later runs**: camera 140013, hooks 140014 / 140015 (1209, 1211), lines 1210 and 1212,
+         camera 140016, then **2385 → 2 (done)**, hint 1190 and line 1213.
+       - Both runs hold the player (`0x1F`) and release at the end.
+    3. **2385 → 2 opens 2388.** The successor update (section 4.1b) sets 2388 from 0 to 1, because its only
+       prerequisite is now 2 or more. 2388 has no 1399, so it does not become current by itself.
+    4. **The gate-3 guard then lets Sly through.** The job's event-80 handler requests **4** for both pairs of
+       guard 139879, in list order: 2385 (now 2, so refused without notice) and **2388** (1 → current). That
+       starts **2389**, the final pass (exit 2048 to v_apt at 140036).
+  - **None of the other routes is used:** the job module has no 2385 → 2 or 2388 request outside event 80, and
+    2385 has no 1398.
 - **Task event 80** is broadcast from `0x0018BB20`, at `0x0018BE98`. That routine is a 14-state routine of the
   **task / job base** [X]: its callers are `0x0018B700` and `0x0018B780`, which are vtable slots 62 / 63 of jobs
   (class 168) and 116 / 117 of tasks (class 169), and `0x0018B828`. Which state raises 80, and what object it
@@ -914,7 +937,7 @@ where marked]:
   requires the event's object to be the gate guard's current instance.
 - **Game-object method 1002** (stream option 1002, handler `0x0010AE38` → `0x001B6E58`, the reference's
   ShowJtAura) **shows Sly's highlight ("aura") on the object passed**. The job uses it for the safe-house door
-  15152 in v_ext and for the puzzle entrances 139884 to 139886 in v_apt, on task event 78 [X for the routine;
+  15152 in v_ext and for the apartment doors (use points) 139884 to 139886 in v_apt, on task event 78 [X for the routine;
   I for "highlight"].
 - **The apartment puzzles (v_apt, as Bentley)** [D; apartment 1 decoded, apartments 2 and 3 assumed alike]:
   - Bentley uses the use point **139916** (class 33, switched in by 2364's 1416), which runs script **2363**. That
@@ -927,16 +950,29 @@ where marked]:
        - the script waits on `0x51` until 139918 finishes, then hides 93397 and runs hook 93398.
        - Then, if 139918's **1189** is false (class 71's stream option 1256, a bool at +0x1C0: "failed" [I]),
          stage 2 follows; otherwise a retry camera plays and the loop starts again.
-    2. **Stage 2:** state machine 93392 → 93402, cameras and Bentley's animation, the hold released. Then **`0x12`
-       activates 15342**, the wall safe of `h_wall_safe` (class **80**, the safe controller of
-       pickpocket-and-pickups.md 6.1), and the script waits for it to finish.
+    2. **Stage 2:** state machine 93392 → 93402, cameras and Bentley's animation, the hold released. Then
+       **`0x18` 93391** sets the run's lookup scope to the apartment's `h_wall_safe` placement, and **`0x12`
+       activates 15342** inside it: the wall safe (class **80**, the safe controller of pickpocket-and-pickups.md
+       6.1). The script then waits for it to finish.
        - If its **1189** is false (class 80's stream option 1609, bool at +0x1D0, "failed" [I]): sound 490, the prize
          139920 is added, **player 0 is given Bentley** (`0x13`), the door goes to **93409** (open), the prize is
          awarded (`0x2E` (7335, 139920, 1180)) and removed, and then **2364 → 2**, **2365 → 4 (make current)** and
          the script stops.
        - Otherwise a retry camera plays and the loop goes on.
-  - The safe combinations are in the v_apt placement blocks: **113, 968 and 479** for the three apartments
-    (pickpocket-and-pickups.md 6.1).
+  - **One safe copy per apartment** [D] [X for the lookup]. The three apartments use three placements of
+    `h_wall_safe` in `v_apt_disguise`. Each copy's safe has OID 15342, and each placement's bind sets its 1606:
+
+    | Apartment | Puzzle script | Clue screen (class 71) | Placement (`0x18` scope) | Combination (1606) |
+    |---:|---:|---:|---:|---:|
+    | 1 | 2363 | 139918 | 93391 | **479** |
+    | 2 | 2377 | 139973 | 93417 | **968** |
+    | 3 | 2395 | 140051 | 140048 | **113** |
+
+    All three scripts activate the same OID, 15342. The preceding `0x18` picks the copy: the runner looks
+    objects up by OID through `0x00226770`, which passes the scope object set by `0x18` (runner +0x1C) to the
+    OID search (`0x0017E1B8`). So "15342" means "15342 inside this placement" (scripts.md 7.3). A port that
+    looks 15342 up world-wide gets whichever copy comes first: 140048's, combination 113. **Correction:** the
+    order 113 / 968 / 479 given here earlier was the disc order of the placements, not the apartments'.
   - **Class 71, stage 1: a screen the player reads and then closes** [X]. Its activation (`0x001E8E40`) stores
     the user (+0x190) and enters state 0 (`0x001E8E60`). That gives **player 0's control to the class-71 object**
     and shows its screen object (option **1255**, a class-158 screen at +0x1BC, through vtable slot 56, the 1149
@@ -947,18 +983,95 @@ where marked]:
     - State 1 gives control back to the user, hides the screen (slot 54), and clears its fields.
     - So **1189 is set when the player leaves with button `0x10`** (*Triangle* [I], back out: retry). Leaving
       with `0x20` (*Circle* [I]) leaves it 0, which counts as done.
-    - *Interpretation:* the screen shows a clue, presumably the safe's combination (113 / 968 / 479), which
+    - *Interpretation:* the screen shows a clue, presumably the safe's combination (479 / 968 / 113 for apartments 1 / 2 / 3), which
       Bentley then dials in stage 2 [I]. Group `h_hangar_b_roster` uses the same class for a roster screen.
     - Hooks 93405 / 93406 start and stop Bentley's effect 7295 around it.
-- **Back from the apartment** [D, partial]. Script 2366 (2365's) plays a camera the first time and line 1168, then
-  requests 2365 → 2. It fires no exit, and no exit option, 1416 or 489 request in v_apt names 2368. 2368
-  (`gate1_complete`, world 3, checkpoint 140828, Sly) has no 1399. **What takes Bentley back to v_ext and makes
-  2368 current is open.** Candidates:
-  - the apartment's own exit (a class-24 exit back to v_ext, fired by walking out, whose arrival point would be
-    2368's checkpoint 140828);
-  - the carried task key at the v_ext world start (conditions.md 3.1, missions 4.1a step 2).
+- **Back from the apartment: Bentley leaves through the door, and the arrival point's script makes 2368 current**
+  [D; X for the arrival step]. Script 2366 (2365's) plays a camera the first time and line 1168, then requests
+  2365 → 2; that makes 2368 available (it is 2365's successor). The way back is a separate, player-driven step:
+  1. **The apartment door is a use point.** v_apt_rig holds three class-33 use points, 139884 / 139885 / 139886
+     (apartments 1 / 2 / 3), each with only options 1168 (51) and **1164, the command script started on use**:
+     **2367 / 2381 / 2399**. They have no 1170 pairs, the default reach and the default mask (interactables.md
+     5). Nothing else on the disc switches them out, so the door can be used at any time, before or after the
+     safe.
+  2. **The door script (2367 for apartment 1; 2381 and 2399 alike)** takes the player hold (`0x1F`), removes its
+     own use point, plays the exit cameras and Bentley's animations, moves the door's state machine (4935 on
+     139901; 139961 and 137897 for apartments 2 and 3) to 13759 and back to 13758, and **fires exit 2045** (to
+     v_ext, [level-flow.md](level-flow.md) 4.5) **at arrival point 139929** `entrance_from_apt1` (2381: 139986
+     `entrance_from_apt2`; 2399: 140071 `entrance_outside_apt3`). It puts the use point back at the end.
+  3. **The arrival point runs a script.** 139929 and 139986 carry option 845 (the point's command script):
+     **2370** and **2384**. Applying a checkpoint (`0x00280010`) ends by starting that script with player 0's
+     object (`0x00226010`), after the placements, the (task, state) pairs and script event 5 on the point [X].
+     140071 has no 845, but its own module answers event 5 (see "Escape and job end" below).
+  4. **Script 2370** first tests a condition answered by its own module: object 139940 is "true" when **2368 is
+     in state 1** (available). If so it requests **2368 → 4 (make current)** and nothing else. Otherwise (the safe
+     not opened yet, or 2368 already done) it plays a short camera of Bentley coming out (hold, door state
+     machine, cameras 139941 / 139943). Script 2384 is the same for **2382** `gate2_complete` [D].
+  5. **2368 becomes current and runs its 1408 script 2369.** The first time (test 1888) it takes the hold, adds
+     Sly and Bentley, gives **player 0 Sly** (`0x13` (24, 0)), plays lines 1169 and 1170 between Sly and
+     Bentley, and then retires and removes Bentley. On later runs it only places a camera (139939). Either way it
+     ends with **2368 → 2**, which opens 2368's successors (2371 `gate2_pass` onward).
+  - **Checkpoint 140828** (`entrance_outside_apt1`, 2368's 1400, about 285 units from 139929) is not the arrival
+    of the door exit. It is only where a restart puts the player while 2368 is the checkpoint task
+    (conditions.md 3.1). It has no 845, so a restart there does not replay 2370.
+  - No job handler, game method or menu takes part, and the v_apt copy of exit 2045 carries no options [D].
+- **Escape and job end (apartment 3 → v_ext → safe house)** [D; X where marked]:
+  1. **2397 `apt3_alarm`** (v_apt, Bentley) becomes current by its **1399**: the puzzle script 2395 requests
+     **2396 → 2** once the safe opens, and the successor update makes 2397 available. 2395 then requests
+     **(2405, 4)**, not (2397, 4). At that point 2405 is still locked and its prerequisite 2400 is below 2, so
+     that request is refused (section 4.1b) [D; X for the rule]. *Interpretation:* a leftover with no effect [I]. Its script **2398** places a camera when being restored (test 1890), plays line 1165 and requests
+     **2397 → 2**. That makes **2400 available (1)** through the successor update (section 4.1b). 2400 has no 1399.
+  2. Bentley leaves by door use point 139886: script **2399** fires **exit 2045 at 140071** `entrance_outside_apt3`
+     (see above).
+  3. **What makes 2400 current: arrival point 140071's own module.** 140071 has no option 845. It names
+     **module 2 of `v_ext_disguise`**, whose **script event 5** handler runs a zero-delay deferred call
+     (operation 111 with 0.0) that does one of two things:
+     - if **2400 is in state 1**, it requests **2400 → 4 (make current)**;
+     - otherwise it starts script **2404**, a short camera of Bentley coming out through the door (state
+       machine 4935 on 140028: 13759, then 13758).
 
-  Neither was traced to 2368.
+     Applying a checkpoint raises script event 5 on the point (`0x00280010`, level-flow.md 5.2) [X]. This also
+     runs when the game restarts at 140071, which is 2400's checkpoint.
+  4. **2402** (2400's 1408) is the escape cut-scene:
+     - It takes the hold, removes 93224 and 93167 (shown while the disguise is on, see the job module), and takes
+       placement **140072** (a guard; command `0x6F` with 3) with command list **2403**.
+     - It adds Sly and Bentley and gives **player 0 Bentley** (`0x13` (25, 0)), then plays the scene: lines 1183
+       and 1184, door state machine 140028, character 15393 retired.
+     - It **removes 15152**, the safe-house door use point, and runs hook 140086.
+     - It starts **2401**, a loop that plays one of lines 1186 to 1189 every 8 to 12 seconds while test 1886
+       holds.
+     - Then **2400 → 2**, and it gives placement 140072 back (`0x70`).
+  5. **2400 → 2 makes 2405 `complete` available.** 2405 has no 1399. Its 1416 entries keep these present while it
+     is available:
+     - **use point 140838** (v_ext_disguise): reach 150, mask 2 (1178). Its one 1170 pair is **(2405, 4)**, so
+       **using it makes 2405 current** (interactables.md 5);
+     - two class-141 objects, 140839 and 140840 (class meaning not traced).
+
+     Use point **139267** (v_ext_rig) is kept present in state **3**. Its command script 2392 fires exit 2048 at
+     140036, the apartment-3 entry: *interpretation*, a way back into apartment 3 after the job [I].
+  6. **2406** (2405's 1408):
+     - stops 2401 and takes the hold;
+     - plays cameras and an animation with door state machine 4935 on 139038;
+     - activates **2407**, a class-138 screen fade (`0x12`, scripts.md 7.3);
+     - requests **2405 → 2** and plays line 1185;
+     - **activates checkpoint 424** (`ENTRANCE_default`, the safe-house point in v_ext_rig), which puts the
+       player there;
+     - releases the hold.
+  7. **Job end.** 2405 is job 2352's last task (1365), and the first task (1364) is 2353. On completion
+     (section 4.1):
+     - the last task is closed, since 1367 is not 2;
+     - **item 38** (1385, a disguise) is granted, with 1386 = 2353;
+     - the job's picture is bit 2 (1380).
+
+     The successor update then makes **1827 `t1_chalktalk3`** available once its other prerequisites (2166, 2184,
+     2221) are done.
+     - The job's completion runs from its update state machine (`0x001875B0`, sub-state at +0xB8), which calls
+       `0x00187270` [X]. The step that starts it when the last task becomes done was not traced [I].
+- **The highlight on the doors** (job module 84, task event 78 in v_apt): the job calls 1002 on 139884 / 139885
+  / 139886 only while the apartment's puzzle task (2364 / 2378 / 2396) is **not finished**. The test is task
+  script ID 1278, read by `0x00188A38`: **true when the task's state is 2 or higher** (for state −1 it evaluates
+  the task's stored condition instead) [X]. *Interpretation:* the door is highlighted while the safe is still
+  shut; why the game highlights the way out at that point is not known [I].
 - **Open:** the disguise mechanic itself (putting it on with 2707 / 2708 and what it changes), and how the
   task-base routine's state that raises event 80 relates to the gate guard. Both were not resolved after a
   dedicated pass. Their state machines are set by their 1417, and their
@@ -1110,7 +1223,7 @@ where marked]:
   - 2 → 3.
 
   A closed task (3) never changes. A request for 3 on a task that has a job is turned into a request for 2. State
-  −1 means 4 (make current), and 5 means stop being current.
+  −1 means 4 (make current), and 5 means stop being current (section 4.1b).
 - **Command `0x1E` is a checked request, not a forced one.** Its handler (`0x0022776C`) passes its one (task,
   state) pair to `0x00185908`, which issues `0x00189078`, an ordinary request. Use-point pairs (option 1170) take the
   same path [X]. Exit and arrival pairs (options 841 and 847) are expected to as well [I: through the same pair
@@ -1132,6 +1245,58 @@ available" rule.
 An engine whose rules make a task current only on the change to available must add step 3 to its world-start or
 restore pass. The four rules: scan the available tasks; take the last one with 1399 set that is not current; make
 it current with a forced request; repeat while requests are pending.
+
+### 4.1b Requests for 4 and 5, and the successor update [X]
+
+- **A checked request for 4 (or −1)** (`0x00189300`) depends on the task's state:
+  - **0 (locked):** the prerequisites are tested (`0x00189008`). If they hold, the task is set to 1 and then
+    made current. If not, the request is refused and announced (`0x00188868`).
+  - **1:** the task is made current (`0x00188540`). That first stops the current task (`0x00188620`), then runs
+    the "becomes current" routine (`0x00188658`, section 4).
+  - **2 or 3:** nothing happens, with no notice.
+- **A request for 5** calls `0x00188620` and **never changes the task's state**. If the task is the current one
+  (global at `0x004794C8`), `0x00188928` runs:
+  - clears the current task;
+  - broadcasts **task event 40** and applies switch group **5** ("stopped being current");
+  - removes the objective prompt and raises **script event 23** on the task.
+
+  A task that is not current is not affected. (Before those steps, a test `0x002845B0` can send the call to the
+  job routine `0x001871C0` instead; that branch was not traced.)
+- **Prerequisites hold** (`0x00189008`) when every prerequisite is at **2 or more**, or at **1 with 1398 set**.
+- **The successor update** (`0x0018A778`) [X, re-read against the code]. Applying a state (`0x0018A670`) first
+  returns at once if the task is **already in that state**: no setter call, no successor update. Otherwise it
+  calls the state setter (`0x0018A3E8`, which never refuses), then runs the update for each successor (count
+  +0x90, list +0x94) with the task's new state n. A successor that has a **pending state** of its own (+0xF8 ≠ −1:
+  it is part of the same request batch) is skipped. For the others:
+
+  | n (the prerequisite's new state) | What happens to the successor |
+  |---|---|
+  | below 0 | nothing |
+  | 0 or 1 | set to **0**, whatever its state (also from 2 or 3) |
+  | 2 or 3, and some prerequisite of the successor is below 2 | set to 0 |
+  | **exactly 3**, and every prerequisite is at 3 **and** has a job (+0x6C non-zero) **equal to the successor's job** | set to **3** (closed) |
+  | 2 or 3, otherwise | 0 → **1**; 1 and 2 kept; **3 → n** (so a closed successor drops to 2 when n is 2) |
+  | 4 or more | nothing |
+
+  - "In its own job" is per prerequisite: the prerequisite's job pointer equals the successor's, and is not null.
+    A successor without a job is never closed this way. A prerequisite done at 2 never triggers the close, only n
+    = 3 does.
+  - This test counts only states 2 and 3. **1398 is ignored here**: a prerequisite that is only "available,
+    counts as done" lets a request open the successor, but does not open it by itself.
+  - Each change applies the same routine to that successor, so the update runs down the chain.
+  - **Not run by the restore:** the world-start restore and step 2 call the setter directly (section 4.1a), so
+    loading never relocks or closes successors.
+- **Where a prerequisite can drop below 2 in the game.** Checked requests never lower a state (only 0 → 1, 1 → 2,
+  1 → 3, 2 → 3 are allowed), and a request for 5 does not change the state. Lowering takes:
+  - a forced request (methods 1310, 1314 to 1317);
+  - the job reset (section 4.1, 1367 = 2: first task → 0);
+  - or a direct set.
+
+  For example, nothing on the disc lowers m1_recon's 2086 after script 2087's `(2086, 2)`: the only references to
+  2086 are task and job lists, waypoint 121540 and that script [D]. Likewise m1_follow's 2266 only gets `(2266, 2)`
+  from 2267 [D], so 2268 is opened (0 → 1), not closed. A port that sees 2089 relocked or 2268 closed is lowering
+  or closing those prerequisites somewhere the game does not. Likely places: a request for 5 handled as "back
+  to 1", successor updates run during the restore, or a request for 3 on a job task not turned into 2.
 
 ### 4.2 Mission waypoints (class 120) [X]
 

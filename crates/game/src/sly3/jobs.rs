@@ -140,11 +140,25 @@ pub fn finish_world_start(j: &mut Jobs, world: &mut World) {
     mirror(j, world);
 }
 
+/// Each task's play count by object ID: how many times it has been current (its focus key in the progress block).
+pub fn plays(j: &Jobs) -> alloc::collections::BTreeMap<i32, i32> {
+    j.graph
+        .tasks
+        .iter()
+        .map(|t| {
+            let n = t.keys.focus.as_ref().and_then(|k| j.progress.get(k, None)).map_or(0, |v| v.as_i32());
+            (t.id, n)
+        })
+        .collect()
+}
+
 /// Sly 3 hook: the task states, mirrored into the world for scripts (task option 1415; missions.md 4.1a).
 pub fn mirror(j: &Jobs, world: &mut World) {
     let m = &mut world.shared.sly3_task_states;
     m.clear();
     m.extend(j.graph.tasks.iter().zip(&j.states).map(|(t, &s)| (t.id, s)));
+    // Each task's play count (its focus key), for task option 1394.
+    world.shared.sly3_task_plays = plays(j);
     // The current job and task, for game operations 104 and 105.
     world.shared.sly3_current = [j.job.map(|k| j.graph.jobs[k].slot), j.current.map(|t| j.graph.tasks[t].slot)];
 }
@@ -260,6 +274,8 @@ pub fn set_task(j: &mut Jobs, world: &mut World, task: i32, s: i32) {
     let Some(&t) = j.graph.task_ids.get(&task) else { return };
     if s == state::BECAME_CURRENT || s == -1 {
         j.request_current(t, false);
+    } else if s == state::STOPPED_CURRENT {
+        j.request_stop_current(t);
     } else if (0..=3).contains(&s) {
         j.request(t, s as i8, false);
     }

@@ -3,8 +3,9 @@
 //! **Projectiles.** A machine that fires adds a [`Projectile`] to `World::shared.vehicles`; [`step`] (once per game
 //! step, a marked hook in the game loop) moves each under its gravity and tests it against what lies within its blast
 //! radius ([`BLAST_RADIUS`], 200; specs/sly2/vehicles-and-minigames.md 10.4), in this order: guards (class 58), which
-//! get `Notice::Hit` from the shooter; the gang's characters (not the shooter's driver), which take the contact
-//! (kind `0x100`, 10) through `World::shared.gang_hits`; and other machines, which get `Notice::Hit`. A shot ends at
+//! get `Notice::Hit` from the shooter; other machines, which get `Notice::Hit`; in Sly 2 reactive props, which get
+//! an attack of kind `0x100` (3.3); and the gang's characters (not the shooter's driver), which take the contact
+//! (kind `0x100`, 10) through `World::shared.gang_hits`. A shot ends at
 //! its first hit or when its life runs out. The projectiles' own objects (pool templates, option 1701's templates)
 //! are not spawned; the sessions draw a streak for each (`game::shot_marks`). Speeds: turret its launcher's (option 1003's
 //! object, option 509; else the missiles' default, 800), combat car solved for its target, biplane (Sly 3) option
@@ -129,6 +130,19 @@ pub fn step(world: &mut World, dt: f32) {
         })
         .collect();
     let gang = characters(world);
+    // Sly 2: reactive props take a shot as a fired object, contact kind 0x100 (vehicles-and-minigames.md 3.3: the
+    // chopper 106716's root 118349 accepts only that kind).
+    let props: Vec<(Handle, Vec3)> = if world.sly2.is_some() {
+        world
+            .handles()
+            .filter(|&h| {
+                world.is_active(h) && matches!(world.behavior(h), Some(crate::behavior::Behavior::Sly2Prop(_)))
+            })
+            .filter_map(|h| Some((h, world.position(h)?)))
+            .collect()
+    } else {
+        Vec::new()
+    };
     let driver_free = world.shared.driving;
     let mut shots = core::mem::take(&mut world.shared.vehicles.shots);
     shots.retain_mut(|s| {
@@ -142,6 +156,13 @@ pub fn step(world: &mut World, dt: f32) {
             if length(sub(p, s.position)) <= BLAST_RADIUS {
                 world.notify(h, Notice::Hit(s.owner));
                 world.shared.vehicles.hits[if c == 58 { 0 } else { 2 }] += 1;
+                return false;
+            }
+        }
+        for &(h, p) in &props {
+            if length(sub(p, s.position)) <= BLAST_RADIUS {
+                world.notify(h, Notice::Attack { by: s.owner, kind: CONTACT_KIND });
+                world.shared.vehicles.hits[2] += 1;
                 return false;
             }
         }

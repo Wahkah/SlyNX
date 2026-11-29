@@ -27,7 +27,7 @@
 //!   begins 19 and ends 20; a task's state change 22 before and 21 after. Task-state requests from props and
 //!   volumes (`World::shared.task_requests`) are applied each frame.
 //! - **Script interface** (through the script host): task options 1280 (script 1104) requests a state
-//!   `(state, by)`, 1281 (1105) the same forced, 1282 (1082) reads the state, 1267 (1078) the play count, 1284
+//!   `(state, by)`, 1281 (1105) the same forced, 1286 (342) reads the state, 1267 (1078) the play count, 1284
 //!   raises script event 23 on the task, 1290 to 1293 force state 0 to 3, 1294 makes the task current; job options
 //!   1238 (1067) count a failure (help +0.1), 1239 (1068) restart at the checkpoint (the jobs call it on a defeat,
 //!   event 16), 1240 end the job, 1250 reset its tasks' play counts, 1255 is a load-time switch list; exits fire
@@ -135,7 +135,7 @@ pub mod opt {
     pub const REQUEST: u16 = 1280;
     /// Task method: request a state, forced.
     pub const FORCE: u16 = 1281;
-    /// Task: its state.
+    /// Task: an enumerated field, 0 in the ordinary case (missions.md 4.3, row 8); not the state, which is 1286.
     pub const STATE: u16 = 1282;
     /// Task: its play count.
     pub const PLAYED: u16 = 1267;
@@ -250,6 +250,12 @@ pub struct Jobs {
     pub sly3_rules: bool,
     /// Sly 3 hook: the tasks whose state change is being applied, which back-fill does not raise again.
     pending: Vec<usize>,
+    /// Sly 3 hook: the world-start restore and step 2 are running ([`Jobs::restore`]), which set states without the
+    /// successor update (sly3/missions.md 4.1b); step 3's queued requests run it, in mode 1.
+    in_restore: bool,
+    /// Sly 3 hook: the successor updates still to run while one is being run ([`Jobs::sly3_successors`]), as (task,
+    /// new state); `None` when none is running.
+    successor_queue: Option<Vec<(usize, i8)>>,
     /// The job a queued 1405 "done" has just completed (so that it is not begun again).
     completed_now: Option<usize>,
     /// Sly 3 hook: exits fired that are not in [`Jobs::exits`] (a Sly 3 world's exits are run by the Sly 3
@@ -342,6 +348,8 @@ impl Jobs {
             finishing: false,
             sly3_rules: false,
             pending: Vec::new(),
+            in_restore: false,
+            successor_queue: None,
             completed_now: None,
             load: None,
             exit_pending: None,
@@ -404,6 +412,7 @@ impl Jobs {
     /// available. `queued` is a task to request afterwards (a new game's first task).
     pub fn restore(&mut self, queued: Option<i32>, carry: Option<Carry>) {
         self.restoring = true;
+        self.in_restore = true;
         let p = &mut self.progress;
         p.set_named(&["widCurrent"], None, SaveValue::Int(self.row as i32));
         p.set_named(&["episodeCurrent"], None, SaveValue::Int(self.episode as i32));
@@ -492,6 +501,7 @@ impl Jobs {
             self.make_current(t);
         }
         self.restoring = false;
+        self.in_restore = false;
         if let (Some(c), Some(j)) = (carry, self.job)
             && self.graph.job_ids.get(&c.job) == Some(&j)
         {
@@ -529,6 +539,8 @@ impl Jobs {
             state::LOCKED if forced || self.prereqs_met(t) => self.set_state(t, state::AVAILABLE),
             state::AVAILABLE => {}
             _ if forced && self.states[t] != state::CLOSED => self.set_state(t, state::AVAILABLE),
+            // Sly 3 (sly3/missions.md 4.1b): a request for 4 on a done or closed task is ignored silently.
+            state::DONE | state::CLOSED if self.sly3_rules => return false,
             _ => return self.refuse(t),
         }
         self.make_current(t);
@@ -694,6 +706,10 @@ impl Jobs {
             self.backfill(t, s);
             self.pending.pop();
         }
+        // Sly 3's successor update (not during the world-start restore and step 2, which set states directly).
+        if self.sly3_rules && !self.in_restore && s < state::DONE {
+            self.sly3_successors(t, s);
+        }
         if s >= state::DONE {
             if s == state::DONE {
                 let keys = self.graph.tasks[t].keys.clone();
@@ -714,8 +730,14 @@ impl Jobs {
                     self.set_state(p, state::CLOSED);
                 }
             }
-            for c in self.graph.tasks[t].succ.clone() {
-                self.reevaluate(c);
+            if self.sly3_rules {
+                if !self.in_restore {
+                    self.sly3_successors(t, s);
+                }
+            } else {
+                for c in self.graph.tasks[t].succ.clone() {
+                    self.reevaluate(c);
+                }
             }
             if s == state::DONE {
                 if let Some(j) = job
@@ -755,6 +777,81 @@ impl Jobs {
             };
             if self.states[p] != state::UNKNOWN && self.states[p] < target && !self.pending.contains(&p) {
                 self.set_state(p, target);
+            }
+        }
+    }
+
+    /// Sly 3 hook (sly3/missions.md 4.1b): a request for 5 never changes a task's state; when the task is current it
+    /// stops being current. Returns whether it was current.
+    pub fn request_stop_current(&mut self, t: usize) -> bool {
+        if self.current != Some(t) {
+            return false;
+        }
+        self.stop_current();
+        true
+    }
+
+    /// Sly 3's successor update (sly3/missions.md 4.1b), for each successor of task `t` just set to state `n` (the
+    /// setter runs only on a change, and not during the world-start restore and step 2), skipping successors with a
+    /// pending state of their own:
+    /// - a new state of 0 or 1 locks the successor;
+    /// - a new state of 2 or 3 with any of the successor's prerequisites below 2 locks it;
+    /// - a new state of exactly 3 with every prerequisite at 3, each with a job and the successor's job, closes it;
+    /// - otherwise a closed successor drops to 2 when the new state is 2, and a locked one becomes available (and
+    ///   current when auto-current).
+    ///
+    /// Option 1398 is not read.
+    ///
+    /// Run iteratively: a state change the update makes queues its own update (a worklist), and each (task, state)
+    /// pair is updated at most once per run, so a prerequisite cycle cannot recurse without bound.
+    fn sly3_successors(&mut self, t: usize, n: i8) {
+        if let Some(q) = self.successor_queue.as_mut() {
+            q.push((t, n));
+            return;
+        }
+        self.successor_queue = Some(vec![(t, n)]);
+        let mut done = BTreeSet::new();
+        let mut next = 0;
+        while let Some(&(t, n)) = self.successor_queue.as_ref().and_then(|q| q.get(next)) {
+            next += 1;
+            if done.insert((t, n)) {
+                self.sly3_successors_of(t, n);
+            }
+        }
+        self.successor_queue = None;
+    }
+
+    /// One step of [`Jobs::sly3_successors`]: the successors of task `t`, just set to state `n`.
+    fn sly3_successors_of(&mut self, t: usize, n: i8) {
+        for c in self.graph.tasks[t].succ.clone() {
+            let s = self.states[c];
+            if self.pending.contains(&c) || s == state::UNKNOWN {
+                continue;
+            }
+            let job = self.graph.tasks[c].job;
+            let prereq = &self.graph.tasks[c].prereq;
+            let close = n == state::CLOSED
+                && prereq.iter().all(|&p| {
+                    self.states[p] == state::CLOSED
+                        && self.graph.tasks[p].job.is_some()
+                        && self.graph.tasks[p].job == job
+                });
+            let want = if n < state::DONE || prereq.iter().any(|&p| self.states[p] < state::DONE) {
+                state::LOCKED
+            } else if close {
+                state::CLOSED
+            } else if s == state::CLOSED && n == state::DONE {
+                state::DONE
+            } else if s == state::LOCKED {
+                state::AVAILABLE
+            } else {
+                s
+            };
+            if want != s {
+                self.set_state(c, want);
+                if want == state::AVAILABLE && self.graph.tasks[c].auto_current && !self.restoring {
+                    self.make_current(c);
+                }
             }
         }
     }
@@ -941,8 +1038,14 @@ impl Jobs {
         if !def.keep_open {
             self.autosave();
         }
+        // Sly 2 (missions.md 5, "Complete", correction 2026-11-28): only successors with their own task exit (option
+        // 1278) are candidates; `m1_boss`'s last task 1931 passes over `t1_complete` 1934, so the job's exit 1933
+        // fires. Sly 3 keeps the earlier rule (no such finding for it).
+        let sly3 = self.sly3_rules;
         let next = def.last.and_then(|l| {
-            self.graph.tasks[l].succ.iter().copied().find(|&c| self.states[c] != state::CLOSED && self.prereqs_met(c))
+            self.graph.tasks[l].succ.iter().copied().find(|&c| {
+                self.states[c] != state::CLOSED && self.prereqs_met(c) && (sly3 || self.graph.tasks[c].exit.is_some())
+            })
         });
         match next {
             Some(c) => {
@@ -1066,7 +1169,10 @@ impl Jobs {
         self.effects.push(Effect::Broadcast { event: e, object: object.map(Handle::index) });
         match e {
             event::DEFEAT => self.set_help(self.help + HELP_DEFEAT),
-            event::JOB_RESTART => {
+            // Sly 3 (sly3/missions.md 4.1a, 2115): task event 29 is broadcast whenever an object receives script
+            // event 5, not a job restart (Sly 3's restarts go through job method 1260); reading it as one reset the
+            // play counts of the job's tasks each time.
+            event::JOB_RESTART if !self.sly3_rules => {
                 self.set_help(self.help + HELP_DEFEAT);
                 self.restart_job();
             }

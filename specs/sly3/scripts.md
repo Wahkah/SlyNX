@@ -426,7 +426,7 @@ in section 9.
 | `0x14` | 674 | set the default target object |
 | `0x15` | 6,171 | call this script's module with message 4 and a value (script hook) |
 | `0x16` | 2,134 | play an animation on a character, or apply an animation-segment object to an object (7.3) |
-| `0x18` | 5,390 | set the runner's context object |
+| `0x18` | 5,390 | set the runner's **lookup scope** (+0x1C): later object IDs in this run are found inside that object; −1 restores the script's default (7.3) [X] |
 | `0x19` | 5,248 | drive an object's state machine to a goal (snapping when the byte is set) |
 | `0x1A`, `0x1B` | 314, 226 | show, hide a screen object |
 | `0x1D` | 1,127 | a time-scale ramp |
@@ -474,7 +474,13 @@ The example dialogue command of section 8 shows the arguments of `0x52`.
 
 The runner's command switch is at `0x00226EA0`. It reads the command byte and jumps through a 120-entry table at
 `0x00326650`. The handlers below are `0x002271C8` (`0x12`), `0x00227454` (`0x16`) and `0x00228CC8` (`0x69`) [X].
-"The run's target" is the object that `0x14` / `0x18` set.
+"The run's target" is the object that `0x14` sets (runner +0x24). **`0x18` sets a different field, the lookup
+scope** (+0x1C, through `0x00226AE8`): every object ID a command names is found by `0x00226770`, which passes that
+scope to the OID search (`0x0017E1B8`). So when a group is placed several times and each copy keeps the group's
+OIDs, `0x18` picks the copy. With −1 the scope goes back to the runner's default (+0x14). If the object found is
+a placement (class 8), its current instance is used (`0x001FBEC0`). Example [D]: the m1_disguise puzzle scripts
+2363 / 2377 / 2395 each run `0x18` with their apartment's safe placement (93391 / 93417 / 140048) before
+`0x12` 15342 (missions.md 4.1a).
 
 **`0x12`, one argument `w`: an object ID, not a class** [X]. The handler finds the object and tests its class in
 this order, using the first match:

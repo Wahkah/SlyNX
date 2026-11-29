@@ -161,7 +161,7 @@ are at `0x00171108` to `0x00171868`; its options:
 | Option | Kind [X] | Meaning | On the disc [D] |
 |---:|---|---|---|
 | 1605 | method (one argument, the user) | start using the safe: state 2 | — |
-| 1606 | int at +0x1C0 | the **combination**, a decimal number | in placement blocks: v_apt 113, 968, 479; h_hangar_b 510, 223; m_ext 123 |
+| 1606 | int at +0x1C0 | the **combination**, a decimal number | in placement blocks: v_apt 479 (93391, apartment 1), 968 (93417, apartment 2), 113 (140048, apartment 3); h_hangar_b 510, 223; m_ext 123. Each copy's safe keeps OID 15342; scripts pick the copy with `0x18` (scripts.md 7.3) |
 | 1607 | bool at +0x1C8 | after leaving, scramble again (state 1) instead of state 0 | never |
 | 1608 | bool at +0x1CC | **open as soon as the dials match**, without a confirm press | 1 on all six placements |
 | 1610 | adds a tumbler (an object of class 121; at most 6) | the dials, in order | three tumblers on each (38231, 38239, 38241) |

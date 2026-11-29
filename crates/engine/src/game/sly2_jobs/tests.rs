@@ -198,6 +198,8 @@ fn jobs() -> Jobs {
         finishing: false,
         sly3_rules: false,
         pending: Vec::new(),
+        in_restore: false,
+        successor_queue: None,
         completed_now: None,
         load: None,
         exit_pending: None,
@@ -387,6 +389,8 @@ fn requests_step_one_state_at_a_time() {
 #[test]
 fn a_job_begins_counts_and_completes() {
     let mut j = jobs();
+    // The next job's first task has its own task exit, so the job's end requests it (missions.md 5, "Complete").
+    j.graph.tasks[4].exit = Some(9400);
     j.request(0, state::DONE, false);
     // Task 1 becomes current: its job begins.
     assert!(j.request(1, state::AVAILABLE, false));
@@ -417,8 +421,26 @@ fn a_job_begins_counts_and_completes() {
 }
 
 #[test]
+fn a_completed_job_passes_over_successors_without_a_task_exit() {
+    // missions.md 5, "Complete" (correction 2026-11-28): only successors with a task exit (1278) are candidates;
+    // with none, the job's exit (1259) fires (m1_boss passes over `t1_complete` 1934 and fires 1933).
+    let mut j = jobs();
+    j.request(0, state::DONE, false);
+    j.request(1, state::AVAILABLE, false);
+    j.request(1, state::DONE, false);
+    j.request(2, state::AVAILABLE, false);
+    j.request(2, state::DONE, false);
+    j.request(3, state::AVAILABLE, false);
+    j.effects.clear();
+    j.request(3, state::DONE, false);
+    assert_ne!(j.current, Some(4), "task 4 has no task exit");
+    assert!(j.effects.contains(&Effect::FireExit(9001)), "{:?}", j.effects);
+}
+
+#[test]
 fn close_events_and_restart_at_checkpoint() {
     let mut j = jobs();
+    j.graph.tasks[4].exit = Some(9400);
     j.request(0, state::DONE, false);
     j.request(1, state::AVAILABLE, false);
     j.request(1, state::DONE, false);
