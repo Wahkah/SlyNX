@@ -159,7 +159,12 @@ pub fn step(world: &mut World, dt: f32) {
                 return false;
             }
         }
+        // Not the props at the shooter itself (within twice the blast radius of it) [I].
+        let from = world.position(s.owner);
         for &(h, p) in &props {
+            if from.is_some_and(|o| length(sub(p, o)) <= 2.0 * BLAST_RADIUS) {
+                continue;
+            }
             if length(sub(p, s.position)) <= BLAST_RADIUS {
                 world.notify(h, Notice::Attack { by: s.owner, kind: CONTACT_KIND });
                 world.shared.vehicles.hits[2] += 1;

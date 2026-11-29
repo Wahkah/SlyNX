@@ -135,7 +135,7 @@ pub mod opt {
     pub const REQUEST: u16 = 1280;
     /// Task method: request a state, forced.
     pub const FORCE: u16 = 1281;
-    /// Task: an enumerated field, 0 in the ordinary case (missions.md 4.3, row 8); not the state, which is 1286.
+    /// Task: the change mode of its last state change ([`Jobs::change_modes`]); not the state, which is 1286.
     pub const STATE: u16 = 1282;
     /// Task: its play count.
     pub const PLAYED: u16 = 1267;
@@ -253,6 +253,11 @@ pub struct Jobs {
     /// Sly 3 hook: the world-start restore and step 2 are running ([`Jobs::restore`]), which set states without the
     /// successor update (sly3/missions.md 4.1b); step 3's queued requests run it, in mode 1.
     in_restore: bool,
+    /// The change mode of the state changes being applied (missions.md 4, the task's script ID 1082): 0 play, 1 the
+    /// world-start restore, 2 a checkpoint restart, 3 after a level change, 4 forced by a script (1290 to 1293).
+    pub mode: u8,
+    /// Each task's change mode at its last state change (script ID 1082, option 1282).
+    pub change_modes: Vec<u8>,
     /// Sly 3 hook: the successor updates still to run while one is being run ([`Jobs::sly3_successors`]), as (task,
     /// new state); `None` when none is running.
     successor_queue: Option<Vec<(usize, i8)>>,
@@ -349,6 +354,8 @@ impl Jobs {
             sly3_rules: false,
             pending: Vec::new(),
             in_restore: false,
+            mode: 0,
+            change_modes: Vec::new(),
             successor_queue: None,
             completed_now: None,
             load: None,
@@ -411,6 +418,8 @@ impl Jobs {
     /// checkpoint task: carried over a world change, or after a load the task with option 1273 restored as
     /// available. `queued` is a task to request afterwards (a new game's first task).
     pub fn restore(&mut self, queued: Option<i32>, carry: Option<Carry>) {
+        // Change mode 1 at a world start, 3 after a level change (a carry from the world before).
+        self.mode = if carry.is_some() { 3 } else { 1 };
         self.restoring = true;
         self.in_restore = true;
         let p = &mut self.progress;
@@ -437,6 +446,7 @@ impl Jobs {
                 s = state::LOCKED;
             }
             self.states[t] = s;
+            self.record_mode(t);
         }
         // A task with no saved state is available if it has no prerequisites, otherwise locked (missions.md 7). The
         // restore does not propagate: a saved locked task whose prerequisites are met stays locked, as it was in
@@ -459,6 +469,17 @@ impl Jobs {
         for t in 0..self.graph.tasks.len() {
             let s = self.states[t] as i32;
             self.switch(t, s, true);
+        }
+        // Sly 2 (missions.md 4, change modes): a world-start restore (mode 1) is a live change, so every task's "after
+        // state change" event (21) runs, reading 1082 as 1 (1895's state-0 handler seals prop 123934 at a load).
+        // After a level change (mode 3) it is not live. Not for a new game (its queued task, above).
+        if !self.sly3_rules && self.mode == 1 && queued.is_none() {
+            for &t in &order {
+                let slot = self.graph.tasks[t].slot;
+                if !self.effects.iter().any(|e| matches!(e, Effect::Script { slot: s, event, .. } if *s == slot && *event == script_event::STATE)) {
+                    self.effects.push(Effect::Script { slot, event: script_event::STATE, task_event: None });
+                }
+            }
         }
         // Sly 3 hook (sly3/missions.md 4.1a): every task starts at −1 from the load, so the restore's set is a change
         // for each one, whatever it restores, in mode 1, which still raises events: the "before" task event and
@@ -502,6 +523,7 @@ impl Jobs {
         }
         self.restoring = false;
         self.in_restore = false;
+        self.mode = 0;
         if let (Some(c), Some(j)) = (carry, self.job)
             && self.graph.job_ids.get(&c.job) == Some(&j)
         {
@@ -691,6 +713,7 @@ impl Jobs {
         self.effects.push(Effect::Script { slot, event: script_event::STATE_BEFORE, task_event: None });
         self.effects.push(Effect::Broadcast { event: event::STATE_BEFORE, object: here });
         self.states[t] = s;
+        self.record_mode(t);
         self.switch(t, s as i32, self.restoring);
         self.save_state(t);
         self.effects.push(Effect::Script { slot, event: script_event::STATE, task_event: None });
@@ -1068,8 +1091,10 @@ impl Jobs {
             return;
         };
         if self.states[t] != state::CLOSED {
+            let mode = core::mem::replace(&mut self.mode, 2);
             self.states[t] = state::LOCKED;
             self.set_state(t, state::AVAILABLE);
+            self.mode = mode;
         }
         let task = self.graph.tasks[t].clone();
         self.current = None;
@@ -1095,12 +1120,26 @@ impl Jobs {
     pub fn force_state(&mut self, t: usize, s: i8) {
         // An index from another world's graph names nothing here (a stale index after a load).
         if self.states.get(t).is_some_and(|&x| x != state::CLOSED) {
+            let mode = core::mem::replace(&mut self.mode, 4);
             self.set_state(t, s);
+            self.mode = mode;
         }
     }
 
-    /// A failure counted by the job (job method 1238): the help rises by 0.1; the job goes on.
+    /// Records the current change mode as task `t`'s (script ID 1082).
+    fn record_mode(&mut self, t: usize) {
+        if self.change_modes.len() <= t {
+            self.change_modes.resize(t + 1, 0);
+        }
+        self.change_modes[t] = self.mode;
+    }
+
+    /// A failure counted by the job (job method 1238, missions.md 3.1): task event 0x1D is broadcast with the job, and
+    /// the help rises by 0.1; the job goes on (its scripts answer the event: m2_dance_audition stops 1947 and starts
+    /// the retry 1948, vehicles-and-minigames.md 5.1). The job's own restart is not run.
     pub fn count_failure(&mut self) {
+        let object = self.job.map(|j| self.graph.jobs[j].slot);
+        self.effects.push(Effect::Broadcast { event: event::JOB_RESTART, object });
         self.set_help(self.help + HELP_DEFEAT);
     }
 

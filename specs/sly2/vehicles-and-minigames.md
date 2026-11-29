@@ -240,6 +240,19 @@ packages of rows 8, 12, 17 and 38, and `grapple_turret` / `c_grapple_turret` at 
 
   - On value 49660 it hides the bar and fires its remaining live bombs (their 493).
   - What a bomb does to the turret, and any failure rule, were not traced.
+- **How the chopper moves** (added 2026-11-28) [D]. The chopper copy rides carrier **118341** (class 48, in
+  `i_palace_ext_turret`). State machine 118371's clips 119836–119843 move the carrier's transform 0 between fixed
+  points; there is no path or curve:
+  - the start hover at about (3449, −9373, 4000), about 9,900 from turret 28548 at (2745, 245, 1717);
+  - legs to about (8964, 1760, 3223) and (8278, 1959, 3334), about 6,300 away;
+  - (6413, 4786, 4257), (5850, 4212, 4271) and (6061, 4089, 4245), about 5,500 away.
+
+  The 5 s watcher's goals (119835 at full health, 119814 at half or less, 119813 otherwise) choose among them.
+- **Open: shot range.** The turret's pool and launcher (stream options 1002 / 1003, script IDs 914 / 915) are not set
+  in the data, and the script that sets them was not found.
+  - A projectile ends when its end time passes, when its speed drops below option 392, or on contact. Its speed
+    comes from the launcher [R].
+  - So the shots' actual reach is unknown. A reach of 800 × 4 s = 3,200 would fall short of every stage above.
 
 ## 4. Hacking games (classes 72 to 76)
 
@@ -338,6 +351,12 @@ beat (dancer, button, music time), and set a dancer's default move [R].
   - waits on music times (704).
 
   Scoring follows section 5's rules.
+- **What paces the beats** (added 2026-11-28) [R; the music clock is routine `0x001FE3F8`]. A beat (record 0x4A) and
+  a wait of command 704 (record 0x4E) hold the sequence until **the top music stream's play time** reaches their
+  time, and presses are scored against the same clock. Neither the game clock nor the frame count is used.
+  - A port without sound must provide that clock: 0 when the dance's music stream starts, advancing with game time,
+    stopped while the game is paused [I].
+  - A clock that reads as "already past" with no stream lets the whole sequence run through in one frame.
 - **Winning.** The sequence's last commands set the director to state 0 and **2059 → 2**. So the dance succeeds by
   reaching its end.
 - **Failing.** Each scored press raises task event 54 with the director. The job's event-17 handler tests the

@@ -337,6 +337,27 @@ fn route_target(s: &game::sly3::Sly3Session<NullBackend, DiscFile>) -> Option<en
         {
             return Some(h);
         }
+        // m1_heist (job 2419): its triggers complete the current task itself ((2430, 2) on 140859 at the door) or
+        // feed its script (140861's 490 (2434, …)), so a trigger shape naming the current task or its script is the
+        // target there.
+        if j.job.is_some_and(|k| j.graph.jobs[k].id == 2419)
+            && let Some(cur) = j.current
+            && let Some(l) = g.sly3.as_deref()
+            && let Some(h) = g.handles().find(|&h| {
+                let slot = g.slot(h);
+                let ids = [Some(j.graph.tasks[cur].id), j.graph.tasks[cur].script];
+                let named = |v: i32| ids.contains(&Some(v));
+                g.class(h) == Some(21)
+                    && g.is_active(h)
+                    && (g.options(h).is_some_and(|o| o.entries().iter().any(|(_, v)| v.as_i32().is_some_and(named)))
+                        || l.actions.iter().any(|a| {
+                            Some(a.0) == slot
+                                && a.2.iter().any(|x| matches!(x, engine::object::Arg::Int(v) if named(*v)))
+                        }))
+            })
+        {
+            return Some(h);
+        }
         // A trigger shape (class 21, interactables.md 6) whose task requests name the current task's successor.
         let next: Vec<i32> = match j.current {
             Some(t) => j.graph.tasks[t].succ.iter().map(|&k| j.graph.tasks[k].id).collect(),
@@ -620,6 +641,48 @@ fn chase_input(
 
 /// Seconds between the route's moves on a safe's dials (each waits for the tumbler to rest).
 const DIAL_STEP: f32 = 1.0;
+
+/// m1_heist's disguise gate (missions.md, m1_heist): `t1_heist_disguise_pass` (2426) is made current by its own
+/// module on task event 80 from the instance of placement 140132 (a copy of the disguise-check guard group). While
+/// 2426 is available and not current, the route puts Sly beside that copy's guard (class 58) once a second (no
+/// path-finding); the event-80 stand-in (`game::sly3::disguise`) raises the event. Then, while 2433 is current, the
+/// same for the boss copy 140133 (class 62) at the double door.
+fn heist_gate_input(
+    s: &mut game::sly3::Sly3Session<NullBackend, DiscFile>,
+    f: u32,
+    journal: &mut Vec<String>,
+) -> Option<FrameInput> {
+    // (task, placement, whether the task is to be current): the gate guard while 2426 is available, then the boss
+    // copy 140133 while 2433 (`double_door`) is current and waits on its hook's alarm 140156 (event 80 calls the hook).
+    const GATES: [(i32, i32, bool); 2] = [(2426, 140132, false), (2433, 140133, true)];
+    let j = s.jobs.as_ref()?;
+    let current = j.current.map(|t| j.graph.tasks[t].id);
+    // The boss copy only until its hook's alarm 140156 is set; then the route goes on to trigger 140861.
+    let hooked = s.scripts.alarms.contains(&140156);
+    let &(_, placement, _) = GATES.iter().find(|&&(t, _, want)| {
+        j.task_state(t) == Some(1) && if want { current == Some(t) && !hooked } else { current != Some(t) }
+    })?;
+    let g = s.game.as_mut()?;
+    let w = &g.world;
+    let root = w.find_sly3_id(placement, None)?;
+    let guard = std::iter::successors(Some(vec![root]), |level: &Vec<engine::object::Handle>| {
+        let next: Vec<_> = level.iter().flat_map(|&h| w.children(h)).collect();
+        (!next.is_empty()).then_some(next)
+    })
+    .flatten()
+    .find(|&h| w.class(h).is_some_and(|c| game::sly3::disguise::GUARD_CLASSES.contains(&c)))?;
+    let gp = w.position(guard)?;
+    if f.is_multiple_of(FPS) {
+        journal.push(format!(
+            "{:.1} s: Sly beside {placement}'s guard (in world {})",
+            f as f32 / FPS as f32,
+            w.in_world(guard)
+        ));
+        let to = engine::math::Affine { t: [gp[0] + 200.0, gp[1], gp[2] + 5.0], ..engine::math::Affine::IDENTITY };
+        g.systems.player.place(&mut g.world, to);
+    }
+    Some(FrameInput::default())
+}
 
 /// m1_disguise's gate 3 (missions.md 4.1b): after 2385 → 5 (no task current, 2385 available, 2388 locked), the
 /// disguise must be accepted twice by a guard other than gate guard 139879 (2387's second run requests 2385 → 2). The
@@ -1411,6 +1474,9 @@ pub fn run_sly3_job(cfg: &Config) -> JobRun {
         if let Some(i) = decoy_input(&mut s, f, &mut journal, &mut decoy) {
             input = i;
         }
+        if let Some(i) = heist_gate_input(&mut s, f, &mut journal) {
+            input = i;
+        }
         s.update(&input, 1.0 / FPS as f32);
         // Stand-in (missions.md 4.1a, open question: what raises event 5 on path 139626, probably a character's path
         // movement reaching the listening spot): once `t1_follow_listen_to_lion_boss` (2268) is available, Sly is put
@@ -1952,22 +2018,42 @@ fn sly2_episode_menu_input(s: &Sly2, f: u32, from: &mut Option<u32>, ended: i32)
     Some(FrameInput { pressed, buttons: b, ..Default::default() })
 }
 
-/// The pad for a dance (vehicles-and-minigames.md 5 and 5.1), `None` when no director (class 121) is playing (its
-/// option 1354 at 2): the dance's time counts from the frame it was found playing, and each beat (command 700 of a
-/// running sequence: music time, button) gets its button pressed on the frame its time is reached (the gang's
-/// mapping: B Cross, A Circle, Y Square, X Triangle). The beats of the running sequences only.
-fn sly2_dance_input(s: &Sly2, f: u32, from: &mut Option<u32>) -> Option<FrameInput> {
+/// The turret the player drives (class 69), if any.
+fn sly2_driven_turret(s: &Sly2) -> Option<engine::object::Handle> {
+    let w = &s.game.as_ref()?.world;
+    w.shared.driving.filter(|&h| w.class(h) == Some(69))
+}
+
+/// The pad for a driven turret aiming at `target` (vehicles-and-minigames.md 3.3): the left stick turns the barrel
+/// (its +X) toward the target (x pans, the barrel turning left for −x; y tilts up), and a face button fires four times a
+/// second once the barrel points within 0.03 rad of it. No lead for a moving target.
+fn sly2_turret_input(s: &Sly2, target: engine::object::Handle, f: u32) -> Option<FrameInput> {
+    let turret = sly2_driven_turret(s)?;
+    let w = &s.game.as_ref()?.world;
+    let m = w.world_transform(turret)?;
+    let at = w.position(target)?;
+    let d = [at[0] - m.t[0], at[1] - m.t[1], at[2] - m.t[2]];
+    let fwd = m.cols[0];
+    let yaw = |v: [f32; 3]| v[1].atan2(v[0]);
+    let pitch = |v: [f32; 3]| v[2].atan2((v[0] * v[0] + v[1] * v[1]).sqrt());
+    let wrap = |a: f32| (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+    let (dy, dp) = (wrap(yaw(d) - yaw(fwd)), pitch(d) - pitch(fwd));
+    let stick = [(-dy * 20.0).clamp(-1.0, 1.0), (dp * 20.0).clamp(-1.0, 1.0)];
+    let fire = dy.abs() < 0.03 && dp.abs() < 0.03 && f.is_multiple_of(FPS / 4);
+    let b = if fire { platform_api::Buttons::B.0 } else { 0 };
+    Some(FrameInput { left: stick, pressed: b, buttons: b, ..Default::default() })
+}
+
+/// The pad for a dance (vehicles-and-minigames.md 5 and 5.1), `None` when no music clock runs: each beat of the
+/// clock's sequence (command 700: music time, button) gets its button pressed on the frame after the clock reaches
+/// its time (the sequence runner hands the beat to the director then; the gang's mapping: B Cross, A Circle,
+/// Y Square, X Triangle).
+fn sly2_dance_input(s: &Sly2) -> Option<FrameInput> {
     use engine::behavior::vehicles::{button, dance};
     let g = s.game.as_ref()?;
     let w = &g.world;
-    let playing = dance::director(w).and_then(|d| w.behavior(d)?.get_option(w, d, dance::opt::STATE))
-        == Some(engine::object::OptionValue::Int(2));
-    if !playing {
-        *from = None;
-        return None;
-    }
-    let start = *from.get_or_insert(f);
-    let (t0, t1) = ((f - start) as f32 / FPS as f32, (f + 1 - start) as f32 / FPS as f32);
+    let (seq, now) = w.shared.music_clock?;
+    let slot = w.slot(seq)?;
     let l = w.sly2.as_deref()?;
     let num = |a: Option<&engine::object::Arg>| match a {
         Some(engine::object::Arg::Int(i)) => Some(*i as f32),
@@ -1975,13 +2061,12 @@ fn sly2_dance_input(s: &Sly2, f: u32, from: &mut Option<u32>) -> Option<FrameInp
         Some(engine::object::Arg::Short(_, v)) => Some(f32::from(*v)),
         _ => None,
     };
-    let running: Vec<u32> = s.running.iter().filter_map(|&h| w.slot(h)).collect();
     let beat = l
         .actions
         .iter()
-        .filter(|a| a.1 == dance::opt::ADD_BEAT && running.contains(&a.0))
+        .filter(|a| a.1 == dance::opt::ADD_BEAT && a.0 == slot)
         .filter_map(|a| Some((num(a.2.first())?, num(a.2.get(1))? as u32)))
-        .find(|&(time, _)| time >= t0 && time < t1);
+        .find(|&(time, _)| now >= time && now < time + 1.0 / FPS as f32);
     let b = beat.map_or(0, |(_, mask)| {
         [
             (button::CROSS, platform_api::Buttons::B.0),
@@ -2110,8 +2195,6 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
     let mut jobs_done: Vec<String> = Vec::new();
     let jobs_wanted = std::env::var("SLYNX_SLY2_JOBS").ok().and_then(|v| v.parse().ok()).unwrap_or(SLY2_JOBS);
     let mut forced = 0u32;
-    // Tasks finished by a sequence that waits for music times and ends at once (a gap, not play).
-    let mut silent_done = 0u32;
     let mut findings: Vec<String> = Vec::new();
     let mut visited: Vec<engine::object::Handle> = Vec::new();
     let mut played = 0u32;
@@ -2137,8 +2220,6 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
     // frame the episode menu was found open.
     let mut episodes_ended = 0i32;
     let mut menu_from: Option<u32> = None;
-    // The frame the dance director was found playing.
-    let mut dance_from: Option<u32> = None;
     // Each module's requested task IDs, for the world they were read in (`sly2_spare_early_props`).
     let mut prop_requests = None;
     // How often each (task, play) was made.
@@ -2173,7 +2254,12 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             hold_until = hold_until.max(f + SLY2_STEP_BACK_QUIET);
         }
         let menu = sly2_episode_menu_input(&s, f, &mut menu_from, episodes_ended);
-        let dance = sly2_dance_input(&s, f, &mut dance_from);
+        // A driven turret aims at the play's target while its task is current.
+        let turret = attack_target
+            .filter(|_| attack_task.is_some() && sly2_jobs(&s).and_then(|j| j.current) == attack_task)
+            .and_then(|h| sly2_turret_input(&s, h, f));
+        let menu = menu.or(turret);
+        let dance = sly2_dance_input(&s);
         let input = if let Some(i) = menu.or(dance) {
             i
         } else if following || f < hold_until {
@@ -2265,25 +2351,6 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
         for &h in seen_sequences.iter().filter(|h| !s.running.contains(h)) {
             let id = s.game.as_ref().and_then(|g| g.world.sly2_id(h));
             journal.push(format!("{:.1} s: sequence {id:?} ended", f as f32 / FPS as f32));
-            // Gap (`game::sly2::step_silent`): a sequence that waits for music times (command 704) ends at once
-            // without a sound engine, so the tasks it finishes are not done by play (m2_dance_audition's 1947 and
-            // 2059: no beat is played). Journalled and counted apart.
-            if let Some(g) = s.game.as_ref()
-                && let Some(slot) = g.world.slot(h)
-                && g.world.sly2.as_deref().is_some_and(|l| l.actions.iter().any(|a| a.0 == slot && a.1 == 704))
-            {
-                for c in game::sly2::talk::sequence_commands(&g.world, h) {
-                    if let game::sly2::talk::SeqCommand::Task { task, state: to } = c
-                        && to >= i32::from(state::DONE)
-                    {
-                        silent_done += 1;
-                        journal.push(format!(
-                            "{:.1} s: task {task} done by a silent sequence (beats not played): sequence {id:?}",
-                            f as f32 / FPS as f32
-                        ));
-                    }
-                }
-            }
         }
         seen_sequences.retain(|h| s.running.contains(h));
         let row = s.current().map(|c| c.row);
@@ -2331,6 +2398,9 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             journal.push(format!("{at:.1} s: current task {n}"));
             current.push(n);
             last_task = task;
+            since = 0.0;
+        } else if s.game.as_ref().is_some_and(|g| g.world.shared.music_clock.is_some()) {
+            // A dance takes as long as its music (vehicles-and-minigames.md 5.1: 1947's beats run to 134 s).
             since = 0.0;
         } else if toss.is_some_and(|(a, ..)| f.saturating_sub(a) < SLY2_TOSS_WINDOW) {
             // A toss waits for the creatures to come to Murray.
@@ -2503,6 +2573,9 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                         .and(visited.last().copied())
                         .map(|h| (hold_until, h));
                 }
+                if what.starts_with("aiming the turret") {
+                    attack_task = sly2_jobs(&s).and_then(|j| j.current);
+                }
                 if what.starts_with("attacked") || what.starts_with("fought") {
                     // Brief settle, then the attack.
                     hold_until = f + FPS / 2;
@@ -2644,7 +2717,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
         }
     }
     journal.push(format!(
-        "jobs done {jobs_done:?}, tasks forced {forced}, played for {played}, done by play then advanced {advanced}, done by a silent sequence (beats not played) {silent_done}"
+        "jobs done {jobs_done:?}, tasks forced {forced}, played for {played}, done by play then advanced {advanced}"
     ));
     findings.insert(
         0,
@@ -2996,6 +3069,11 @@ fn sly2_play_by_script(
     if let Some(h) = prop.or_else(creature) {
         let what = if prop.is_some() { "attacked prop" } else { "fought creature" };
         let oid = w.sly2_id(h);
+        // Driving a turret (vehicles-and-minigames.md 3.3: 2016's turret 28548): aimed at the target and fired.
+        if sly2_driven_turret(s).is_some() {
+            *attack = Some(h);
+            return Some(format!("aiming the turret at {oid:?}"));
+        }
         sly2_stand_by(s, h)?;
         *attack = Some(h);
         return Some(format!("{what} {oid:?}"));

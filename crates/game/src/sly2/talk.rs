@@ -124,6 +124,17 @@ pub enum SeqCommand {
     },
     /// Option 626: the end of a thread's commands.
     ThreadEnd,
+    /// The dance commands (vehicles-and-minigames.md 5.1): 699 the director's state, 700 a beat (music time,
+    /// button, object), 701 a dancer's default move, 704 a wait for a music time. `nth`: which of the sequence's
+    /// options with this ID (its arguments are the record's, `Sly2Level::actions`).
+    Music {
+        /// The option.
+        id: u16,
+        /// Its index among the sequence's options with that ID.
+        nth: usize,
+        /// The music time a beat or a wait holds until (700 and 704: the first argument; 0 for the others).
+        time: f32,
+    },
     /// Option 682 (command 0x38): open a camera block, a timed move from `from` to `to` (the matching 683's values)
     /// over `duration` seconds (0: the block's contents) on curve `curve` (camera.md 2.1.1).
     CameraOpen {
@@ -192,6 +203,8 @@ pub const SHOW_SCREEN: i16 = 639;
 pub const JOB_PROMPT_CLASS: i16 = 127;
 /// Option 625: open a thread.
 pub const THREAD: i16 = 625;
+/// The dance commands (vehicles-and-minigames.md 5.1): director state, beat, default move, music-time wait.
+pub const MUSIC_COMMANDS: [i16; 4] = [699, 700, 701, 704];
 /// Option 626: close a thread.
 pub const THREAD_END: i16 = 626;
 /// The main line's thread ID.
@@ -263,12 +276,23 @@ pub fn sequence_commands(world: &World, h: Handle) -> Vec<SeqCommand> {
     let Some(r) = world.sly2_record(h) else { return Vec::new() };
     let Some(list) = r.options() else { return Vec::new() };
     let bytes = &world.level.bytes;
+    let mut nth = [0usize; 4];
     let mut out = list
         .options
         .iter()
         .filter_map(|o| {
             let (at, len) = (o.value.0 as usize, o.value.1 as usize);
             let v = bytes.get(at..at + len)?;
+            if let Some(k) = MUSIC_COMMANDS.iter().position(|&m| m == o.id) {
+                nth[k] += 1;
+                let first = typed_args(v).and_then(|a| a.first().map(|x| x.1.to_vec()));
+                let time = if o.id == 700 || o.id == 704 {
+                    first.as_deref().and_then(floats::<1>).map_or(0.0, |t| t[0])
+                } else {
+                    0.0
+                };
+                return Some(SeqCommand::Music { id: o.id as u16, nth: nth[k] - 1, time });
+            }
             if o.id == PLAY_CLIP {
                 let a = typed_args(v)?;
                 return Some(SeqCommand::PlayClip {
@@ -463,6 +487,10 @@ pub struct Sly2Sound {
     speaker: i16,
     /// Lines started so far.
     pub lines_played: u32,
+    /// The music clock (vehicles-and-minigames.md 5.1): the sequence it runs for and the seconds since its first beat
+    /// or music wait (700, 704); the session gives it to the world (`World::shared.music_clock`). *Working choice*:
+    /// the frame time, as the engine's update gets it, stands in for the music stream's play time.
+    music_clock: Option<(Handle, f32)>,
 }
 
 impl Sly2Sound {
@@ -489,6 +517,7 @@ impl Sly2Sound {
             fired: Vec::new(),
             speaker: -1,
             lines_played: 0,
+            music_clock: None,
         })
     }
 
@@ -617,6 +646,9 @@ impl Sly2Sound {
     /// Runs each sequence's commands until one waits, and advances the line playing. `confirm`: a confirm button
     /// went down this frame.
     pub fn update(&mut self, dt: f32, confirm: bool) {
+        if let Some((_, t)) = self.music_clock.as_mut() {
+            *t += dt;
+        }
         self.talk.update(dt, &mut self.cues);
         let speaker = self.speaker;
         self.fired.extend(self.cues.drain(..).map(|c| (speaker, c)));
@@ -639,7 +671,16 @@ impl Sly2Sound {
         running.append(&mut self.spawned);
         running.append(&mut self.sequences);
         self.sequences = running;
+        // The music clock stops with the sequence it ran for.
+        if self.music_clock.is_some_and(|(h, _)| !self.sequences.iter().any(|s| s.object == h)) {
+            self.music_clock = None;
+        }
         self.engine.update(dt);
+    }
+
+    /// The music clock: the sequence it runs for and its seconds (see the field).
+    pub fn music_clock(&self) -> Option<(Handle, f32)> {
+        self.music_clock
     }
 
     fn run(&mut self, seq: &mut Sequence, confirm: bool) {
@@ -710,6 +751,26 @@ impl Sly2Sound {
                     seq.at += 1;
                     continue;
                 }
+                // A beat (700) and a music-time wait (704) hold the run until the music clock, started at the first
+                // such command of the sequence, reaches its time (vehicles-and-minigames.md 5.1); a beat then goes to
+                // the session with the other dance commands.
+                SeqCommand::Music { id: 700 | 704, time, .. } => {
+                    let now = match self.music_clock {
+                        Some((h, t)) if h == seq.object => t,
+                        _ => {
+                            self.music_clock = Some((seq.object, 0.0));
+                            0.0
+                        }
+                    };
+                    if now < time {
+                        break;
+                    }
+                    if matches!(cmd, SeqCommand::Music { id: 700, .. }) {
+                        self.world_cues.push((seq.object, seq.thread, cmd));
+                    }
+                    seq.at += 1;
+                    continue;
+                }
                 SeqCommand::AddObject(_)
                 | SeqCommand::RemoveObject(_)
                 | SeqCommand::Value(_)
@@ -718,6 +779,7 @@ impl Sly2Sound {
                 | SeqCommand::ShowScreen { .. }
                 | SeqCommand::SendSignal { .. }
                 | SeqCommand::RunList { .. }
+                | SeqCommand::Music { .. }
                 | SeqCommand::PlayClip { .. } => {
                     // Done by the session (it has the world), in order with the task requests.
                     self.world_cues.push((seq.object, seq.thread, cmd));

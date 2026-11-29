@@ -17,7 +17,7 @@
 use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 
-use super::{Pad, task_event};
+use super::Pad;
 use crate::behavior::{ClassBehavior, Cx};
 use crate::object::{Arg, Handle, OptionValue};
 use crate::world::World;
@@ -251,7 +251,23 @@ impl Director {
         let find =
             |a: Option<&Arg>| a.and_then(num).filter(|&d| d >= 0.0).and_then(|d| world.find_sly2_id(d as i32, None));
         match id {
-            opt::SET_STATE => self.set_state(args.first().and_then(num).unwrap_or(0.0) as u8),
+            opt::SET_STATE => {
+                let was = self.state;
+                self.set_state(args.first().and_then(num).unwrap_or(0.0) as u8);
+                // Beats whose time went by while the director was not playing (state 1: its prompts shown) are not
+                // scored when it starts playing [I] (m2_dance_audition's 1947 shows its first beats, from 8 s, in
+                // state 1 and plays from 11 s; scored, they failed the dance at once).
+                if self.state == 2
+                    && was != 2
+                    && let Some((_, t)) = world.shared.music_clock
+                {
+                    let late = self.score.window[1];
+                    for b in self.score.beats.iter_mut().filter(|b| b.time + late < t) {
+                        b.done = true;
+                        b.passed = true;
+                    }
+                }
+            }
             opt::ADD_BEAT => {
                 let time = args.first().and_then(num).unwrap_or(0.0);
                 let button = args.get(1).and_then(num).unwrap_or(0.0) as u32;
@@ -327,19 +343,32 @@ impl ClassBehavior for Director {
         if self.state != 2 {
             return;
         }
-        self.time += cx.dt;
+        // The music clock the sequence runner keeps (vehicles-and-minigames.md 5.1: presses are scored against the
+        // top music stream's play time), else the director's own time.
+        self.time = match cx.world.shared.music_clock {
+            Some((_, t)) => t,
+            None => self.time + cx.dt,
+        };
         // The dancers are the gang: the dance reads the frame's controller.
         let pad = Pad::from_frame(&cx.world.shared.input);
         let help = cx.world.shared.difficulty;
         let r = self.score.step_full(pad.pressed, self.time, help);
+        // With the director as the event's object (vehicles-and-minigames.md 5.1: the job reads its running mean,
+        // script ID 1169, from the object of task event 54).
+        let me = Some(cx.me);
+        let mut raise = |e: u32| {
+            if let Some(l) = cx.world.sly2.as_deref_mut() {
+                l.task_events.push((e, me));
+            }
+        };
         for _ in 0..r.passed {
-            task_event(cx.world, event::BEAT_PASSED);
+            raise(event::BEAT_PASSED);
         }
         if r.pressed {
-            task_event(cx.world, event::PRESS);
+            raise(event::PRESS);
         }
         for _ in &r.scores {
-            task_event(cx.world, event::SCORE);
+            raise(event::SCORE);
         }
     }
 }

@@ -257,6 +257,15 @@ impl WorldHost<'_> {
             let Some(h) = self.obj(object) else { return Value::Error(ScriptError::Host(option as u32)) };
             self.world.options(h).and_then(|o| o.get(option)).cloned()
         };
+        // Vehicles hook: the dance director's (class 121) live options, its state (1354) and running mean (1355,
+        // script ID 1169), which m2_dance_audition's job reads on each score (vehicles-and-minigames.md 5.1).
+        if object != WORLD_SCRIPT_ID
+            && let Some(h) = self.obj(object)
+            && self.world.class(h) == Some(121)
+            && let Some(v) = self.world.behavior(h).and_then(|b| b.get_option(self.world, h, option))
+        {
+            return to_value(&v);
+        }
         if stored.is_none() && object != WORLD_SCRIPT_ID && self.entry(option).is_some_and(is_procedure) {
             return Value::Method { object, option };
         }
@@ -951,12 +960,14 @@ impl WorldHost<'_> {
     fn job_option(&self, object: ObjectId, option: u16) -> Option<Value> {
         use crate::game::sly2_jobs::opt;
         // Object-model hook: option 1286 (script ID 342) reads the task's state (level-flow.md 4.1: the episode
-        // macros' intro handlers test it). Option 1282 (script ID 1082) is not the state but an enumerated field
-        // (missions.md 4.3, row 8: 2010's event 19 starts 2011 only while it is 0); a task record's own value, else 0
-        // (0 the ordinary case [I]).
+        // macros' intro handlers test it). Option 1282 (script ID 1082) is the change mode of the task's last state
+        // change (missions.md 4: 0 play, 1 world-start restore, 2 checkpoint restart, 3 after a level change, 4 forced
+        // by a script; 2010's event 19 starts 2011 only in play).
         let h = self.obj(object)?;
         if option == opt::STATE && self.world.class(h) == Some(133) {
-            return Some(Value::Int(self.world.options(h).and_then(|o| o.i32(opt::STATE)).unwrap_or(0)));
+            let jobs = self.world.sly2.as_deref()?.jobs.as_deref()?;
+            let t = *jobs.graph.task_ids.get(&self.world.sly2_id(h)?)?;
+            return Some(Value::Int(i32::from(jobs.change_modes.get(t).copied().unwrap_or(0))));
         }
         let option = if option == TASK_STATE_342 { opt::STATE } else { option };
         let jobs = self.world.sly2.as_deref()?.jobs.as_deref()?;

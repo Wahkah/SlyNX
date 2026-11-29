@@ -46,6 +46,13 @@ pub fn shot_speed(world: &World, me: Handle) -> f32 {
         .max(0.0)
 }
 
+/// A turret shot's range in Sly 2, a *working value*: the range is not traced and the turret jobs set no launcher
+/// (options 1002 and 1003), and m2_turret's chopper rides carrier 118341 between points about 9,900 and 6,300
+/// from the turret (vehicles-and-minigames.md 3.3), so the shots reach 12,000. Sly 3 keeps 4 s of flight.
+pub const SLY2_SHOT_RANGE: f32 = 12_000.0;
+/// A Sly 3 turret shot's life (s).
+pub const SHOT_LIFE: f32 = 4.0;
+
 /// The angular-speed decay record (5, 0, 0.5) [D, specs/sly2/vehicles-and-minigames.md 3.2].
 pub const DECAY: SmoothParams = SmoothParams { fast: 5.0, slow: 0.0, fast_time: 0.5, max_speed_change: None };
 
@@ -170,7 +177,7 @@ impl ClassBehavior for Turret {
                     super::shots::Projectile {
                         position: crate::math::madd(w.t, fwd, 100.0),
                         velocity: crate::math::scale(fwd, speed),
-                        life: 4.0,
+                        life: if cx.world.sly2.is_some() { SLY2_SHOT_RANGE / speed.max(1.0) } else { SHOT_LIFE },
                         owner: cx.me,
                         damage: super::shots::DAMAGE,
                         gravity: 0.0,

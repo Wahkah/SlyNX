@@ -588,6 +588,22 @@ impl ClassBehavior for TriggerVolume {
                 }
                 let requests: Vec<(i32, i32)> = volume_requests(cx.world, cx.me);
                 cx.world.shared.task_requests.extend(requests);
+                // Sly 3 hook: a trigger shape's option 490 (script, alarm, alarm), open in the specs; stand-in [I]
+                // from m1_heist (sly3/missions.md): 140861's (2434, 50523, 50523) feeds 2434, whose runner waits
+                // on alarm 50523, so entering sets that alarm on that script.
+                if let (Some(l), Some(slot)) = (cx.world.sly3.as_deref(), cx.world.slot(cx.me)) {
+                    let int = |a: &crate::object::Arg| match *a {
+                        crate::object::Arg::Int(v) => Some(v),
+                        _ => None,
+                    };
+                    let alarms: Vec<(i32, i32)> = l
+                        .actions
+                        .iter()
+                        .filter(|a| a.0 == slot && a.1 == 490)
+                        .filter_map(|a| Some((int(a.2.first()?)?, int(a.2.get(1)?)?)))
+                        .collect();
+                    cx.world.shared.sly3_alarms.extend(alarms);
+                }
                 self.state = 2;
                 self.hold = hold_time;
             }

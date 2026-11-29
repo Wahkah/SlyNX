@@ -199,6 +199,8 @@ fn jobs() -> Jobs {
         sly3_rules: false,
         pending: Vec::new(),
         in_restore: false,
+        mode: 0,
+        change_modes: Vec::new(),
         successor_queue: None,
         completed_now: None,
         load: None,

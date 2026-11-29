@@ -139,8 +139,46 @@ fn apply_world_cue(
             let speed = world.options(c).map_or(1.0, |o| o.f32_or(CLIP_SPEED, 1.0));
             engine::game::sly2_anim::with(world, |a, w| a.apply_clip(w, c, target, 0.0, speed, flags)).flatten()
         }
+        // The dance commands go to the dance director (vehicles-and-minigames.md 5.1); 704 (a music-time wait) is
+        // the sequence runner's.
+        talk::SeqCommand::Music { id, nth, .. } if id != MUSIC_WAIT => {
+            let args = music_args(world, seq, id, nth);
+            engine::behavior::vehicles::dance::sequence_command(world, id, &args);
+            None
+        }
         _ => None,
     }
+}
+
+/// Advances the silent music clock by the game time since `last` (the world's frame time last seen), so it stops
+/// while the game is paused (vehicles-and-minigames.md 5.1 [I]).
+fn advance_music_clock(world: &mut engine::world::World, last: &mut f32) {
+    let now = world.shared.time;
+    let dt = (now - *last).max(0.0);
+    *last = now;
+    if let Some((_, t)) = world.shared.music_clock.as_mut() {
+        *t += dt;
+    }
+}
+
+/// Command 704: wait for a music time; command 700: a beat (vehicles-and-minigames.md 5.1).
+const MUSIC_WAIT: u16 = 704;
+const MUSIC_BEAT: u16 = 700;
+
+/// The arguments of sequence `seq`'s `nth` option `id` (the record's, `Sly2Level::actions`, in load order).
+fn music_args(
+    world: &engine::world::World,
+    seq: engine::object::Handle,
+    id: u16,
+    nth: usize,
+) -> Vec<engine::object::Arg> {
+    let Some(slot) = world.slot(seq) else { return Vec::new() };
+    world
+        .sly2
+        .as_deref()
+        .and_then(|l| l.actions.iter().filter(|a| a.0 == slot && a.1 == id).nth(nth))
+        .map(|a| a.2.to_vec())
+        .unwrap_or_default()
 }
 
 /// Whether clip playback `p` still plays (it is removed when retracted).
@@ -198,10 +236,7 @@ impl SilentRun {
 /// it ended. Lines are not played; a sub-sequence started with no-wait 0 is waited for while it is among `running`
 /// (dialogue-and-voice.md 2.1: m1_neela's 1854 starts 1856, which starts Neyla's escort, only after 1855). Threads it
 /// opens (625) go to `spawn`, threads it stops (627) to `stop`.
-///
-/// **Gap:** command 704 (wait for a music time) is not waited for: there is no music clock without a sound engine.
-/// A sequence that finishes a task by reaching its end therefore finishes it at once (m2_dance_audition's dance
-/// 1947 sets 2059 → 2 the frame after it starts, before a beat is played).
+/// A beat (700) and a music-time wait (704) hold the run on the music clock (`World::shared.music_clock`).
 fn step_silent(
     world: &mut engine::world::World,
     run: &mut SilentRun,
@@ -258,6 +293,25 @@ fn step_silent(
                 if !world.shared.take_signal(me, value, consume) {
                     run.at -= 1;
                     return false;
+                }
+            }
+            // A beat (700) and a music-time wait (704) hold the run until the music clock reaches their time
+            // (vehicles-and-minigames.md 5.1). Without sound the clock starts at the sequence's first such command
+            // [I: the music stream's start] and the session advances it with game time (`advance_music_clock`).
+            talk::SeqCommand::Music { id, time, .. } if id == MUSIC_BEAT || id == MUSIC_WAIT => {
+                let now = match world.shared.music_clock {
+                    Some((s, t)) if s == run.sequence => t,
+                    _ => {
+                        world.shared.music_clock = Some((run.sequence, 0.0));
+                        0.0
+                    }
+                };
+                if now < time {
+                    run.at -= 1;
+                    return false;
+                }
+                if id == MUSIC_BEAT {
+                    apply_world_cue(world, run.sequence, c);
                 }
             }
             talk::SeqCommand::PlayClip { wait, .. } | talk::SeqCommand::ShowScreen { wait, .. } => {
@@ -374,6 +428,8 @@ pub struct Sly2Session<B: Backend, R: ReadAt> {
     pub photo: Option<photo::Photo>,
     /// The binocucom was on last frame (its task events).
     binocucom_was_on: bool,
+    /// The world's frame time when the music clock was last advanced (`advance_music_clock`).
+    music_last: f32,
     /// The vault changes since the last frame (sequences, lines, the dial's screen).
     pub vault_events: Vec<engine::behavior::sly2_vault::VaultEvent>,
     /// A character to switch to next frame (taken out of the safe house).
@@ -446,6 +502,7 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
             in_safe_house: false,
             photo: None,
             binocucom_was_on: false,
+            music_last: 0.0,
             vault_events: Vec::new(),
             switch_to: None,
             running: Vec::new(),
@@ -903,6 +960,7 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
                 });
                 ended.extend(self.running.iter().copied().filter(|h| !s.sequences().iter().any(|q| q.object == *h)));
             } else {
+                advance_music_clock(&mut g.world, &mut self.music_last);
                 let (mut spawn, mut stop) = (Vec::new(), Vec::new());
                 let mut finished: Vec<(engine::object::Handle, usize)> = Vec::new();
                 for run in &mut self.silent {
@@ -929,6 +987,10 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
                 retract_wait(&mut g.world, p);
             }
             self.running.retain(|h| !ended.contains(h));
+            // The music clock stops with the sequence it ran for.
+            if g.world.shared.music_clock.is_some_and(|(s, _)| !self.running.contains(&s)) {
+                g.world.shared.music_clock = None;
+            }
             for h in ended {
                 // A stopped sequence's signal set is cleared (dialogue-and-voice.md 2.1).
                 if let Some(s) = g.world.slot(h) {
@@ -997,6 +1059,10 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
         if let Some(s) = self.sound.as_mut() {
             let dt = engine::game::clock::frame_step(measured);
             s.update(dt, input.pressed & platform_api::Buttons::B.0 != 0);
+            // The sound runner's music clock, for the dance director and the route (vehicles-and-minigames.md 5.1).
+            if let Some(g) = self.game.as_mut() {
+                g.world.shared.music_clock = s.music_clock();
+            }
             // Music streams scripts queued (action 146).
             if let Some(g) = self.game.as_mut() {
                 for n in core::mem::take(&mut g.world.shared.music_requests) {

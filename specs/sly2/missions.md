@@ -193,7 +193,7 @@ The game tells a job or task about changes by raising script events on it ([scri
 | 19 | job | the job **began** (became the current job) | — |
 | 20 | task | the task **stopped being current** | — |
 | 20 | job | the job **ended** | — |
-| 21 | task | **after** the task's state changed (the new state is already set). **Not raised while progress is being restored, nor during a world change** (corrected 2026-11-26) [R]. A task's state change is "live" only outside those modes; outside them it also applies the task's object switches and state-machine goals and broadcasts 0x26 / 0x25. Restoring a task sets its state from the save without any of that, so **no event-21 handler runs for the restored state at world start** | — |
+| 21 | task | **after** the task's state changed (the new state is already set). A change is "live" only in change modes 0, 1 and 4 (section 3.3) and outside a world change. Only a live change raises event 21, applies the task's object switches and state-machine goals, and broadcasts 0x26 / 0x25 [R]. **Correction (2026-11-28):** the world-start restore runs in mode 1, so **event-21 handlers do run for every task's restored state at world start**. They do not run in a checkpoint restart (mode 2) or a level-change restore (mode 3). The 2026-11-26 text, which said they never run for a restored state, was wrong | — |
 | 22 | task | **before** the task's state changes | — |
 | 23 | task | option 1284 was called | the integer passed |
 
@@ -202,6 +202,28 @@ is current: every available task with no job), then the current job. Tasks and j
 being restored or a level change is under way. A job that is not current receives nothing. The disc's handlers agree
 with this split: 639 event-17 handlers on jobs and tasks, 3,358 for event 19, 263 for 20, 907 for 21, 68 for 22 and
 none for 23 ([scripts.md](scripts.md) 6) [D].
+
+### 3.3 The change mode: script ID 1082 (added 2026-11-28) [R]
+
+Each task (and job) keeps a **change mode**: task stream option 1282, script ID 1082, field +0xF4; for jobs, 1253 at
++0xF0. It is set for the length of each state-change call and restored afterwards. Tasks changed during that call,
+such as successors, take the same mode.
+
+| Mode | Set while | Live |
+|---:|---|---|
+| 0 | ordinary play (also while the save is written) | yes |
+| 1 | the world's tasks are restored from the save at world start | yes |
+| 2 | a task or job restarts from its checkpoint | no |
+| 3 | tasks are re-established after a level-change request | no |
+| 4 | a script forces a state (stream options 1290–1293) | yes |
+
+- A live change raises script event 21 and applies the task's switches and goals (section 4). State-machine goals
+  are snapped, not run to, in modes 1 and 4.
+- Scripts read the mode to keep live-play effects out of a load or a restart. Examples:
+  - task 1863 adds 123911 only when 1082 is not 0;
+  - tasks 1804–1806 compare it with 1, 2 and 4;
+  - 2010's and 2068's "1082 = 0" means "in ordinary play".
+- Task script ID 1083 (stream option 1283, +0xF8) is the change's context object, usually the requester.
 
 ## 4. Task states
 
@@ -771,8 +793,8 @@ about Dimitri (knocked out) sets 1929 to state 2.
 - **`t2_lower_drawbridge_complete` (2010).** Its module 37 starts **sequence 2011** with the current character from
   its event-19 handler: when 2010 becomes current, in state 1, with its script ID 1082 at 0. 2011 then sets 2010 → 2.
   - Spot 106714's request for state 4 is what makes it current. Its event-18 handler shows hint 886 for that request.
-  - Script ID 1082 is stream option 1282 (field +0xF4, an enumerated value); 0 is the ordinary case [I for its
-    meaning].
+  - Script ID 1082 is stream option 1282 (field +0xF4), the task's **change mode** (section 3.3). 0 means 2010
+    became current in ordinary play.
 - **`t2_turret_attack_chopper` (2016).** The turret appears when 2016 becomes current. Its module 42's event-19 handler:
   - calls property **1294** on placement 106717 (a copy of `i_turret`, root 27891). That package's module 0 defines
     1294 to add turret **28548** (script ID 39), set its option 806 to 1, and remove the current character (op117's
@@ -793,11 +815,10 @@ about Dimitri (knocked out) sets 1929 to state 2.
   - So only a thrown object breaks the prop. Also in state 1 the module calls Murray's script ID 939 (stream option
     1051): Murray enters state 15, **holding Bentley ready to throw** (the Bentley toss) [R]. A hint shows until the
     current character is Murray.
-  - **Before 1895 changes state, the prop is not sealed** (added 2026-11-26). The sealing lives only in 1895's
-    event-21 handler, which does not run for a restored state (section 3.2) [R]. A class-98 prop starts with every hit
-    kind at response 8 (interactables.md 3.2) [D]. So in the original, prop 123934 can be broken by any attack until
-    1895's state first changes while the world is running; during 1893's fight that is possible [I that nothing
-    else covers it: no switch or option 26 on 123934 was found].
+  - **The prop is sealed from world start** (corrected 2026-11-28). A class-98 prop starts with every hit kind at
+    response 8 (interactables.md 3.2) [D]. But 1895's event-21 handler runs at world start for its restored state 0
+    (mode 1, section 3.3) and sets every kind to 4 [R]. So prop 123934 cannot be broken before 1895 reaches state 1,
+    including during 1893's fight. The 2026-11-26 note that said otherwise was wrong.
   - The prop has one event: remove itself and request **1895 → 2** (option 1045).
   - So the player, as Murray, **throws Bentley at 123934**. Murray's punches (kinds 0x2 and 0x200000) and the Thunder
     Flop (0x4) do not count; see characters.md 2.3.

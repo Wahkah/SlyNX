@@ -190,3 +190,41 @@ fn sly2_jobs_hand_their_machines_to_the_player() {
         }
     }
 }
+
+/// The dance is played, not passed (vehicles-and-minigames.md 5.1): with no presses, sequence 1947 holds on its beats
+/// and music waits, the missed beats pull the director's mean below −0.75, and the job takes its fail path (sequence
+/// 1948) instead of the win (2059 → 2 at 1947's end).
+#[test]
+fn sly2_dance_without_presses_fails() {
+    let Some(path) = require_disc(Game::Sly2, "sly2_dance_without_presses_fails") else { return };
+    let disc = formats_sly2::Disc::open_path(&path).map_err(|e| e.to_string());
+    let mut s = Sly2Session::new(NullBackend::new(640, 360), disc, 7);
+    s.load_row(11).unwrap_or_else(|e| panic!("row 11: {e}"));
+    s.update(&FrameInput::default(), 1.0 / 60.0);
+    assert!(s.start_task("t2_dance_audition"), "t2_dance_audition");
+    let running = |s: &Sly2Session<NullBackend, std::fs::File>, id: i32| {
+        let w = &s.game.as_ref().unwrap().world;
+        s.running.iter().any(|&h| w.sly2_id(h) == Some(id))
+    };
+    let state = |s: &Sly2Session<NullBackend, std::fs::File>| {
+        let j = s.game.as_ref()?.world.sly2.as_deref()?.jobs.as_deref()?;
+        let t = j.graph.tasks.iter().position(|t| t.id == 2059)?;
+        Some(j.states[t])
+    };
+    let (mut danced, mut failed) = (0u32, false);
+    // Up to the music's 134 s and some.
+    for _ in 0..150 * 60 {
+        s.update(&FrameInput::default(), 1.0 / 60.0);
+        if running(&s, 1947) {
+            danced += 1;
+        }
+        if running(&s, 1948) {
+            failed = true;
+            break;
+        }
+    }
+    eprintln!("1947 ran {:.1} s, fail path {failed}, 2059 state {:?}", danced as f32 / 60.0, state(&s));
+    assert!(danced > 60, "1947 holds on its beats (ran {danced} frames)");
+    assert!(failed, "no presses: the fail path 1948 starts");
+    assert_ne!(state(&s), Some(engine::game::sly2_jobs::state::DONE), "2059 is not won without play");
+}

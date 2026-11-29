@@ -1,11 +1,13 @@
-//! m1_disguise's gates (job 2352; specs/sly3/missions.md 4.1a): the job's module pairs each gate guard with a task
+//! m1_disguise's gates (job 2352; specs/sly3/missions.md 4.1a; m1_heist's too): the job's module pairs each gate guard with a task
 //! and makes that task current on task event 80 from the guard's current instance.
 //!
 //! - **Stand-in [I]** (open: what raises task event 80, a state of the task / job base routine, and how the disguise
-//!   works, methods 2707 / 2708): while job 2352 runs and the player is Sly, each time Sly comes within [`REACH`] of
-//!   a guard (class 58, the gate guards among them), task event 80 is raised once with that guard; it is raised again
-//!   only after Sly has left the guard's reach. Sly counts as in disguise throughout the job (the disguise itself is
-//!   not modelled).
+//!   works, methods 2707 / 2708): while a disguise job runs ([`JOBS`]: m1_disguise 2352 and m1_heist 2419, whose
+//!   2426 its own module makes current on event 80 from 140132's instance) and the player is Sly, each time Sly comes
+//!   within [`REACH`] of a guard ([`GUARD_CLASSES`]: 58, the gate guards among them, and 62, m1_heist's boss copy
+//!   140133 at the double door [I]), task event 80 is raised once with that
+//!   guard; it is raised again only after Sly has left the guard's reach. Sly counts as in disguise throughout the
+//!   job (the disguise itself is not modelled).
 //! - Gate 3 (missions.md 4.1b): 2385's own module starts 2387 on an event 80 from a guard other than 139879 once
 //!   2385 has been current; 2387's second run requests 2385 → 2, which opens 2388. So the disguise is accepted twice by
 //!   another guard before 139879 lets Sly through.
@@ -24,10 +26,14 @@ pub const ACCEPT_EVENT: u32 = 80;
 /// How near Sly must stand to the gate guard (working value).
 pub const REACH: f32 = 400.0;
 
-/// The job event 80 is raised in.
-pub const JOB: i32 = 2352;
+/// The jobs event 80 is raised in (working choice [I]: the two jobs with disguise gates; other jobs' modules are
+/// left without it).
+pub const JOBS: [i32; 2] = [2352, 2419];
 /// The guards' class.
 pub const GUARD_CLASS: i16 = 58;
+/// The classes the stand-in raises event 80 for: the guards and the lion boss's class (m1_heist's 140133, who walks
+/// Sly through the double door; working choice [I]).
+pub const GUARD_CLASSES: [i16; 2] = [GUARD_CLASS, 62];
 
 /// The gates' stand-in state.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -47,7 +53,7 @@ pub fn instance(world: &World, gate: i32) -> Option<Handle> {
 impl Gates {
     /// One frame.
     pub fn update(&mut self, world: &World, jobs: &mut Jobs) {
-        let in_job = jobs.job.is_some_and(|k| jobs.graph.jobs[k].id == JOB);
+        let in_job = jobs.job.is_some_and(|k| JOBS.contains(&jobs.graph.jobs[k].id));
         let sly = world.player.filter(|&p| world.class(p).and_then(Member::from_class) == Some(Member::Sly));
         let Some(at) = sly.filter(|_| in_job).and_then(|p| world.position(p)) else {
             self.near.clear();
@@ -55,7 +61,7 @@ impl Gates {
         };
         let near: BTreeSet<u32> = world
             .handles()
-            .filter(|&h| world.class(h) == Some(GUARD_CLASS) && world.in_world(h))
+            .filter(|&h| world.class(h).is_some_and(|c| GUARD_CLASSES.contains(&c)) && world.in_world(h))
             .filter(|&h| world.position(h).is_some_and(|g| within_reach(at, g)))
             .filter_map(|h| world.slot(h))
             .collect();

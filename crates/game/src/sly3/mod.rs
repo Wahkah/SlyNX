@@ -858,6 +858,9 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
                     jobs::set_task(j, &mut game.world, task, state);
                 }
             }
+            // Applying the checkpoint raises event 5 on the point (missions.md 4.1a: 140071's module makes 2400
+            // current from it), after the 848 placements and 847 pairs.
+            game.world.raise(a.handle, 5, Vec::new());
             // Started with player 0's object (level-flow.md 5.2; m1_disguise's 139929 starts 2370, which makes 2368
             // current).
             if let Some(script) = game.world.options(a.handle).and_then(|o| o.i32(flow::opt::ARRIVAL_SCRIPT)) {

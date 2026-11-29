@@ -314,6 +314,9 @@ pub struct Shared {
     pub sly3_lock_starts: Vec<(Handle, Option<Handle>)>,
     /// Sly 2 sequence starts, stops and alarms for the game's sequence player.
     pub sequence_requests: Vec<crate::behavior::sly2_commands::SequenceRequest>,
+    /// Sly 2 hook (vehicles-and-minigames.md 5.1): the music clock a port without sound provides for a sequence's
+    /// beats and music waits (commands 700 and 704): the sequence it runs for and its music time (seconds).
+    pub music_clock: Option<(Handle, f32)>,
     /// Sly 2 meshes hidden by scripts (options 44 and 45): (object slot, mesh object ID).
     pub hidden_meshes: Vec<(u32, i32)>,
     /// Sly 2 music streams scripts queued (action 146), for the game's sound.
@@ -453,6 +456,7 @@ impl Default for Shared {
             sly3_event5: Vec::new(),
             sly3_lock_starts: Vec::new(),
             sequence_requests: Vec::new(),
+            music_clock: None,
             hidden_meshes: Vec::new(),
             music_requests: Vec::new(),
             vault_events: Vec::new(),

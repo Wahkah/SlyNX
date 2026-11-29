@@ -2138,20 +2138,39 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
     (`game::sly2::front`) the route picks the next episode (Up, then Down once per episode ended, then Cross;
     episode 2's hub is row 8), and an exit the route takes in the menu world is the next episode's
     (`SLY2_EXIT_ROWS` gives the hub rows of 1329 to 1336, whose destinations do not resolve);
-  - task option 1282 (script ID 1082) is an enumerated field, 0 in the ordinary case, not the task's state (missions.md
-    4.3, row 8): the host answers a task record's own value, else 0; the state stays option 1286 (script ID 342).
-    2010's event 19 starts 2011 only while it is 0. Open: the handlers test it for 1, 2 and 4 too (episode 1's 1804
-    to 1806, and 1863 adds 123911 only while it is not 0), so the non-zero cases (a restore? a forced change?) are
-    not answered yet;
+  - task option 1282 (script ID 1082) is the task's change mode (missions.md 4): 0 play, 1 the world-start restore,
+    2 a checkpoint restart, 3 after a level change, 4 forced by a script (1290 to 1293). `Jobs::mode` is set for each
+    state-changing call and every task changed in it keeps it (`Jobs::change_modes`, read by the host); the state
+    stays option 1286 (script ID 342). A restore with no carry (a load, a continue) is mode 1, and in Sly 2 it is
+    live: every task's event 21 runs (not for a new game's restore, whose queued task lies past the attract-mode
+    tasks); a restore after a level change is mode 3 and raises none. *Working reading*: "outside a world change"
+    taken as the carry. So 1895's seal of prop 123934 runs at a load, but not when the route arrives in row 2 by an
+    exit, and the route's rule keeping fights away from it stays. 2010's event 19 starts 2011 only in mode 0;
+  - the Sly 2 turret's shots reach a *working range* of 12,000 (`turret::SLY2_SHOT_RANGE`; the range is not traced
+    and the turret jobs set no launcher; the chopper's carrier 118341 stands about 9,900 from the turret at its
+    first point), and a shot does not hit props within twice its blast radius of its shooter [I]. Route: driving a
+    turret, the attack play aims it at the target (stick toward the target's direction, fire four times a second
+    within 0.03 rad). *Partial*: 2016 is still forced: the chopper takes hits (its prop's event index advances), but
+    slowly (about one hit in four seconds), and the carrier's moves (state machine 118371's clips 119836 to 119843
+    by the goals 119813, 119814 and 119835) were not followed in the run;
   - Sly 2 shots hit reactive props as an attack of kind 0x100 (vehicles-and-minigames.md 3.3: the chopper 106716's
     root 118349 accepts only that kind; `vehicles::shots`);
-  - route: a dance is played from the beats of the running sequences (command 700: music time, button), each button
-    pressed on the frame its time comes, the time counted from the frame the director (class 121) is found playing
-    (option 1354 at 2) (vehicles-and-minigames.md 5.1). **Gap:** the silent sequence runner (`game::sly2`'s
-    `step_silent`) does not wait for command 704 (a music time): with no music clock the dance's sequence 1947 ends
-    the frame after it starts, so 2059 is done before a beat is played. The route does not count such a task as done
-    by play: a sequence with 704 commands that ends journals each task it sets done as "done by a silent sequence
-    (beats not played)", counted apart in the route's summary (`silent_done`);
+  - the dance's music clock (vehicles-and-minigames.md 5.1, a port without sound): both sequence runners, the silent
+    one (`game::sly2`'s `step_silent`) and the sound one (`talk::Sly2Sound`), hold each beat (700) and music-time
+    wait (704) until the music clock reaches its time (read from the command's first argument,
+    `SeqCommand::Music::time`). The clock starts at 0 at the sequence's first such command [I: the dance's music
+    stream starting] and stops when the sequence ends; the silent runner advances it with game time (so it stops while
+    the game is paused), the sound runner with its frame time [working choice], and the session gives it to the world
+    (`World::shared.music_clock`, the music time). The dance commands (699 to 701) go to the director in order, and
+    the director scores against that clock. Beats whose time went by while the director was not playing (state 1, its
+    prompts shown: 1947's first beats, from 8 s, before it plays from 11 s) are not scored when it starts [I]. The
+    director's task events 52 to 54 carry it as their object, and its live options (1354, 1355) answer the scripts
+    (a marked hook in `script_host/sly2.rs`). Job method 1238 (script ID 1067) broadcasts task event 0x1D with the
+    job and raises the help by 0.1 (missions.md 3.1), without the job's own restart, so m2_dance_audition's handler
+    stops 1947 and starts the retry 1948. Disc test `vehicles_disc::sly2_dance_without_presses_fails`: with no
+    presses the dance fails (1948 starts, 2059 is not done); the route presses each beat's button on the frame after
+    the clock reaches it (mean about 0.93) and holds the stall timer while the clock runs, and 2059 is done by the
+    dance at 1947's end. The gap is closed for both runners;
   - route: the pattern's face buttons are held back within 600 of a reactive prop that asks for a task not available
     yet, by an event item or by its module's request (script ID 1104) (m1_disco's laser box 132709 was broken before
     1861 was available, and 1861 was forced);
@@ -3351,9 +3370,29 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
             within a second is passed over. 2387 starts on the first two approaches (1772.0 s, 1776.0 s), 2388 is
             current at 1793.0 s, apartment 3 is entered at 1815.6 s, 2397 is current at 1841.3 s and its door takes
             Bentley to v_ext at 140071 (1852.8 s).
-          - Open (missions.md 4.1a): what makes 2400 (`t1_disguise_escape_intro`, checkpoint 140071) current after
-            the apartment-3 door. It is available, not auto-current, and nothing on arrival requests it, so the
-            route stops there.
+          - Applying a checkpoint raises event 5 on the arrival point, after its 848 placements and 847 pairs and
+            before its 845 script (missions.md 4.1a): 140071's module makes 2400 current from it. 2402 (2400's script)
+            runs the escape; 2405 is made current by use point 140838 (its 1170 pair), and 2406 ends at checkpoint
+            424, the safe house. Job 2352 ends and `t1_chalktalk3` (1827) opens.
+          - Route: the apartment-3 door at 1851.5 s takes Bentley to 140071, 2400 is current at 1852.8 s, use point
+            140838 makes 2405 current at 1874.5 s, chalktalk3 (1827) plays at 1877.8 s, and m1_heist begins with
+            `t1_heist_disguise_intro` (2424, 1887.8 s).
+      39. m1_heist (job 2419; missions.md, m1_heist):
+          - The event-80 stand-in (`game::sly3::disguise`) runs in m1_disguise and m1_heist (working choice [I]: the
+            two jobs with disguise gates). 2426's own module makes it current on event 80 from 140132's instance.
+          - Route: while 2426 is available, Sly is put beside 140132's guard once a second (no path-finding); in
+            m1_heist a trigger shape naming the current task is the route's target (its triggers complete the
+            current task itself: (2430, 2) on 140859). 2426 is current at 1889.0 s, exit 2049 loads v_gauntlet at
+            140150 (1892.0 s), trigger 140859 completes 2430, and 2433 (`double_door`) is current at 1902.1 s.
+          - The stand-in raises event 80 for the lion boss's class too (62: 140133, who walks Sly through the double
+            door; working choice [I]); 2434's hook alarm 140156 is set from it. Trigger option 490 (open in the
+            specs): stand-in [I], entering the trigger sets the alarm named by its second argument on the script
+            named by its first (140861's (2434, 50523, 50523); 2434's boss runner waits on 50523).
+          - Route: Sly is put beside the boss copy while 2433 is current and 140156 is not set, then goes to the
+            trigger naming 2433's script. 2433 → 2 and 2440 are current at 2012.2 s, and trigger 140868 makes 2442
+            (`get_bentley`) current at 2022.4 s.
+          - Open: 2442's script 2443 waits on alarm 139709 (runner 24) and a rendezvous of runners 24 and 25; what
+            sets 139709 is not in the specs, so the route stops there.
           - Route: closes a clue screen with Circle and dials a safe in use to its combination (each dial up its
             digit's number of times, then right to the next, a move a second; the safe opens when the dials match).
             Once an apartment's completion task is current and done, Bentley is sent to its door (nothing names the
