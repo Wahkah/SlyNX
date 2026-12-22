@@ -33,6 +33,12 @@ fn the_first_venice_job_as_far_as_it_goes() {
     if seconds >= 1190.0 {
         assert!(a.current.iter().any(|t| t.contains("(2184)")), "m1_ball ended: {:?}", a.current);
     }
+    // The rest of episode 1: m1_run, m1_disguise and m1_heist, whose end fires exit 2052 to the episode menu
+    // (missions.md, m1_heist; the route reaches it at 2376.3 s).
+    if seconds >= 2400.0 {
+        assert!(a.current.iter().any(|t| t.contains("(1819)")), "m1_heist ended: {:?}", a.current);
+        assert!(a.journal.iter().any(|l| l.contains("exit: Some(2052)")), "the episode ended");
+    }
     // Deterministic: the same journal and hashes twice.
     let b = run_sly3_job(&cfg);
     assert_eq!(a.journal, b.journal);

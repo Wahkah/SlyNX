@@ -201,6 +201,20 @@ pub const SHOW_SCREEN: i16 = 639;
 /// The class of the job prompt screen ("Job Failed!" / "Press X to try again", 1748 in episode 1; user-interface.md
 /// 2.1).
 pub const JOB_PROMPT_CLASS: i16 = 127;
+/// Whether a run of sequence `seq` holds on a beat or music-time wait at music time `time` (commands 700 and 704,
+/// vehicles-and-minigames.md 5.1): the music clock (the sequence it runs for, its seconds) starts at 0 when it runs for
+/// no sequence or for another, and the run holds until it reaches `time`. Both sequence runners use it.
+pub fn music_holds<H: Copy + PartialEq>(clock: &mut Option<(H, f32)>, seq: H, time: f32) -> bool {
+    let now = match *clock {
+        Some((h, t)) if h == seq => t,
+        _ => {
+            *clock = Some((seq, 0.0));
+            0.0
+        }
+    };
+    now < time
+}
+
 /// Option 625: open a thread.
 pub const THREAD: i16 = 625;
 /// The dance commands (vehicles-and-minigames.md 5.1): director state, beat, default move, music-time wait.
@@ -755,14 +769,7 @@ impl Sly2Sound {
                 // such command of the sequence, reaches its time (vehicles-and-minigames.md 5.1); a beat then goes to
                 // the session with the other dance commands.
                 SeqCommand::Music { id: 700 | 704, time, .. } => {
-                    let now = match self.music_clock {
-                        Some((h, t)) if h == seq.object => t,
-                        _ => {
-                            self.music_clock = Some((seq.object, 0.0));
-                            0.0
-                        }
-                    };
-                    if now < time {
+                    if music_holds(&mut self.music_clock, seq.object, time) {
                         break;
                     }
                     if matches!(cmd, SeqCommand::Music { id: 700, .. }) {
@@ -841,5 +848,27 @@ impl Sly2Sound {
     /// The subtitle to show at game time `t`.
     pub fn subtitle(&self, t: f32) -> Option<Subtitle> {
         self.talk.subtitle(t)
+    }
+}
+
+#[cfg(test)]
+mod music_tests {
+    use super::music_holds;
+
+    #[test]
+    fn beats_and_waits_hold_until_the_music_time() {
+        // The first beat or wait starts the clock at 0 for its sequence: a beat at 8 s holds.
+        let mut clock: Option<(u32, f32)> = None;
+        assert!(music_holds(&mut clock, 7, 8.0));
+        assert_eq!(clock, Some((7, 0.0)));
+        // Still short of 8 s: held; at 8 s: goes on.
+        clock = Some((7, 7.9));
+        assert!(music_holds(&mut clock, 7, 8.0));
+        clock = Some((7, 8.0));
+        assert!(!music_holds(&mut clock, 7, 8.0));
+        // A wait at 0 never holds; another sequence restarts the clock.
+        assert!(!music_holds(&mut clock, 7, 0.0));
+        assert!(music_holds(&mut clock, 9, 1.0));
+        assert_eq!(clock, Some((9, 0.0)));
     }
 }

@@ -170,6 +170,13 @@ The routine at `0x00187270`:
    ID and world are written to `oidCheckpointForce` and `widCheckpointForce` ([saving.md](saving.md) 3). Starting
    episode 8 then resumes there ([level-flow.md](level-flow.md) 3).
 
+**What comes next** (`0x001878E0`, then `0x001874E8`; added 2026-12-22). The routine takes the first of the last
+task's successors that has a task exit of its own (1406). If that successor's other prerequisites are not met, it is
+dropped. With no successor left, the job's own exit (1381) fires. Of the 76 jobs, 30 have one successor with a task
+exit, 12 have no successors, and 34 have successors but none with a task exit. Of those 34, 14 fire their job exit and
+20 end with nothing current [D]. A successor that is already done or closed is still taken: the request does nothing
+(`0x00189300`) and the job's exit does not fire [X]. No job on the disc can reach that case in normal play [D].
+
 ### 4.1a World start: restoring tasks and the "current when available" rule [X]
 
 Every world start runs `0x00184B60`, called at `0x0025C8C0` in the world's start-up (`0x0025C2A8`). This includes a level load with
@@ -1118,17 +1125,17 @@ where marked]:
 | 2424 `disguise_intro` | 3, Sly | 1399 | 2425: binocucom briefing (lines 1442 to 1445 the first time, else hint 1447) |
 | **2426 `disguise_pass`** | 3, Sly | **its own module 109**: task event 80 whose object's placement row (33) is **140132** → 2426 → 4. The job module does not take part. 140850 is present while 2426 is available | **2427**: guard 140132 gets list 2428, door state machine 139550 13759, **2426 → 2**, **exit 2049 to v_gauntlet at 140150** `entrance_heist_disguise_door1` |
 | 2430 `get_to_door` | 6, Sly | 1399 (after arrival); 2432 plays the intro | **trigger 140859** (option 489 (2430, 2)) at the door. Fails (1260 with 1431 or 1432 and script 2429) on task event 77 while Sly's 869 is 38 (the disguise), on event 81, or on event 30 when the object's script ID 32 test with 1062 holds ([I]: a class test) and Sly's 615 is not 1881. Event 80 starts 2431 (a guard's reaction) |
-| 2433 `double_door` | 6, Sly | 1399 | **2434**: event 80 calls its hook 140156; trigger 140861 (option 490 (2434, 50523, 50523)) feeds it too. The boss's copy 140133 walks Sly through the double door (lists 2435 to 2439, lines 1422 to 1429, hint 1293), then **2433 → 2** |
+| 2433 `double_door` | 6, Sly | 1399 | **2434**: event 80 sets its alarm 140156 (735); trigger 140861's option 490 (2434, 50523, 50523) holds alarm 50523 on it while the player is inside (interactables.md 6). The boss's copy 140133 walks Sly through the double door (lists 2435 to 2439, lines 1422 to 1429, hint 1293), then **2433 → 2** |
 | 2440 `double_door_complete` | 6, Sly | 1399 (checkpoint 140866) | 2441 adds Bentley, → 2 |
-| 2442 `get_bentley` | 6, Bentley | **trigger 140868** (489 (2442, 4)) | 2443: Bentley joins (lines 1433 to 1438), **player 0 Bentley**, → 2. Its successors are the six bomb tasks |
-| 2446 to 2451 `bomb1` to `bomb6` | 6, Bentley | — (only available) | the **`v_tar_pipe` copies 140193, 140196, 140202, 140206** (and the other two) carry custom property **2731 = the bomb task** (and 2641 = the job). Their module (group `v_tar_pipe` module 0, class 111 breakable) requests **task → 2 on script event 5** (broken, interactables.md 2 [I]). Its event 19 calls the job's 2720 while the task is available |
+| 2442 `get_bentley` | 6, Bentley | **trigger 140868** (489 (2442, 4)) | 2443: Bentley joins (lines 1433 to 1438), **player 0 Bentley**, → 2 (button and alarm below). Its successors are the six bomb tasks |
+| 2446 to 2451 `bomb1` to `bomb6` | 6, Bentley | — (only available) | six **`v_tar_pipe` copies** in `v_gauntlet_heist`: **140193, 140196, 140198, 140200, 140202, 140206** (bombs 1 to 6). Each carries custom property **2731 = its bomb task** (and 2641 = the job). Their module (group `v_tar_pipe` module 0) requests **task → 2 on script event 5**, which class 111 raises when the prop **breaks**: **three accepted hits of kind `0x100`** (interactables.md 2.1) [X]. Its event-19 handler runs before each hit is applied: while the bomb task is **not available** it sets 1110 = 1, which **drops the hit**; otherwise it calls the job's 2720 |
 | 2452 `disguise_complete` | 6, Bentley | 1399, once all six are done | 2453: explosions, lines 1418 and 1419, **→ 2, exit 2045 to v_ext at 51592** `entrance_heist` |
 | 2454 `disguise_complete_ext` | 3, Bentley | 1399 | 2455, then activates 2456, → 2 |
 | 2458 `opera_intro` | 3, Bentley | 1399 | 2459 (boss 140133 lists 2460 / 2461), → 2 |
 | 2462 `opera` | 3 | 1399; its 1417 drives state machine 140256 on 140252 (140877 / 140878) | **2464**: player 0 is given **2463** (class 70) for the sequence, then Sly again, **→ 2** |
 | 2466 `opera_complete` | 3, Bentley | 1399 | **2467**: Carmelita 140386 and the boss (lists 2470 to 2475), activates 2468, **→ 2, exit 2047 to v_canal at 424** |
 | 2477 `canal_intro` | 4, Bentley | 1399 (checkpoint 424) | 2478: starts 2481 (player 0 given 2003, the boat), 2482 and 2483, → 2 |
-| **2485 `canal_boss`** | 4 | — (only available) | placement **140401** (`v_boat_lion_boss`) binds **override module 11 of `v_canal_heist`**: on script event 5 (the boat defeated, as the canal-chase enemies) it requests **2485 → 2**. Its update starts line script 2479 when the boat's health falls below 10 % |
+| **2485 `canal_boss`** | 4 | — (only available) | placement **140401** (`v_boat_lion_boss`) binds **override module 11 of `v_canal_heist`**: on script event 5 (the boat defeated, as the canal-chase enemies) it requests **2485 → 2**. Its update starts line script 2479 when the boat's health falls below 10 %. **What moves the boss:** script **2482** (started by 2478) loops every **0.2 s**. Its module (v_macro 128) plays clip **140454** on rig **140453** (class 47, the boss's parent) when it starts. On each pass it sets the clip's rate (267) from the distance d between the player's boat owner **139840** and the rig: t = clamp(d − **2,200**, −800, 800) / 800, rate = the quadratic (1.0, −0.75, 0.25) at t (operation 85 [R]): 1.0 at 2,200, 0.5 at 3,000 or more, 2.0 at 1,400 or less [D; I for the coefficient order]. On stopping it stops the clip and hides the boss |
 | 2486 `canal_complete` | 4 | 1399 | 2487: → 2, **exit 2045 to v_ext at 51592** |
 | 2488 `boss_intro` | 3, Murray | 1399 (checkpoint 140892) | 2489: **player 0 Murray**, starts 2420 and 2499, → 2. Its module's event 24 tells Murray (1851) whether the task is at 0 or 1 |
 | 2500 `boss_stage_1` | 3 | 1399 | module 135: on becoming current, the job's 2713 and script 2501; on **task event 15** from the boss's instance (140133) with its **940 below 500**, **→ 2** |
@@ -1136,10 +1143,80 @@ where marked]:
 | 2505 `boss_stage_2` | 3 | 1399 | module 140: on **task event 16** from the boss's instance, **→ 2**. On stopping, script 2506 is stopped and the job's 2714 runs |
 | 1819 `heist_complete` | 3 | 1399 | 2509: boss lists 2507 / 2508, activates 2510, **→ 2**. Then the job ends: exit 2052 |
 
-- **Boss stages, other events** (modules 135 / 138 / 140): task events 29 and 30 from 140522 / 140523 (parts
-  inside placements 140136 and 140137, copies of group 162996) call script hooks 140524, 140547, and the boss's
-  1819 with (140525, 140526) or (92484 / 140571, 140527 unless its 424 is 5).
-  *Interpretation:* Murray throwing the two objects at the boss [I].
+- **2443's button and alarm 139709** [D; X for the alarm routine]:
+  - **Placement 140186** (`v_gauntlet_heist`) copies the `v_button_signal` group. Its bind sets **2199 = 2443**
+    (the script) and **2200 = 139709** (the alarm). It also binds override module 1 of `v_gauntlet_heist` on the
+    button's use point **50450**: its event-17 handler runs the base handler, then sets the point's 913 to 0.
+  - **Runner 24 (Sly):**
+    1. `0x18` 140186 (lookup scope = that copy, scripts.md 7.3);
+    2. Sly's interaction object 36937;
+    3. **`0x12` 50450**: presses the button with Sly as the run's character;
+    4. `0x18` −1;
+    5. **`0x0E` waits on alarm 139709**.
+  - The button module (`v_button_signal` module 0, owned by script 50527) reads the owner's 2199 and 2200 and
+    calls the script's **735** (set alarm, `0x002261A0`) with 139709, as for the m1_gauntlet buttons above.
+    That releases runner 24, and runner 25 (Bentley) meets it at the rendezvous (`0x0D`).
+  - Placement 145685 is a second copy, with 2199 = 2434 and 2200 = 139709 (the double-door script).
+  - Trigger 140861's 490 (2434, 50523, 50523) holds alarm 50523 on 2434 while the player is inside
+    (interactables.md 6).
+- **The Murray boss fight (2500 to 2505, v_ext)** [D; X where marked]:
+  - **The boss** is placement 140133's instance of **`v_lion_boss`**: class 62, one of the guard classes. Its health is **940** (+0x16C); **max 1000** (stream
+    option 937 = 1000 on the template). The player is Murray (2489 gives player 0 Murray); Sly and Bentley are
+    added and run by scripts.
+  - **Task events 15 and 16** [X]: the guard hit routine `0x00251C08` takes the hit's amount from health (940).
+    Every accepted hit that leaves health above 0 gives one **15** (damaged), after the health is lowered; the hit
+    that leaves 0 or less gives **16** (defeated). So **stage 1 ends on the first damaging hit that leaves 940 below
+    500**, and **stage 2 ends on the hit that takes it to 0**.
+  - **Damage per hit** [X for the routine, D for the amounts] (corrected 2026-12-22):
+    - The amount is subtracted as it arrives. There is no factor and no minimum: the routine `0x00207AE0`, with
+      amount × (1 − f) and at least 5 % of the maximum, belongs to class 85 only.
+    - Murray's attacks, by contact kind: `0x2` (Square punch) 20; `0x200000` (Triangle punch) 20; `0x4` (Thunder
+      Flop, the body) 5; `0x1000` (a flop's shock wave [I]) 10; `0x40` (Berserker Charge) 10; `0x1000000` (not
+      identified) 10. Kind `0x400` has no effect on him. The attack names are [I], from Sly 2's Murray.
+    - From 1,000 health, stage 1 needs 26 punches of 20 and stage 2 another 24.
+    - While he is reacting, a hit passes only if its kind is in the state's mask, once per reaction: ordinary
+      reaction (state 5, +0x370) `0x20F800`; big reaction (6, +0x374) `0x229FF7E`; defeated (7, +0x378) `0xF800`.
+    - Read from the disc and the executable; not checked in play.
+  - **The boss's modes** (`v_lion_boss` module 0, custom method **1819** (mode, target)):
+    - each mode shows objects, sets animation overrides (394 / 395) and his dodge weights (499);
+    - **in the tar** (modes **140525** and 140570): 389 (+0x2C4) is false and 499 gets (1, 0);
+    - **out of the tar** (**92484**, 140571, 14059): 389 is true and 499 gets (0, 1); 92484 also sets chase
+      distances (436 / 437 = 1,500 / 2,000).
+
+    The boss loses health only while stuck in the tar: while 389 is true the hit routine sets the amount to 0,
+    though he still flinches [X]. 499 is not a hit filter; it weights his dodging, (1, 0) never and (0, 1) always
+    [I for "dodge"].
+  - **140522 / 140523 are tar-pool triggers, not thrown objects** [D]:
+    - Placements 140136 and 140137 copy group **`v_tar_pool`** (a tar surface, class 101, a pool state machine
+      140530 of class 132, and two class-21 triggers).
+    - **140523** counts **object 26, Murray** (bind option 480); **140522** counts **class 58** (guards, so the
+      boss; option 483).
+    - Task events 29 and 30 are script events 5 and 6 on the trigger: enter and leave.
+    - The stage modules react as follows:
+      - **Murray enters 140523:** set alarm **140524** in the stage script (2501 / 2506; 140547 in 2504);
+      - **the boss enters 140522:** boss 1819 → **140525** (stuck, 140526 as target);
+      - **the boss leaves 140522:** 1819 → **92484** (stage 1) or 140571 (stage 2), with target 140527 unless
+        the boss's 424 is 5.
+  - **What the player does** (scripts 2501 and 2506, Sly's runner) [D]:
+    - Hint 1400 (1401 in 2504) is shown, and markers 140534 / 140535 (140560 / 140561 in stage 2) are added.
+    - Sly is held at a **tar valve** (placements 140533 / 140543 / 140546 in stage 1, 140572 / 140576 / 140579
+      in stage 2, copies of `v_tar_valve`).
+    - The script waits for **alarm 140524**, Murray standing at the pool.
+    - Then the valve's state machine (140536 → 140537, then 1875) and the pool's (140530: 140531 → 140538 →
+      121714) run: the pool fills with tar.
+    - The loop goes round the three valves.
+
+    *Interpretation:* Murray lures the boss into the pool while Sly opens a valve; the boss is stuck in tar and
+    Murray beats him [I].
+  - **2503** (transition): 2504 stops 2499, plays lines 1392, 1393 and 1360 to 1362, waits for alarm 140547 at
+    pool 140137, then **2503 → 2**. **2505** then runs 2506 on pool 140137.
+  - **After stage 2:** 1819 `t1_heist_complete` (1399) runs **2509**:
+    - the boss's command lists 2507 / 2508 and lines 1363 to 1365;
+    - the screen fade **2510** (class 138), then **1819 → 2**.
+
+    The job is complete (1819 is its last task; 1367 is not set, so 1819 is closed). The job's **1381 fires
+    exit 2052** to `dvd_menu` with movie `0x135`, the episode end (level-flow.md 4.5). 1819's successors 2512
+    (`m1_map`) and 2515 (`t1_complete`) become available.
 - **Bomb counter** (job 2717, v_gauntlet, called on event 24 by each bomb task with its marker and objects):
   - it sets the marker's 248 to 1755 (done) or 1754, and calls 2721 / 2722 on the objects;
   - when the task has just reached 2 in live play, it adds 1. On the sixth bomb it advances timer object 140134
@@ -1148,8 +1225,7 @@ where marked]:
 - **Open:**
   - what classes 70 (2463) and 1062 are;
   - what event 77 / 81 mean for 2430;
-  - which objects the last two bomb tasks use (2448's pipe is not in `v_gauntlet_heist`);
-  - the meaning of the 490 trigger option.
+  - which contact kind Bentley's bomb blast (class 114) carries: kind `0x100` is assumed, not traced [I];
 
 **Clearing the job and task keys** [X]:
 

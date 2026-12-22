@@ -32,7 +32,7 @@ sources:
     what: SCUS-97316 row 4 (`1_nightclub/03_0x03e`) walked 2026-11-26 (2,965 bodies, 0 failures); crawl space 124027, volume 133043 and their modules in `f_nightclub_disco_rig`
     used_for: section 9's class-27 example [D]
 reviewed_by: pending
-date: 2026-11-26
+date: 2026-11-28
 ---
 
 # Sly 2 interactables
@@ -210,6 +210,17 @@ holds at most 32 events of at most 64 items each [R].
 
 ### 3.2 Hits [R]
 
+- **Who hit it: script IDs 929 and 935** (added 2026-11-28) [D for the entries, R for when they are set]. On a
+  class-98 prop:
+  - script ID **929** is stream option 1028, a field at +0x16C holding an object: the **last hitter**, the sender of
+    the last accepted hit;
+  - script ID **935** (stream option 1046, +0x168) is that hit's flags: `0xE` when the current player character hit
+    it, 8 for a hit of kind 0x100, 0x10000 or 0x20000 or from a class-59-derived sender, else 0. A script may set
+    bit 1 to stop the event's items.
+
+  Both are set when a hit is accepted, before the prop's deferred hit runs. That hit raises script event 16 first,
+  then runs the current event's items. So an event-16 handler always sees 929 as the hitter, and 929 is null only
+  when no hit has been taken yet.
 - **Default contact bytes** (added 2026-11-26) [D]. A class-98 prop's init (`0x001BAB50`) sets the response byte of
   every hit kind to **8** (a hit), then kinds `0x80001` (bits 0 and 19) to 0 (calls of `0x001F7918` at `0x001BAB70` and
   `0x001BAB84`). So a prop that no script has sealed can be broken by any attack. Scripts change the bytes with script

@@ -39,6 +39,7 @@
 pub mod devices;
 pub mod interactables;
 pub mod projectile;
+pub mod stages;
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -274,7 +275,7 @@ pub fn for_class(world: &World, h: Handle) -> Behavior {
         Some(class::LASER) => Behavior::Sly2Laser(Box::new(sly2_sensors::Laser::new(world, h))),
         Some(class::DETECTOR) => Behavior::Sly2Detector(Box::new(sly2_sensors::Detector::new(world, h))),
         Some(class::CONTACT) => Behavior::Sly2Pad(Box::default()),
-        Some(class::PROP) => Behavior::Sly2Prop(Box::new(prop(world, h))),
+        Some(class::PROP) => Behavior::Custom(Box::new(stages::Stages::new(world, h, prop(world, h)))),
         Some(class::TRIGGER) => Behavior::Sly2Volume(Box::default()),
         Some(c @ class::COIN..=class::LOOT) => sly2_pickups::Sly2Pickup::new(world, h, c - 12)
             .map_or(Behavior::None, |p| Behavior::Sly2Pickup(Box::new(p))),

@@ -288,6 +288,12 @@ pub struct Shared {
     pub sly3_script_objects: BTreeMap<i32, i32>,
     /// Sly 3 hook (missions.md 4.1a): alarms scripts set on command scripts (method 735, stream 751): (script, alarm).
     pub sly3_alarms: Vec<(i32, i32)>,
+    /// Sly 3 hook (a trigger shape's option 490, sly3/missions.md, m1_heist): alarms to clear on command scripts:
+    /// (script, alarm).
+    pub sly3_alarm_clears: Vec<(i32, i32)>,
+    /// Sly 3 hook: task events raised by behaviours (a reactive prop broken, task event 13; interactables.md 2.1),
+    /// with their object, for the session's job system.
+    pub sly3_task_events: Vec<(u32, Option<crate::object::Handle>)>,
     /// Sly 3 hook: runner contexts a module wrote (script ID 741, stream 757): (script, object ID).
     pub sly3_context_writes: Vec<(i32, i32)>,
     /// Sly 3 hook (missions.md 4.1a): hit records (class 196) by slot: (the object hit, the hitter).
@@ -412,6 +418,13 @@ pub struct Shared {
     pub launches: Vec<crate::behavior::sly3::devices::Launch>,
 }
 
+impl Shared {
+    /// Sly 3: whether class `class` is `base` or derived from it (`sly3_derived`); 0 is every class's base.
+    pub fn sly3_derives(&self, class: i16, base: i16) -> bool {
+        base == 0 || class == base || self.sly3_derived.get(&base).is_some_and(|d| d.contains(&class))
+    }
+}
+
 impl Default for Shared {
     fn default() -> Self {
         Shared {
@@ -445,6 +458,8 @@ impl Default for Shared {
             sly3_control_to: Vec::new(),
             sly3_script_objects: BTreeMap::new(),
             sly3_alarms: Vec::new(),
+            sly3_alarm_clears: Vec::new(),
+            sly3_task_events: Vec::new(),
             sly3_context_writes: Vec::new(),
             sly3_hits: BTreeMap::new(),
             sly3_knocked_out: Vec::new(),

@@ -842,6 +842,130 @@ fn prop_input(
     Some(sly2_attack_input(k))
 }
 
+/// m1_heist's bomb pipes (missions.md, m1_heist; interactables.md 2.1): each bomb task's `v_tar_pipe` copy breaks
+/// after three accepted hits of kind 0x100, which Bentley's bomb blast gives (the session's stand-in). While a bomb
+/// task is available, the route puts Bentley beside its pipe's breakable part (class 111) once a second (no
+/// path-finding) and plants and sets off his bomb (L, then L a second later), until the task is done, for up to 30 s
+/// a pipe.
+fn pipe_input(
+    s: &mut game::sly3::Sly3Session<NullBackend, DiscFile>,
+    f: u32,
+    journal: &mut Vec<String>,
+    state: &mut (usize, Option<u32>),
+) -> Option<FrameInput> {
+    const PIPES: [(i32, i32); 6] =
+        [(2446, 140193), (2447, 140196), (2448, 140198), (2449, 140200), (2450, 140202), (2451, 140206)];
+    let j = s.jobs.as_ref()?;
+    let time = f as f32 / FPS as f32;
+    // The next pipe whose task is available.
+    while let Some(&(task, pipe)) = PIPES.get(state.0) {
+        match j.task_state(task) {
+            Some(1) => break,
+            Some(2..) => {
+                if state.1.take().is_some() {
+                    journal.push(format!("{time:.1} s: bomb pipe {pipe} broken (task {task} done)"));
+                }
+                state.0 += 1;
+            }
+            _ => return None,
+        }
+    }
+    let &(task, pipe) = PIPES.get(state.0)?;
+    let g = s.game.as_mut()?;
+    let w = &g.world;
+    let part = w.find_sly3_id(pipe, None).and_then(|root| {
+        std::iter::successors(Some(vec![root]), |level: &Vec<engine::object::Handle>| {
+            let next: Vec<_> = level.iter().flat_map(|&h| w.children(h)).collect();
+            (!next.is_empty()).then_some(next)
+        })
+        .flatten()
+        .find(|&h| w.class(h) == Some(111) && w.in_world(h))
+    });
+    let from = *state.1.get_or_insert_with(|| {
+        journal
+            .push(format!("{time:.1} s: bombing pipe {pipe} for task {task} (Bentley put beside it, no path-finding)"));
+        f
+    });
+    let k = f - from;
+    let Some(part) = part.filter(|_| k < 30 * FPS) else {
+        journal.push(format!("{time:.1} s: gave up on bomb pipe {pipe}"));
+        *state = (state.0 + 1, None);
+        return None;
+    };
+    if k.is_multiple_of(FPS) {
+        let at = w.position(part)?;
+        let floor = [at[0] + 100.0, at[1], at[2] + 5.0];
+        let to = engine::math::Affine { cols: [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]], t: floor };
+        g.systems.player.place(&mut g.world, to);
+    }
+    // Plant half a second after being placed, set off a second later.
+    let mut input = FrameInput::default();
+    if k % (2 * FPS) == FPS / 2 || k % (2 * FPS) == FPS / 2 + FPS {
+        let b = platform_api::Buttons::L.0;
+        input.pressed = b;
+        input.buttons = b;
+    }
+    Some(input)
+}
+
+/// m1_heist's Murray boss fight (missions.md, m1_heist): in the stages (2500, 2505) the route puts Murray beside the
+/// lion boss (class 62, placement 140133's instance) once a second (no path-finding) and attacks; the damage
+/// stand-in (`game::sly3::crew`) takes 5 % of his health a hit and raises task events 15 and 16. In the transition
+/// (2503) it puts Murray at pool 140137's Murray trigger (140523), whose entry sets 2504's alarm 140547.
+fn murray_boss_input(
+    s: &mut game::sly3::Sly3Session<NullBackend, DiscFile>,
+    f: u32,
+    journal: &mut Vec<String>,
+    since: &mut Option<(i32, u32)>,
+) -> Option<FrameInput> {
+    let j = s.jobs.as_ref()?;
+    let task = j.current.map(|t| j.graph.tasks[t].id)?;
+    if !matches!(task, 2500 | 2503 | 2505) {
+        *since = None;
+        return None;
+    }
+    let time = f as f32 / FPS as f32;
+    let g = s.game.as_mut()?;
+    let w = &g.world;
+    let within = |root: engine::object::Handle, want: &dyn Fn(engine::object::Handle) -> bool| {
+        std::iter::successors(Some(vec![root]), |level: &Vec<engine::object::Handle>| {
+            let next: Vec<_> = level.iter().flat_map(|&h| w.children(h)).collect();
+            (!next.is_empty()).then_some(next)
+        })
+        .flatten()
+        .find(|&h| want(h))
+    };
+    let target = if task == 2503 {
+        let pool = w.find_sly3_id(140137, None)?;
+        within(pool, &|h| w.sly3_id(h) == Some(140523))?
+    } else {
+        let copy = w.find_sly3_id(140133, None)?;
+        within(copy, &|h| w.class(h) == Some(game::sly3::crew::BOSS_CLASS) && w.in_world(h))?
+    };
+    let from = match *since {
+        Some((t, from)) if t == task => from,
+        _ => {
+            journal.push(format!(
+                "{time:.1} s: Murray to {} for {task} (no path-finding)",
+                if task == 2503 { "pool 140137" } else { "the boss" }
+            ));
+            *since = Some((task, f));
+            f
+        }
+    };
+    let k = f - from;
+    if k.is_multiple_of(FPS) {
+        let at = w.position(target)?;
+        let off = if task == 2503 { 0.0 } else { SLY2_ATTACK_STANDOFF };
+        let to = engine::math::Affine {
+            cols: [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]],
+            t: [at[0] + off, at[1], at[2] + 5.0],
+        };
+        g.systems.player.place(&mut g.world, to);
+    }
+    if task == 2503 { Some(FrameInput::default()) } else { Some(sly2_attack_input(k)) }
+}
+
 /// What [`ball_input`] last saw: launches and tanks hit, and the frame Murray was last put on the launcher.
 #[derive(Default)]
 struct Balling {
@@ -1162,12 +1286,14 @@ fn photo_step(
         }
         // Inside the size match, with a margin: the size is ideal / d, good from 1 − tolerance to 1 + tolerance.
         let margin = 0.8 * t.tolerance;
-        // Stand-in (no path-finding): a walk that has not closed 50 units in 5 s puts the character at the framing
-        // distance on the line to the target, facing it.
+        // Stand-in (no path-finding): a walk that has not closed 50 units in 5 s (or, too close, has not backed off
+        // 50 units) puts the character at the framing distance on the line to the target, facing it.
         match *walk {
             Some((since, from)) if f >= since + 5 * FPS => {
-                if from - d < 50.0 && d > ideal / (1.0 - margin) {
-                    let k = ideal / d;
+                let far = from - d < 50.0 && d > ideal / (1.0 - margin);
+                let near = d - from < 50.0 && d < ideal / (1.0 + margin);
+                if far || near {
+                    let k = ideal / d.max(1.0);
                     let p = [at[0] + (me[0] - at[0]) * k, at[1] + (me[1] - at[1]) * k, me[2]];
                     let yaw = (at[1] - p[1]).atan2(at[0] - p[0]);
                     let (sn, cs) = (yaw.sin(), yaw.cos());
@@ -1342,6 +1468,8 @@ pub fn run_sly3_job(cfg: &Config) -> JobRun {
     let mut chasing: (Option<[f32; 3]>, bool) = (None, false);
     let mut dialling: (Option<u32>, Vec<[f32; 2]>) = (None, Vec::new());
     let mut decoy: (u32, Option<(engine::object::Handle, u32)>, Vec<engine::object::Handle>) = (0, None, Vec::new());
+    let mut piping: (usize, Option<u32>) = (0, None);
+    let mut bossing: Option<(i32, u32)> = None;
     // The frame of the last load into another world, the character's height just after it, and since when the route
     // has had nothing to do.
     let mut loaded: Option<u32> = None;
@@ -1477,6 +1605,12 @@ pub fn run_sly3_job(cfg: &Config) -> JobRun {
         if let Some(i) = heist_gate_input(&mut s, f, &mut journal) {
             input = i;
         }
+        if let Some(i) = pipe_input(&mut s, f, &mut journal, &mut piping) {
+            input = i;
+        }
+        if let Some(i) = murray_boss_input(&mut s, f, &mut journal, &mut bossing) {
+            input = i;
+        }
         s.update(&input, 1.0 / FPS as f32);
         // Stand-in (missions.md 4.1a, open question: what raises event 5 on path 139626, probably a character's path
         // movement reaching the listening spot): once `t1_follow_listen_to_lion_boss` (2268) is available, Sly is put
@@ -1543,7 +1677,12 @@ pub fn run_sly3_job(cfg: &Config) -> JobRun {
         // units below where it arrived (with no target, or again after being put at the target), it stops rather
         // than wander: the gang pattern walks off the world's
         // collision, and falling out of the world is not modelled (spec open).
-        let idle = target.is_none() && s.scripts.running.is_empty() && !s.script_paused;
+        // (The bomb pipes' bombing is something to do: Sly 3, m1_heist.)
+        let idle = target.is_none()
+            && s.scripts.running.is_empty()
+            && !s.script_paused
+            && piping.1.is_none()
+            && bossing.is_none();
         idle_since = if idle { idle_since.or(Some(f)) } else { None };
         let z = s.game.as_ref().and_then(|g| g.world.player.and_then(|p| g.world.position(p))).map(|p| p[2]);
         if let Some(l) = loaded {
@@ -1775,6 +1914,8 @@ fn sly2_task_needs(s: &Sly2, t: usize) -> String {
 fn sly2_play_for(s: &mut Sly2, t: usize, visited: &mut Vec<engine::object::Handle>) -> Option<String> {
     use engine::behavior::Behavior;
     let id = sly2_jobs(s)?.graph.tasks[t].id;
+    // Only for the current task is a volume used again (below).
+    let current = sly2_jobs(s)?.current == Some(t);
     let g = s.game.as_mut()?;
     let w = &g.world;
     let names = |seq: Option<i32>, near: engine::object::Handle| -> bool {
@@ -1803,7 +1944,15 @@ fn sly2_play_for(s: &mut Sly2, t: usize, visited: &mut Vec<engine::object::Handl
     };
     let pick = w
         .handles()
-        .filter(|h| !visited.contains(h) && w.in_world(*h))
+        // A volume used before is used again for the current task it asks to be done, once empty
+        // (m2_heist_bomb_bridge: 106823 asks for 2091 and 2102 done; entered for 2091, 2102 was not yet current).
+        .filter(|h| {
+            let again = current
+                && matches!(w.class(*h), Some(24 | 25))
+                && matches!(w.behavior(*h), Some(Behavior::Sly2Volume(v)) if v.state == 0)
+                && engine::behavior::sly2_props::volume_requests(w, *h).iter().any(|r| r.0 == id && r.1 >= 2);
+            (again || !visited.contains(h)) && w.in_world(*h)
+        })
         .find_map(|h| {
             let o = w.options(h)?;
             match w.class(h)? {
@@ -2018,6 +2167,57 @@ fn sly2_episode_menu_input(s: &Sly2, f: u32, from: &mut Option<u32>, ended: i32)
     Some(FrameInput { pressed, buttons: b, ..Default::default() })
 }
 
+/// For task `id` listed in an object's task list (a module definition setting property 1841 to a list naming it):
+/// a prop below that object whose module counts its hits only while a volume's flag 1476 is set, and that
+/// volume (the `(op112 <volume> …) 1476` its hit handler reads) (vehicles-and-minigames.md 5.2: elephant 106765's
+/// headdress 6451 and volume 118720). *Stand-in* [I]: the route does not ride the elephant, so it counts the character
+/// as inside that volume while it attacks (`TriggerVolume::visit`).
+fn sly2_list_target(s: &Sly2, id: i32) -> Option<(engine::object::Handle, Option<engine::object::Handle>)> {
+    use engine::behavior::Behavior;
+    let g = s.game.as_ref()?;
+    let w = &g.world;
+    let p = g.scripts()?.program();
+    let needle = id.to_string();
+    let texts = |m: i16| -> Vec<String> {
+        if m < 0 || m as usize >= p.module_count() {
+            return Vec::new();
+        }
+        p.definitions(m as usize).iter().map(|&(_, n)| format!("{}", p.display(n))).collect()
+    };
+    let lists = |h: engine::object::Handle| {
+        texts(w.module(h)).iter().any(|t| t.contains("1841") && t.contains("(op40 ") && names_literal(t, &needle))
+    };
+    let below = |root: engine::object::Handle| {
+        let mut out = Vec::new();
+        let mut stack = vec![root];
+        while let Some(h) = stack.pop() {
+            out.push(h);
+            stack.extend(w.children(h));
+        }
+        out
+    };
+    let me = w.player.and_then(|h| w.position(h)).unwrap_or([0.0; 3]);
+    w.handles()
+        .filter(|&h| w.in_world(h) && lists(h))
+        .flat_map(|root| below(w.parent(root).unwrap_or(root)))
+        // Done or not: its hits go on raising event 16, which its handler counts (vehicles-and-minigames.md 5.2).
+        .filter(|&h| w.in_world(h) && matches!(w.behavior(h), Some(Behavior::Sly2Prop(_))))
+        .filter_map(|h| {
+            let t = texts(w.module(h)).into_iter().find(|t| t.contains("1476"))?;
+            // The volume: the object the handler asks for 1476.
+            let i = t.find(" 1476)")?;
+            let head = &t[..i];
+            let at = head.rfind("(op112 ")?;
+            let vid: i32 = head[at + 7..].split_whitespace().next()?.parse().ok()?;
+            let v = w.find_sly2_id(vid, Some(h));
+            Some((h, v))
+        })
+        .min_by(|a, b| {
+            let d = |h: engine::object::Handle| w.position(h).map_or(f32::MAX, |p| d2(p, me));
+            d(a.0).total_cmp(&d(b.0))
+        })
+}
+
 /// The turret the player drives (class 69), if any.
 fn sly2_driven_turret(s: &Sly2) -> Option<engine::object::Handle> {
     let w = &s.game.as_ref()?.world;
@@ -2208,6 +2408,8 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
     // attacks went on into the closing scene and broke it).
     let mut attack_task: Option<usize> = None;
     let mut attack_target: Option<engine::object::Handle> = None;
+    // A volume the character counts as inside while the attack lasts (`sly2_list_target`).
+    let mut attack_visit: Option<engine::object::Handle> = None;
     let mut photo_from: Option<(u32, engine::object::Handle)> = None;
     let mut toss: Option<(u32, engine::object::Handle, engine::object::Handle)> = None;
     let mut crawl: Option<(u32, engine::object::Handle, engine::object::Handle)> = None;
@@ -2301,6 +2503,12 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                 && let Some(h) = attack_target
             {
                 sly2_stand_by(&mut s, h);
+            }
+            if let Some(v) = attack_visit
+                && let Some(g) = s.game.as_mut()
+                && let Some(engine::behavior::Behavior::Sly2Volume(t)) = g.world.behavior_mut(v)
+            {
+                t.visit = true;
             }
             sly2_attack_input(k)
         } else if placed_here {
@@ -2456,6 +2664,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             let target = target.unwrap_or_default();
             // While following (a current task already done by play), no play: only the walk on to the next task.
             let playable: &[usize] = if following { &[] } else { &target };
+            attack_visit = None;
             for &k in playable {
                 if let Some(what) = sly2_play_for(&mut s, k, &mut visited) {
                     did = Some((k, what));
@@ -2500,6 +2709,25 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             }
             // Creatures a volume counts, for a task whose script names their placement: Murray tosses them in.
             // Or Bentley, for a task whose prop takes only thrown objects (each kind of toss has its own limit).
+            // A task in an object's task list (property 1841, m2_elephant_rampage's jewels): the prop of that
+            // object's copy whose hit handler counts hits while a volume's flag 1476 is set is attacked, the
+            // character counting as inside that volume while it attacks (vehicles-and-minigames.md 5.2).
+            if did.is_none() {
+                for &k in playable {
+                    let Some(id) = sly2_jobs(&s).map(|j| j.graph.tasks[k].id) else { continue };
+                    if let Some((prop, volume)) = sly2_list_target(&s, id) {
+                        let (po, vo) = s
+                            .game
+                            .as_ref()
+                            .map_or((None, None), |g| (g.world.sly2_id(prop), volume.and_then(|v| g.world.sly2_id(v))));
+                        sly2_stand_by(&mut s, prop);
+                        attack_target = Some(prop);
+                        attack_visit = volume;
+                        did = Some((k, format!("attacked prop {po:?} inside volume {vo:?}")));
+                        break;
+                    }
+                }
+            }
             if did.is_none() {
                 for &k in playable {
                     let Some(id) = sly2_jobs(&s).map(|j| j.graph.tasks[k].id) else { continue };
@@ -2546,8 +2774,9 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             {
                 did = Some((target.first().copied().unwrap_or(0), what));
             }
-            // The same play for the same task again and again without the task moving (m2_turret's 2016: the
-            // chopper attacked as a prop while the turret is not played) counts as a stall after SLY2_PLAY_REPEATS.
+            // The same play for the same task again and again without the task moving (as m2_turret's 2016 was, the
+            // chopper attacked as a prop, before the route drove the turret) counts as a stall after
+            // SLY2_PLAY_REPEATS.
             if let Some((k, what)) = &did {
                 let n = repeats.entry((*k, what.clone())).or_insert(0u32);
                 *n += 1;
@@ -2592,6 +2821,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                         stall = why;
                     }
                     // Which kinds of objects name the stalled task (what would have finished it).
+                    let mut named_any = false;
                     if let (Some(j), Some(g)) = (sly2_jobs(&s), s.game.as_ref()) {
                         let id = j.graph.tasks[t].id;
                         let w = &g.world;
@@ -2608,6 +2838,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                                 });
                             if named && let Some(c) = w.class(h).filter(|&c| c != 133 && c != 132) {
                                 *namers.entry(c).or_insert(0) += 1;
+                                named_any = true;
                             }
                         }
                     }
@@ -2615,9 +2846,11 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                     // Done, then (as the player reaching the next task's marker would) its first available successor
                     // current when the done task stays current.
                     let r = engine::game::sly2_jobs::with(&mut g.world, |j, _| {
-                        // Already done by play, or a reminder outside jobs that leads nowhere: only the walk to the
-                        // next task's marker is stood in for.
-                        let reminder = j.graph.tasks[t].job.is_none() && j.graph.tasks[t].succ.is_empty();
+                        // Already done by play, or a reminder that leads nowhere (outside jobs; or in a job, with no
+                        // script and nothing naming it: m2_steal_tuxedo's 2040, a hint): only the walk to the next
+                        // task's marker is stood in for.
+                        let d = &j.graph.tasks[t];
+                        let reminder = d.succ.is_empty() && (d.job.is_none() || (d.script.is_none() && !named_any));
                         let was_done = j.states[t] >= state::DONE || reminder;
                         let ok = was_done || j.request(t, state::DONE, true);
                         // A reminder stays as it is; the next task is any available job task.
@@ -2631,7 +2864,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                                 succ.iter()
                                     .copied()
                                     .find(|k| open(k) && in_job(k))
-                                    .or_else(|| (0..j.states.len()).find(|k| open(k) && in_job(k)))
+                                    .or_else(|| (0..j.states.len()).find(|k| *k != t && open(k) && in_job(k)))
                                     .or_else(|| succ.iter().copied().find(open))
                             })
                             .flatten();
@@ -3016,7 +3249,17 @@ fn sly2_play_by_script(
     let g = s.game.as_ref()?;
     let w = &g.world;
     let me = w.position(w.player?)?;
-    let prop = scripted.iter().copied().find(|&h| matches!(w.behavior(h), Some(Behavior::Sly2Prop(p)) if !p.done()));
+    // A prop a declared custom property ties to the task first (m2_boardroom_brawl: of the desks 91471, the copy
+    // whose placement 108360 sets its 1799 to 1589 holds the code; the others' scripts only name 1589 for a hint).
+    let tied = |h: engine::object::Handle| {
+        engine::world::sly2::custom_properties(w).iter().any(|p| {
+            let at = if w.class(p.object) == Some(6) { w.children(p.object).next().unwrap_or(p.object) } else { p.object };
+            at == h
+                && matches!(p.value, engine::world::sly2::CustomValue::Int(i) | engine::world::sly2::CustomValue::Object(i) if i == id)
+        })
+    };
+    let live = |h: &engine::object::Handle| matches!(w.behavior(*h), Some(Behavior::Sly2Prop(p)) if !p.done());
+    let prop = scripted.iter().copied().filter(live).find(|&h| tied(h)).or_else(|| scripted.iter().copied().find(live));
     // Fighting only for a task the current job's own script finishes (its event handlers count the creatures), or
     // whose own script counts knock-outs (task events 23 and 24: m1_heist's siege counts nine of the generator's
     // rats).
@@ -3660,15 +3903,16 @@ fn sly2_travel_for(s: &mut Sly2, t: usize) -> Option<String> {
         if j.current != Some(t) {
             return None;
         }
-        // A task with no row of its own whose marker is not in this world: the row of its job's first task that has
-        // one (m2_dance_audition's 2057, marker 106961, in the ballroom of 2059's row 11).
+        // A task with no row of its own whose marker is not in this world: the episode's hub, where the job markers
+        // stand (m2_dance_audition's 2057: marker 106961 in row 8; made current in row 9, its event 19 starts 1945,
+        // which only row 8 holds, and arriving there makes it current again).
         let d = &j.graph.tasks[t];
         let elsewhere = d.marker.is_some_and(|m| g.world.find_sly2_id(m, None).is_none());
-        let row = d.row.or_else(|| {
-            elsewhere
-                .then(|| j.graph.tasks.iter().filter(|x| x.job.is_some() && x.job == d.job).find_map(|x| x.row))
-                .flatten()
-        })?;
+        let hub =
+            g.world.sly2.as_deref().and_then(|l| {
+                l.header.level_rows.iter().position(|r| r.hub && i32::from(r.episode) == j.episode as i32)
+            });
+        let row = d.row.or_else(|| elsewhere.then_some(hub).flatten().map(|r| r as i16))?;
         let exit = j.exits.iter().find(|e| e.row == Some(row)).map(|e| e.id);
         (row, j.row, exit)
     };

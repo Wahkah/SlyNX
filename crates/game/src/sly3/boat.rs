@@ -33,7 +33,10 @@ pub const JUMP_TIME: f32 = 0.8;
 /// The enemy boats (missions.md 4.1a): stand-in [I] for their movement (their placements' paths are open). Each
 /// rig of script 2337's list (139843, 139846, 139849) keeps the distance ahead of the boat's owner that 2337's
 /// module aims for (1800, 2600 and 3300 units), on the owner's own track, at the track's steady speed.
-pub const ENEMY_RIGS: [(i32, f32); 3] = [(139843, 1800.0), (139846, 2600.0), (139849, 3300.0)];
+pub const ENEMY_RIGS: [(i32, f32); 4] = [(139843, 1800.0), (139846, 2600.0), (139849, 3300.0), (BOSS_RIG, 2200.0)];
+/// m1_heist's canal boss (missions.md, m1_heist: `v_boat_lion_boss` placement 140401, under rig 140453): stand-in
+/// [I], its rig is kept ahead of the owner as the canal chase's enemies are (its path is not in the specs).
+pub const BOSS_RIG: i32 = 140453;
 /// The owner whose track the enemies keep to, and its speed (â‰ˆ3000 units/s, missions.md 4.1a).
 pub const OWNER_RIG: i32 = 139840;
 pub const OWNER_SPEED: f32 = 3000.0;

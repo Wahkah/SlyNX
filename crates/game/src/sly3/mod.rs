@@ -118,6 +118,8 @@ enum SessionAction {
     Segment(engine::object::Handle, bool),
     /// `0x12` on a clue screen (class 71): it opens.
     Clue(engine::object::Handle),
+    /// `0x12` on a use point: its command script starts with the user (script, user ID, the point).
+    UseScript(i32, i32, engine::object::Handle),
 }
 
 /// Bentley's bomb stand-in (see the session's update): the first press plants, the second sets it off.
@@ -155,6 +157,14 @@ fn bomb_press(bomb: &mut Option<engine::object::Handle>, world: &mut World) {
             for h in hit {
                 if let Some(record) = world.sly3_hit_record(h, b) {
                     world.raise(h, 12, alloc::vec![script::Value::Object(Some(record.to_script()))]);
+                }
+                // Stand-in [I] (interactables.md 2.1: whether a blast is a 0x100 contact is inferred): a reactive prop
+                // in the blast takes it as a fired-object contact (m1_heist's bomb pipes accept only that kind).
+                if world.class(h) == Some(engine::behavior::sly3::class::PROP) {
+                    world.notify(
+                        h,
+                        engine::world::Notice::Attack { by: b, kind: engine::behavior::sly2_props::contact::THROWN },
+                    );
                 }
             }
             world.set_in_world(b, false);
@@ -338,6 +348,28 @@ fn apply_request(
             });
             let character = user.is_some();
             let user = user.unwrap_or(-1);
+            // A use point (class 33 and the classes derived from it) is used by the character, as the player's press
+            // would (missions.md, m1_heist: 2443's `0x12 50450` in button copy 140186 sets alarm 139709 through the
+            // button's module). The crew's owner codes name the member of that class [I: Sly 52, Murray 53, Bentley
+            // 54].
+            if character && engine::behavior::sly3::interactables::is_use_point(world, h) {
+                let class = match user {
+                    24 => Some(52),
+                    25 => Some(54),
+                    26 => Some(53),
+                    _ => None,
+                };
+                let by = match class {
+                    Some(c) => world
+                        .player
+                        .filter(|&p| world.class(p) == Some(c))
+                        .or_else(|| world.handles().find(|&q| world.class(q) == Some(c))),
+                    None => world.find_sly3_id(user, None),
+                };
+                let by = by?;
+                let script = engine::behavior::sly3::interactables::use_point_use(world, h, by);
+                return script.map(|script| SessionAction::UseScript(script, user, h));
+            }
             match world.class(h)? {
                 clue::CLASS if character => return Some(SessionAction::Clue(h)),
                 80 if character => {
@@ -1232,6 +1264,10 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
             }
             if let Some(j) = self.jobs.as_mut() {
                 self.gates.update(&g.world, j);
+                // Task events behaviours raised (a reactive prop broken, task event 13).
+                for (e, object) in core::mem::take(&mut g.world.shared.sly3_task_events) {
+                    j.task_event(e, object);
+                }
             }
             for r in &mut self.guards {
                 r.update(measured, &mut g.world, &mut self.scripts.alarms);
@@ -1269,6 +1305,10 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
             // Alarms scripts set on command scripts (method 735) and runner contexts modules wrote (script ID 741).
             for (script, alarm) in core::mem::take(&mut g.world.shared.sly3_alarms) {
                 self.scripts.set_alarm_of(script, alarm);
+            }
+            // And those triggers clear on leaving (option 490).
+            for (script, alarm) in core::mem::take(&mut g.world.shared.sly3_alarm_clears) {
+                self.scripts.clear_alarm_of(script, alarm);
             }
             for (script, with) in core::mem::take(&mut g.world.shared.sly3_context_writes) {
                 if let Some(r) = self.scripts.running.iter_mut().find(|r| r.oid == script) {
@@ -1348,6 +1388,9 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
                     }
                     Some(SessionAction::SafeHouse) => self.in_safe_house = self.safe_house.is_some(),
                     Some(SessionAction::Hint(h)) => self.hint = h,
+                    Some(SessionAction::UseScript(script, user, h)) => {
+                        self.scripts.start_in(&g.world, script, user, Some(h));
+                    }
                     Some(SessionAction::Clue(h)) => {
                         let c = clue::Clue::start(h, &mut g.world);
                         if let Some(id) = c.screen {

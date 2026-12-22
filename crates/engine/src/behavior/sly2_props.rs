@@ -137,6 +137,11 @@ pub struct Prop {
     pub triggers: Vec<i16>,
     /// Hits taken.
     pub hits_taken: u32,
+    /// Sly 2: the sender of the last accepted hit (script ID 929, stream option 1028; interactables.md 3.2), and that
+    /// hit's flags (script ID 935, stream option 1046): `0xE` from the current player, 8 for kinds 0x100, 0x10000 and
+    /// 0x20000 or a sender of class 59 and derived, else 0.
+    pub last_hitter: Option<Handle>,
+    pub hit_flags: i32,
     /// Sly 2: the response byte of each of the 26 contact-kind bits (script ID 125, stream option 53;
     /// characters.md 2.3), once any is set; a contact counts as a hit when the OR of its bits' bytes has a bit of
     /// [`RESPONSE_HIT`].
@@ -209,6 +214,35 @@ fn pair_of(v: &OptionValue) -> (i32, i32) {
             (n(0).unwrap_or(0), n(1).unwrap_or(0))
         }
         _ => (v.as_i32().unwrap_or(0), 0),
+    }
+}
+
+/// Sly 3 hook: a trigger shape's option 490 entries (script, enter alarm, leave alarm; sly3/missions.md, m1_heist),
+/// on enter (`entering`) or leave. On enter the enter alarm, if not −1, is added to the script's alarms; on leave, a
+/// leave alarm equal to the enter alarm is removed (the alarm is held only while inside), and another, if not −1, is
+/// added. The command scripts keep the alarms (`World::shared.sly3_alarms`, `sly3_alarm_clears`).
+fn sly3_trigger_alarms(world: &mut World, me: Handle, entering: bool) {
+    let (Some(l), Some(slot)) = (world.sly3.as_deref(), world.slot(me)) else { return };
+    let int = |a: Option<&crate::object::Arg>| match a {
+        Some(&crate::object::Arg::Int(v)) => Some(v),
+        _ => None,
+    };
+    let entries: Vec<(i32, i32, i32)> = l
+        .actions
+        .iter()
+        .filter(|a| a.0 == slot && a.1 == 490)
+        .filter_map(|a| Some((int(a.2.first())?, int(a.2.get(1)).unwrap_or(-1), int(a.2.get(2)).unwrap_or(-1))))
+        .collect();
+    for (script, on_enter, on_leave) in entries {
+        if entering {
+            if on_enter != -1 {
+                world.shared.sly3_alarms.push((script, on_enter));
+            }
+        } else if on_leave != -1 && on_leave == on_enter {
+            world.shared.sly3_alarm_clears.push((script, on_leave));
+        } else if on_leave != -1 {
+            world.shared.sly3_alarms.push((script, on_leave));
+        }
     }
 }
 
@@ -341,8 +375,33 @@ impl Prop {
         }
     }
 
+    /// Sly 3 hook: a hit accepted by Sly 3's rules (`behavior::sly3::stages`), counted on the current event.
+    pub(crate) fn hit_by(&mut self, cx: &mut Cx<'_>, by: Option<Handle>) {
+        self.hit(cx, by);
+    }
+
+    /// Records an accepted hit's sender and flags (scripts 929 and 935), before the hit's event 16
+    /// (interactables.md 3.2).
+    fn note_hitter(&mut self, world: &World, by: Option<Handle>, kind: Option<u32>) {
+        self.last_hitter = by;
+        let fired = kind.is_some_and(|k| k & (0x100 | 0x10000 | 0x20000) != 0);
+        let boss = by.and_then(|b| world.class(b)).is_some_and(|c| crate::world::sly2::is_a(c, 59));
+        self.hit_flags = if by.is_some() && by == world.player {
+            0xE
+        } else if fired || boss {
+            8
+        } else {
+            0
+        };
+    }
+
     fn hit(&mut self, cx: &mut Cx<'_>, by: Option<Handle>) {
         self.hits_taken += 1;
+        // Sly 2: every hit raises the prop's script event 16, once per hit (vehicles-and-minigames.md 3.3 and 5.2:
+        // the chopper's handler lowers its health 1774, an elephant's headdress counts its hits).
+        if cx.world.sly2.is_some() {
+            cx.raise(16, Vec::new());
+        }
         let by_guard = by.and_then(|b| cx.world.class(b)).is_some_and(|c| matches!(c, 56..=68));
         let by_player = by.is_some() && by == cx.world.player;
         if !by_guard {
@@ -387,8 +446,14 @@ impl ClassBehavior for Prop {
             match n {
                 // Attack contacts go by the response bytes; kind 1 is an attack of no particular kind (Sly 3, the
                 // tests). A touch by a trigger class (below) is not an attack contact.
-                Notice::Attack { by, kind } if self.accepts((kind != 1).then_some(kind)) => self.hit(cx, Some(by)),
-                Notice::Hit(by) if self.accepts(None) => self.hit(cx, Some(by)),
+                Notice::Attack { by, kind } if self.accepts((kind != 1).then_some(kind)) => {
+                    self.note_hitter(cx.world, Some(by), Some(kind));
+                    self.hit(cx, Some(by))
+                }
+                Notice::Hit(by) if self.accepts(None) => {
+                    self.note_hitter(cx.world, Some(by), None);
+                    self.hit(cx, Some(by))
+                }
                 _ => {}
             }
         }
@@ -401,6 +466,7 @@ impl ClassBehavior for Prop {
                     && super::dist_sq(c, me) <= 120.0 * 120.0
             });
             if let Some((h, _)) = touching {
+                self.note_hitter(cx.world, Some(h), None);
                 self.hit(cx, Some(h));
             }
         }
@@ -573,6 +639,8 @@ impl ClassBehavior for TriggerVolume {
                 self.first = inside.first().copied();
                 cx.raise(5, Vec::new());
                 send_task_event_from(cx.world, task_event::ENTERED, Some(cx.me));
+                // Sly 3 hook: the enter alarms of option 490, before 491 and 489.
+                sly3_trigger_alarms(cx.world, cx.me, true);
                 // Option 441: the sequence it starts, with the entering object as starter.
                 if let Some(seq) = cx
                     .world
@@ -588,22 +656,6 @@ impl ClassBehavior for TriggerVolume {
                 }
                 let requests: Vec<(i32, i32)> = volume_requests(cx.world, cx.me);
                 cx.world.shared.task_requests.extend(requests);
-                // Sly 3 hook: a trigger shape's option 490 (script, alarm, alarm), open in the specs; stand-in [I]
-                // from m1_heist (sly3/missions.md): 140861's (2434, 50523, 50523) feeds 2434, whose runner waits
-                // on alarm 50523, so entering sets that alarm on that script.
-                if let (Some(l), Some(slot)) = (cx.world.sly3.as_deref(), cx.world.slot(cx.me)) {
-                    let int = |a: &crate::object::Arg| match *a {
-                        crate::object::Arg::Int(v) => Some(v),
-                        _ => None,
-                    };
-                    let alarms: Vec<(i32, i32)> = l
-                        .actions
-                        .iter()
-                        .filter(|a| a.0 == slot && a.1 == 490)
-                        .filter_map(|a| Some((int(a.2.first()?)?, int(a.2.get(1)?)?)))
-                        .collect();
-                    cx.world.shared.sly3_alarms.extend(alarms);
-                }
                 self.state = 2;
                 self.hold = hold_time;
             }
@@ -618,6 +670,8 @@ impl ClassBehavior for TriggerVolume {
             1 if inside.is_empty() && !stays => {
                 cx.raise(6, Vec::new());
                 send_task_event_from(cx.world, task_event::LEFT, Some(cx.me));
+                // Sly 3 hook: the leave alarms of option 490.
+                sly3_trigger_alarms(cx.world, cx.me, false);
                 self.state = 0;
             }
             _ => {}

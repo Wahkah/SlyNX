@@ -266,6 +266,19 @@ impl WorldHost<'_> {
         {
             return to_value(&v);
         }
+        // A reactive prop's last hitter (option 1028, script ID 929) and its hit flags (option 1046, script ID 935)
+        // (interactables.md 3.2: an elephant's headdress counts a hit only with a hitter).
+        if (option == PROP_LAST_HITTER || option == PROP_HIT_FLAGS)
+            && object != WORLD_SCRIPT_ID
+            && let Some(h) = self.obj(object)
+            && let Some(crate::behavior::Behavior::Sly2Prop(p)) = self.world.behavior(h)
+        {
+            return if option == PROP_LAST_HITTER {
+                Value::Object(p.last_hitter.map(Handle::to_script))
+            } else {
+                Value::Int(p.hit_flags)
+            };
+        }
         if stored.is_none() && object != WORLD_SCRIPT_ID && self.entry(option).is_some_and(is_procedure) {
             return Value::Method { object, option };
         }
@@ -1090,6 +1103,10 @@ impl WorldHost<'_> {
         }
     }
 }
+
+/// A reactive prop's last hitter and hit flags (interactables.md 3.2).
+const PROP_LAST_HITTER: u16 = 1028;
+const PROP_HIT_FLAGS: u16 = 1046;
 
 /// Object-model hook: option 1286 (script ID 342), a task's state as level-flow.md 4.1 reads it.
 const TASK_STATE_342: u16 = 1286;

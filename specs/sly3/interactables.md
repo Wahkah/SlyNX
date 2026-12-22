@@ -73,6 +73,58 @@ Sly 2's class 38 counterpart (Sly 3 class 36) does not occur on the disc [D].
 1128 to 1143 are Sly 2's 1030 to 1045: the event list, hit reactions, pieces and rewards of Sly 2 section 3 [R];
 13 is the activation radius (4,000 on 167, 5,000 on 49) [D].
 
+### 2.1 Stages, hits and breaking (class 111) [X]
+
+This corrects the [R] reading above for the options checked here.
+
+- **Stages.** Each **1128** starts a new stage, a 16-byte entry in the list at +0x144 (count +0x140, at most 32;
+  `0x001E5B00`). The entry holds:
+  - the stage's **key**, the 1128 argument: a name used by script method 248, or −1;
+  - a **hit count** (default 1; **1130** sets it for the stage being built, `0x001E5BC8`);
+  - the stage's items: the options that follow, up to the next 1128 (1131, 1132, 1136, 1137 and others,
+    `0x001E5F60`).
+
+  The current stage index is +0x13C (0 after loading). Script ID **248** (stream 1146, `0x001E50B0`) jumps to the
+  stage named by its key, or to the first stage with 1754 or the last with 1755. The items of the stages passed
+  through are played on the way.
+- **Which hits count.** A hit message (handler `0x001E4EE8`) carries the sender, the contact flags and a kind. It
+  is accepted (`0x001E4FC8`) only when all of these hold:
+  - the prop is not broken yet;
+  - the flags have **bit 2**. The flags are the OR of the receiver's option-53 bytes for the contact's kind bits,
+    as in Sly 2 (characters.md of Sly 2, "Contact bytes"). **The bytes don't start at zero:** the class's init
+    (`0x001E4C68`) sets every kind to **2** (a hit), then kinds `0x80001` (bits 0 and 19) to 0, and the option-53
+    records are applied on top. So a prop with no option 53 (1,706 of 5,216 on the disc [D]) accepts every kind but
+    those two (Sly 2's class 98 does the same with 8). Added 2026-12-22;
+  - either the class list (**1125**, (class, flag) pairs at +0x130 / +0x134) is empty, or the sender is not the
+    prop itself and is of a listed class **or a class derived from one** (`0x0013B500`, then `0x0013BEC8`). Class 0
+    is the base of every class, so a listed 0 matches any sender; (0, 0) is the commonest 1125 record [D].
+    Added 2026-12-22.
+
+  Scripts set option 53 through **script ID 127** (Sly 2's is 125): the option map gives 127 for class 111 and for
+  every other class with option 53 [D]. Added 2026-12-22.
+
+  1125 also lets bodies of a listed class react on plain contact (`0x001E53D8`).
+- **Applying an accepted hit** (`0x001E5070` stores the sender at +0x14C and the kind at +0x150, then
+  `0x001E5508` runs):
+  1. The hit is classified into script ID 1110 (+0x148):
+     - 14 when the sender is player 0's object;
+     - 8 for kinds `0x100`, `0x10000` or `0x20000`, a class-59 sender, or a class-89 body fired by the player;
+     - otherwise 0.
+  2. **Script event 19** is raised on the prop. **If its handler sets 1110 to an odd value, the hit is dropped.**
+  3. The transition items are played (`0x001E57A0`), plus a hit effect unless the sender is a guard (58).
+  4. **The stage's hit counter** (+0x138) goes up. When it reaches the stage's count, the stage advances and the
+     counter resets. A stage with a count of 0 or less never advances.
+  5. **Moving past the last stage breaks the prop.** Its vtable event 23 runs, **script event 5** is raised on
+     it, and **task event 13** is broadcast. A broken prop accepts no more hits.
+- **Example: `v_tar_pipe` (v_gauntlet, template 145604)** [D]:
+  - three 1128 stages (keys 16470, −1, −1), none with 1130, so **three accepted hits** break it;
+  - no 1125;
+  - option 53 = **(0x3FFFFFF, 0)** (which clears the default bytes) then **(256, 2)**: only contacts of kind
+    **`0x100`** (thrown and fired objects, Sly 2's meaning [R]) get bit 2.
+
+  So melee attacks do not count. Each hit moves the pipe through its damage stages, and the third breaks it.
+  m1_heist's six bomb pipes (missions.md, m1_heist) also drop every hit while their task is not available.
+
 ## 3. Barriers (class 97)
 
 | Option | Uses | Worlds | Commonest values | Sly 2 option [R] |
@@ -406,7 +458,7 @@ types [X]. The correspondence to Sly 2's trigger-volume options 432 to 443 (Sly 
 | 487 | bool | 77 | 1 | 436 or 438 | open |
 | 488 | method, 4 arguments | 7 | (flag, object, object, object) | 439 | state-machine goals on enter / leave |
 | 489 | method, 2 arguments | 108 | (task, state), e.g. (4644, 4) | 440 | task-state requests on enter |
-| 490 | method, 3 arguments | 74 | (ID, object, −1) | — | open |
+| 490 | method, 3 arguments | 82 | (script, alarm, alarm), e.g. (2213, 139505, −1), (2434, 50523, 50523) | — | **alarms on enter / leave** [X]: stored as triples (count +0x1FC, 12-byte entries from +0x200; `0x00106760` → `0x0015C688`). The enter / leave routine `0x0015BFF8` finds the script (class 135): on enter it adds the first alarm to the script's alarm set (`0x002261A0`, at most 16, no duplicates) unless −1; on leave, a second alarm equal to the first is removed (`0x002261F0`), so the alarm is held only while inside, and any other value except −1 is added. On enter the same routine then starts 491's script and applies the 489 pairs |
 | 491 | command script (class 135) at +0x70 | 37 | script IDs | 441 | script started on enter |
 
 Behaviour: Sly 2 section 5 [R]. Hiding spots (25), class 37 and the hooks (38): layouts in

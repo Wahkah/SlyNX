@@ -359,6 +359,14 @@ impl Scripts {
         self.alarm_owners.insert(alarm, script);
     }
 
+    /// Clears `alarm` set on `script` (a trigger shape's leave, option 490); one set on another script stays.
+    pub fn clear_alarm_of(&mut self, script: i32, alarm: i32) {
+        if self.alarm_owners.get(&alarm).is_none_or(|&o| o == script) {
+            self.alarms.remove(&alarm);
+            self.alarm_owners.remove(&alarm);
+        }
+    }
+
     /// Whether `alarm` is set for script `oid`: set, and not set on another script.
     fn alarm_set_for(&self, oid: i32, alarm: i32) -> bool {
         self.alarms.contains(&alarm) && self.alarm_owners.get(&alarm).is_none_or(|&o| o == oid)

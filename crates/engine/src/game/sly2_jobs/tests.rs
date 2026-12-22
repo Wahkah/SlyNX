@@ -440,6 +440,36 @@ fn a_completed_job_passes_over_successors_without_a_task_exit() {
 }
 
 #[test]
+fn sly_3_takes_only_the_first_successor_with_a_task_exit() {
+    // sly3/missions.md 4.1, "What comes next": the first successor with a task exit is dropped if its prerequisites
+    // aren't met, and the job's exit fires. Sly 2 goes on to the next one it can take.
+    for sly3 in [false, true] {
+        let mut j = jobs();
+        // Task 3's successors: 5 (no task exit), 6 (it also needs 7, never done), then 4, which can be taken.
+        let t = tree();
+        // (They share task 4's keys: the test's progress block has none for more tasks.)
+        j.graph.tasks.push(task(&t, 4, None, vec![3], vec![]));
+        j.graph.tasks.push(task(&t, 4, None, vec![3, 7], vec![]));
+        j.graph.tasks.push(task(&t, 4, None, vec![], vec![6]));
+        j.states.extend([state::LOCKED; 3]);
+        j.graph.tasks[3].succ = vec![5, 6, 4];
+        j.graph.tasks[6].exit = Some(9600);
+        j.graph.tasks[4].exit = Some(9400);
+        j.sly3_rules = sly3;
+        j.request(0, state::DONE, false);
+        j.request(1, -1, false);
+        j.request(1, state::DONE, false);
+        j.request(2, -1, false);
+        j.request(2, state::DONE, false);
+        j.request(3, -1, false);
+        j.effects.clear();
+        j.request(3, state::DONE, false);
+        assert_eq!(j.current == Some(4), !sly3, "Sly 3: {sly3}");
+        assert_eq!(j.effects.contains(&Effect::FireExit(9001)), sly3, "Sly 3: {sly3}, {:?}", j.effects);
+    }
+}
+
+#[test]
 fn close_events_and_restart_at_checkpoint() {
     let mut j = jobs();
     j.graph.tasks[4].exit = Some(9400);

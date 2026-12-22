@@ -1063,13 +1063,19 @@ impl Jobs {
         }
         // Sly 2 (missions.md 5, "Complete", correction 2026-11-28): only successors with their own task exit (option
         // 1278) are candidates; `m1_boss`'s last task 1931 passes over `t1_complete` 1934, so the job's exit 1933
-        // fires. Sly 3 keeps the earlier rule (no such finding for it).
-        let sly3 = self.sly3_rules;
-        let next = def.last.and_then(|l| {
-            self.graph.tasks[l].succ.iter().copied().find(|&c| {
-                self.states[c] != state::CLOSED && self.prereqs_met(c) && (sly3 || self.graph.tasks[c].exit.is_some())
-            })
-        });
+        // fires. Sly 3 (sly3/missions.md 4.1, "What comes next"): the first successor with a task exit (1406) is the
+        // only candidate, and it is dropped if its prerequisites aren't met, even when a later one could be taken
+        // (m1_heist's 1819 has none with an exit, so the job's 1381, exit 2052, fires).
+        let mut exits = def
+            .last
+            .into_iter()
+            .flat_map(|l| self.graph.tasks[l].succ.iter().copied())
+            .filter(|&c| self.graph.tasks[c].exit.is_some());
+        let next = if self.sly3_rules {
+            exits.next().filter(|&c| self.prereqs_met(c))
+        } else {
+            exits.find(|&c| self.states[c] != state::CLOSED && self.prereqs_met(c))
+        };
         match next {
             Some(c) => {
                 self.request_current(c, false);

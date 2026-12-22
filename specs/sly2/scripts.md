@@ -75,7 +75,7 @@ sources:
     what: SafeHouse @ c70803ce, Sly2-Release/splicemap.cpp, sw.cpp, loaders.cpp, update.cpp; sly2-decomp @ 33e2bab9 (object clone, frame clone, procedure clone)
     used_for: when modules are evaluated (section 1) [R]
 reviewed_by: pending
-date: 2026-11-21
+date: 2026-11-28
 ---
 
 # Sly 2 world scripts
@@ -279,7 +279,7 @@ Sly 1 section 7 applies.
 | 104 | 0 | 67 | always the integer 0: the routine behind it returns 0 unconditionally in the retail executable (its two instructions at `0x00210B68` are a return with result 0) [D] | |
 | 105 | 2+ | 1,824 | schedule a call: delay, procedure, arguments; gives an integer call ID (4.3) | 97 |
 | 106 | 1 | 312 | cancel the scheduled call with that ID (4.3) | |
-| 107 | 2 | 157 | postpone an object's updates: `(op107 object dt)` sets the object's next-update time (+0x30) to now + dt, so its event 1 waits until then (section 6) [R] | 98 |
+| 107 | 2 | 157 | postpone an object's updates: `(op107 object dt)` sets the object's next-update time (+0x30) to now + dt, so its event 1 waits until then (section 6) [R]. **Only the script event is postponed** (added 2026-11-28): the class's own update still runs every frame. For example, the turret's update (`0x00225B60`) calls the base update and then its aim, zoom and fire routines (`0x00225BA0`, `0x00225E98`, `0x00226250`) every time [D for the calls] | 98 |
 | 108 | 3 | 2,814 | add a custom property to an object | 99 |
 | 109 | 3 | 156 | ensure a custom property | 100 |
 | 110 | 3 | 11,789 | set an option | 101 |
@@ -450,6 +450,69 @@ state-machine playback, 77 new emitter handle, 106 and 368 apply a clip or a sta
 stream, 233 guard aim target, 479 stop an emitter) and 2.2 (the class-113 guard command lists, options 595 to 612).
 Starting and stopping a class-114 sequence from a script uses options 613 (script ID 235, with a starter object),
 614 (script ID 638, the current character as starter) and 615 (script ID 530, stop): dialogue-and-voice.md 2.1.
+
+**The pad object (class 137)** (added 2026-11-28) [D for the entries, R for how they are filled]. A player
+object's script ID 810 (stream option 888, a field at +0x150 on classes 50 and 69 among others) is its pad object.
+
+| Script ID | Stream option | Field | What it holds |
+|---:|---:|---|---|
+| 900 / 901 | 987 / 988 | +0x10 / +0x14 | left stick x / y, each −1 … 1 |
+| 902 | 989 | +0x18 | the left stick's direction as a world heading (radians) |
+| 903 | 990 | +0x1C | the left stick's deflection, 0 … 1 |
+| 904 / 905 | 991 / 992 | +0x20 / +0x24 | right stick x / y |
+| 906 / 907 | 993 / 994 | +0x28 / +0x2C | the right stick's heading and deflection |
+| 908 | 995, method `0x0010C720`, one argument | | true if any button of the mask was **pressed this frame**; those presses are consumed |
+| 909 | 996, method `0x0010C7A0`, one argument | | true if any button of the mask is **held** |
+
+- **Filling it.** It is filled each frame while the object is the current player (its control is 1). The left and
+  right sticks are copied from the pad.
+- **The buttons** are the pad's held buttons, less the ones already handled this frame, plus the object's forced
+  buttons (its +0x154, option 889). Button bits are those of the icon table (user-interface.md 4.2): `0x10` Triangle,
+  `0x20` Circle, `0x40` Cross, `0x80` Square, `0x8` R1, `0x2` R2, `0x4` L1, `0x1` L2, and so on.
+- **Headings.** Each stick's heading is `atan2(y, x)` plus the camera's pan, minus π/2, so 902 is a world direction
+  relative to the camera. Its deflection is `√(x² + y²)`.
+  - When the stick is let go, the deflection decays by 0.2 per frame from the last value, and the heading is kept.
+- **Not the player.** With control 0 everything reads 0.
+
+**The launcher (class 112) and its method 508** (added 2026-11-28) [D for the entries, R for the behaviour].
+
+| Script ID | Stream option | Field | Meaning |
+|---:|---:|---|---|
+| 503 | 460 | +0x60 | the target object (−1: none) |
+| 504 | 461 | +0x50 | the aim point, in the target's frame, or in the world without a target |
+| 545 / 546 | 462 / 463 | +0x70 / +0x80 | lead time: a polynomial in the distance, and its clamp |
+| 547 / 548 | 464 / 465 | +0x90 / +0xA0 | how far toward the aim point to throw: a polynomial in the distance, and its clamp |
+| 549 | 466 | +0xA8 | the range of a random spin speed |
+| 550 | 467 | +0xB0 | pitch share for ballistic throws (0: the straight line's elevation, 1: straight up) |
+| 508 | 468, method `0x001058F0` → `0x001D6B00`, one argument | | **launch** the object given |
+
+- **What it launches.** Method 508 throws an object the script already has, usually one it just leased from a
+  placement with 1019. It doesn't create one.
+- **The steps of a launch:**
+  1. The start is the object's current centre.
+  2. The destination is the aim point. It is predicted ahead by the lead time when that is not 0, then moved along
+     the line by the displacement.
+  3. The object is added to the world, freed of its constraints and taken out of its parent, keeping its world
+     place.
+  4. Its velocity is set:
+     - class 82 and derived: its speed along its own x;
+     - class 81: straight at the destination at its speed;
+     - anything else: a ballistic arc that reaches the destination under the object's own gravity, lifted by the
+       pitch share.
+
+     The speed is option 509 when set; the missile family (class 80 and derived) defaults to 800.
+  5. A random spin is added if the spin range is set.
+  6. Class 80 and derived also get their own launch slot (homing set-up) with the target.
+- **Ownership.** A projectile (class 79 and derived) records the launcher as its thrower, so its noise is the
+  thrower's (guards.md 4.2).
+- **Returning it.** The launch keeps no lease of its own. The thrown copy stays leased until its holder unlocks or
+  re-leases it (classes/placement.md 2.1). A projectile leaves the world when it ends.
+- **Row 8's examples.**
+  - The turret's scripted fire leases from 73399 or 73402 and launches through launcher **9070**. The launcher's 503
+    must be set by a script; with it unset, shots go to the aim point in world space.
+  - The chopper sets its own launcher's 504 to the turret position, then 508.
+  - Its bombs (class 82, `i_tiger_chopper_bullet`) also run their own property **1803** before launch. 1803 picks the
+    flight clips by attack style (105209 or 105210) and scales them by the difficulty help.
 
 **Script IDs 28 and 29: the object's own OID and its alias** (added 2026-11-26) [D for the entries and the getter;
 R for "alias"].

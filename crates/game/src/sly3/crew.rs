@@ -22,8 +22,9 @@
 //!   knocked out are the crew's targets, and the crew's attacks reach them as Sly 2's gang's do
 //!   (`crate::sly2::gang`): a punch or crossbow swing on its target, an air attack, a flop landing or a dart around
 //!   the point. The guards' strikes on the crew are not taken yet.
-//! - **Reactive props** (class 111, `behavior::sly3::prop`): the same attacks reach the props within
-//!   [`PROP_REACH`] of their origin as hits [I] (missions.md 4.1a: m1_run's opera sign breaks under Sly's attack).
+//! - **Reactive props** (class 111, `behavior::sly3::stages`): the same attacks reach the props within
+//!   [`PROP_REACH`] of their origin as contacts of their kind [I] (missions.md 4.1a: m1_run's opera sign breaks
+//!   under Sly's attack).
 //! - **Carmelita** (missions.md 4.1a, the turf-war battles: player 0 is handed a class-60 Carmelita copy). Stand-in
 //!   [I] (her controls and movement are not traced): while she is driven, the played member takes the real pad and
 //!   moves as usual; it starts where she stands, and every frame its position and heading are written into her
@@ -54,6 +55,43 @@ fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
 pub const DEFAULT_ARRIVAL: i32 = 424;
 /// The checkpoint class.
 pub const CHECKPOINT_CLASS: i16 = 40;
+/// The lion boss's class (`v_lion_boss`, derived from the guard class 58).
+pub const BOSS_CLASS: i16 = 62;
+/// Script IDs 940 and 939 on characters (streams 938, 937): current and maximum health.
+const HEALTH: u16 = 938;
+const MAX_HEALTH: u16 = 937;
+/// Stand-in [I]: a hit's damage on the boss, 5 % of his maximum health, our own value (the real amounts are in
+/// missions.md, m1_heist, and not built yet).
+const BOSS_STAND_IN_DAMAGE: f32 = 0.05;
+/// The task events of the character damage routine for a non-player character: damaged and defeated.
+const DAMAGED: u32 = 15;
+const DEFEATED: u32 = 16;
+
+/// Stand-in [I] for the damage routine on the lion boss (the real amounts, the tar gate and the state masks are in
+/// missions.md, m1_heist, and not built yet): an attack of the played member within [`PROP_REACH`] of a boss in the
+/// world takes [`BOSS_STAND_IN_DAMAGE`] of his maximum (50 of 1,000) from his health (940), and broadcasts task
+/// event 15 with him while health stays above 0, 16 when it reaches 0. A defeated boss takes no more hits.
+fn boss_hits(world: &mut World, at: [f32; 3]) {
+    let bosses: Vec<Handle> = world
+        .slots_of_class(BOSS_CLASS)
+        .iter()
+        .filter_map(|&k| world.handle(k))
+        .filter(|&h| world.in_world(h) && world.position(h).is_some_and(|p| dist(p, at) <= PROP_REACH))
+        .collect();
+    for h in bosses {
+        let Some(o) = world.options_mut(h) else { continue };
+        let max = o.f32(MAX_HEALTH).filter(|&m| m > 0.0).unwrap_or(1000.0);
+        let now = o.f32(HEALTH).unwrap_or(max);
+        if now <= 0.0 {
+            continue;
+        }
+        let left = (now - max * BOSS_STAND_IN_DAMAGE).max(0.0);
+        o.set(HEALTH, engine::object::OptionValue::Float(left));
+        let e = if left > 0.0 { DAMAGED } else { DEFEATED };
+        world.shared.sly3_task_events.push((e, Some(h)));
+    }
+}
+
 /// How near a reactive prop's origin an attack hits it (working value [I]).
 pub const PROP_REACH: f32 = 400.0;
 /// Carmelita's class (a guard-family playable character, missions.md 4.1a).
@@ -381,13 +419,16 @@ impl PlayerSystem for CrewPlayer {
                 .slots_of_class(engine::behavior::sly3::class::PROP)
                 .iter()
                 .filter_map(|&k| world.handle(k))
-                .filter(|&h| world.in_world(h) && matches!(world.behavior(h), Some(Behavior::Sly2Prop(_))))
+                .filter(|&h| world.in_world(h))
                 .filter_map(|h| Some((h, world.position(h)?)))
                 .collect();
-            let hit_props = |world: &mut World, p: [f32; 3]| {
+            // The contact kind of each attack (Sly 2's kinds, characters.md 2.3 [R]): strikes 0x2, air attacks and
+            // the flop 0x4, the crossbow's bolt a fired object 0x100 (interactables.md 2.1: a prop's option-53
+            // bytes decide which kinds count).
+            let hit_props = |world: &mut World, p: [f32; 3], kind: u32| {
                 for &(h, q) in &props {
                     if dist(q, p) <= PROP_REACH {
-                        world.notify(h, Notice::Attack { by: me, kind: 1 });
+                        world.notify(h, Notice::Attack { by: me, kind });
                     }
                 }
             };
@@ -403,11 +444,18 @@ impl PlayerSystem for CrewPlayer {
                     GangEvent::Dart { to, .. } => around(world, to),
                     _ => {}
                 }
+                // The lion boss (class 62, missions.md, m1_heist's Murray boss fight).
                 match *e {
-                    GangEvent::Punch { .. } | GangEvent::Crossbow { .. } | GangEvent::AirAttack(_) => {
-                        hit_props(world, at);
-                    }
-                    GangEvent::FlopLanded { position, .. } => hit_props(world, position),
+                    GangEvent::Punch { .. } | GangEvent::AirAttack(_) => boss_hits(world, at),
+                    GangEvent::FlopLanded { position, .. } => boss_hits(world, position),
+                    _ => {}
+                }
+                use engine::behavior::sly2_props::contact;
+                match *e {
+                    GangEvent::Punch { .. } => hit_props(world, at, contact::STRIKE),
+                    GangEvent::Crossbow { .. } => hit_props(world, at, contact::THROWN),
+                    GangEvent::AirAttack(_) => hit_props(world, at, contact::AIR),
+                    GangEvent::FlopLanded { position, .. } => hit_props(world, position, contact::AIR),
                     _ => {}
                 }
             }

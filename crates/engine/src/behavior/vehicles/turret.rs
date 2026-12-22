@@ -6,9 +6,12 @@
 //! when the input opposes it, and is capped at `1.3·f·0.9` (pan) and `1.3·f·0.8` (tilt); pan and tilt are clamped
 //! to the limits. The right stick's vertical axis zooms: `u` changes at `(2 − u²)·y·|y|` per second and the field
 //! of view runs from the far value at u = 0 to the near value at 1 (to half of it when they are equal). Any of the
-//! eight face and shoulder buttons pressed fires: script event 5 on the turret (taking a projectile from the pool
-//! of option 1002 and throwing it from 1003 is left to the scripts that set them). Pan turns about the turret's
-//! own +Z, tilt about its +Y [I]. The reverse-aim setting is not read (normal aim).
+//! eight face and shoulder buttons pressed fires: script event 5 on the turret, and a shot. Pan turns about the
+//! turret's own +Z, tilt about its +Y [I]. The reverse-aim setting is not read (normal aim).
+//!
+//! **Stand-in [I]:** the shot is the class's own, one along the barrel per press (`shots::fire`). In the game the
+//! turret's scripts fire it: they take a projectile from the pool of option 1002 and throw it from the launcher 1003,
+//! whose method is not built.
 
 use super::{Pad, Title, button, pad_for};
 use crate::behavior::{ClassBehavior, Cx};
@@ -168,8 +171,8 @@ impl ClassBehavior for Turret {
             w.cols = self.rotation();
             cx.world.set_world_transform(cx.me, w);
             if fired {
-                // A shot along the barrel (+X) at its launcher's speed (10.4); its blast and damage are
-                // `shots::BLAST_RADIUS` and `shots::DAMAGE`.
+                // Stand-in [I] (module documentation): a shot along the barrel (+X) at its launcher's speed (10.4);
+                // its blast and damage are `shots::BLAST_RADIUS` and `shots::DAMAGE`.
                 let fwd = w.cols[0];
                 let speed = shot_speed(cx.world, cx.me);
                 super::shots::fire(

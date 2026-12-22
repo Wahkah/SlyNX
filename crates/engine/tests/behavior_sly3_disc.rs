@@ -135,6 +135,8 @@ fn behaviours_attach_with_their_options() {
                 Some(Behavior::Sly2Detector(_)) => "detector",
                 Some(Behavior::Sly2Pad(_)) => "pad",
                 Some(Behavior::Sly2Prop(_)) => "prop",
+                // Sly 3's reactive props (class 111) are the stage model (`behavior::sly3::stages`).
+                Some(Behavior::Custom(_)) if g.world.class(h) == Some(111) => "prop",
                 Some(Behavior::Sly2Volume(_)) => "volume",
                 Some(Behavior::Sly2Pickup(_)) => "pickup",
                 Some(Behavior::Sly2Emitter(_)) => "emitter",

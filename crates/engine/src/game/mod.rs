@@ -223,7 +223,7 @@ impl Game {
         // Post-load behaviour, in load order.
         let slots: Vec<u32> = g.world.handles().map(|h| h.index()).collect();
         for s in slots {
-            g.run_behaviour(s, 0.0, true);
+            g.run_behaviour(s, 0.0, true, false);
         }
         // Animations named by option 23 (with option 24 as the start time).
         let animated: Vec<Handle> =
@@ -348,7 +348,7 @@ impl Game {
     }
 
     /// Runs one object's behaviour (post-load or a step of `dt`), then its event 1, then the events it raised.
-    fn run_behaviour(&mut self, slot: u32, dt: f32, post_load: bool) {
+    fn run_behaviour(&mut self, slot: u32, dt: f32, post_load: bool, event1: bool) {
         let Some(me) = self.world.handle(slot) else { return };
         let mut b = self.world.take_behavior(slot);
         {
@@ -369,7 +369,7 @@ impl Game {
             }
         }
         self.world.put_behavior(slot, b);
-        if !post_load && self.world.raises_event1(slot) {
+        if !post_load && event1 && self.world.raises_event1(slot) {
             self.world.raise(me, script::event::UPDATE, vec![Value::Float(dt)]);
         }
         if !self.world.events.is_empty() {
@@ -387,7 +387,14 @@ impl Game {
         let by_mask = self.world.sly2.is_some() && mask != 0xFF;
         for &s in &ticking {
             let f = self.world.flags_column()[s as usize];
-            if f & flags::ACTIVE == 0 || (f & flags::REAL_CLOCK != 0) != real || self.world.is_postponed(s, t) {
+            // Sly 2 (scripts.md, operation 107): a postponement delays only the object's script update (event 1);
+            // its class's own update still runs every frame (m2_turret's turret 28548 postpones itself between its
+            // script's 0.25 s ticks). Sly 1 and Sly 3 keep the whole update held.
+            let postponed = self.world.is_postponed(s, t);
+            if f & flags::ACTIVE == 0
+                || (f & flags::REAL_CLOCK != 0) != real
+                || (postponed && self.world.sly2.is_none())
+            {
                 continue;
             }
             // Vehicles hook: the driven machine runs wherever it is (the hacking ship flies far above the level).
@@ -400,7 +407,7 @@ impl Game {
             {
                 continue;
             }
-            self.run_behaviour(s, dt, false);
+            self.run_behaviour(s, dt, false, !postponed);
             self.counters.updated += 1;
         }
         self.ticking = ticking;

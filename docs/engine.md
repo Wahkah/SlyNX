@@ -2150,9 +2150,36 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
     and the turret jobs set no launcher; the chopper's carrier 118341 stands about 9,900 from the turret at its
     first point), and a shot does not hit props within twice its blast radius of its shooter [I]. Route: driving a
     turret, the attack play aims it at the target (stick toward the target's direction, fire four times a second
-    within 0.03 rad). *Partial*: 2016 is still forced: the chopper takes hits (its prop's event index advances), but
-    slowly (about one hit in four seconds), and the carrier's moves (state machine 118371's clips 119836 to 119843
-    by the goals 119813, 119814 and 119835) were not followed in the run;
+    within 0.03 rad). In Sly 2 a postponement (operation 107) delays only an object's script update (event 1); its
+    class's own update runs every frame (scripts.md, operation 107; `Game::update_objects`): the turret's module
+    postpones it between its 0.25 s ticks, and it had fired one shot in four seconds. Now four a second, and 2016 is
+    done by play. *Stand-in*: the turret's firing is the class's own (a shot along the barrel per press); in the game
+    it is scripted (module 1 of `i_turret`: R1 held and not overheated alternates machine 28576's goals 30822 and
+    30823, each barrel clip's value 30809 leases a shot from 73399 or 73402 and fires it through launcher 9070), with
+    a heat rule (1391 = 14, +2 a tick held, −6 released, overheat 1387) that is not modelled; the launcher's method is
+    not built, so the native fire stays until it is;
+  - Sly 2 props raise script event 16 on every hit (vehicles-and-minigames.md 3.3 and 5.2; `sly2_props::Prop::hit`):
+    the chopper's handler lowers its health 1774 and the watcher (module 2 of `i_palace_ext_turret`, every 5 s) sets
+    the carrier machine 118371's goal by it (119835 full, 119813, 119814 at half or less), so the carrier now moves
+    as the chopper is hit; before, 1774 stayed at 102 and the goal never changed;
+  - route (m2_elephant_rampage, vehicles-and-minigames.md 5.2): a task in an object's task list (property 1841) is
+    played by attacking the prop below that object whose hit handler counts hits while a volume's 1476 is set, the
+    character counting as inside the volume while it attacks (`sly2_list_target`). A reactive prop keeps its last
+    hitter (script ID 929, stream option 1028) and that hit's flags (935, 1046: `0xE` from the current player, 8 for
+    kinds 0x100, 0x10000, 0x20000 or a sender of class 59 and derived, else 0), set as the hit is accepted, before
+    its event 16 (interactables.md 3.2; answered by the host). The headdress is attacked whether or not its own event
+    list is done (its hits go on raising event 16). *Open*: all six jewels (2076 to 2081) are forced: the route
+    attacks prop 6451 inside volume 118720 20 times for each with no progress, and why is not known. The route does
+    not ride the elephant (the spec has Sly inside volume 118720 on its back, his option 710 the elephant); it counts
+    the character as inside instead (stand-in [I]);
+  - forced tasks on the long route (24 jobs in 5,200 s, and 40 jobs in 9,000 s): none in episode 1, ten in episode 2
+    (2058, 2022, 1591, 2067 and the jewels 2076 to 2081);
+  - route: of the props whose scripts name a task, one a declared custom property ties to it is attacked first
+    (m2_boardroom_brawl's desk 91471 under placement 108360, its 1799 = 1589). *Open*: that desk's code is found by
+    its property 1800 (module 126), which nothing the route does calls;
+  - route: a job task with no successors, no script and nothing naming it is a reminder like the ones outside jobs:
+    the route walks on to the next available job task without asking it for "done" (m2_steal_tuxedo's 2040, "sneak
+    attack" hint);
   - Sly 2 shots hit reactive props as an attack of kind 0x100 (vehicles-and-minigames.md 3.3: the chopper 106716's
     root 118349 accepts only that kind; `vehicles::shots`);
   - the dance's music clock (vehicles-and-minigames.md 5.1, a port without sound): both sequence runners, the silent
@@ -2174,10 +2201,14 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
   - route: the pattern's face buttons are held back within 600 of a reactive prop that asks for a task not available
     yet, by an event item or by its module's request (script ID 1104) (m1_disco's laser box 132709 was broken before
     1861 was available, and 1861 was forced);
-  - route: a current task with no row of its own whose marker is not in this world is travelled for to the row of
-    its job's first task that has one (m2_dance_audition's 2057, marker 106961, in 2059's row 11);
+  - route: a current task with no row of its own whose marker is not in this world is travelled for to the
+    episode's hub, where the job markers stand (m2_dance_audition's 2057: marker 106961 in row 8; its event 19 starts
+    1945, which only row 8 holds, and arriving there makes it current again);
+  - route: a trigger volume already used is used again, once empty, for the current task it asks to be done
+    (m2_heist_bomb_bridge: 106823 asks for 2091 and 2102 done; entered for 2091, 2102 was not yet current);
   - route: the same play for the same task more than 20 times counts as a stall (`SLY2_PLAY_REPEATS`), so a task
-    whose play does not work is forced rather than tried for ever (m2_turret's 2016: the chopper attacked as a prop);
+    whose play does not work is forced rather than tried for ever (as m2_turret's 2016 was while the
+    chopper was attacked as a prop; driving the turret now does it by play);
   - route: the objects already used are kept per world (a handle names a different object in another world: episode
     2's winch photo target 105901 counted as used and 1986 was forced), and an interaction spot of class 35 itself
     whose task requests (1076) name the task is used as the derived classes' are (episode 2's 106714 and 2010);
@@ -2629,7 +2660,7 @@ behaviour reads (the Sly 2 IDs are cleared first; `sly3::aliases`):
 | 96 lasers | `Sly2Laser` | 508 → 455 |
 | 15 detectors | `Sly2Detector` | 395 → 345 |
 | 93 contact triggers | `Sly2Pad` | 459 → 413, 468 → 419 |
-| 111 reactive props | `Sly2Prop` | 1125 → 1025, 1128 to 1143 → 1030 to 1045 |
+| 111 reactive props | `sly3::stages::Stages`, over Sly 2's prop events (`sly2_props::Prop`) | 1128 to 1143 read as 1030 to 1045; 53 and 1125 read by `Stages` itself |
 | 21 trigger shapes | `Sly2Volume` | 478 → 443, 491 → 441; lists 480 → 432, 483 → 433, 489 → 440 |
 | 103 coin, 104 task item, 105 medicine, 106 pocket prize | `Sly2Pickup` (classes 91 to 94) | 964 → 902, 970 → 907 |
 | 97 barriers | `sly3::interactables::Barrier` (contacts) and Sly 2's `barrier_blocks_characters` | 513 → 458; lists 510 → 456, 512 → 457 |
@@ -3391,8 +3422,59 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
           - Route: Sly is put beside the boss copy while 2433 is current and 140156 is not set, then goes to the
             trigger naming 2433's script. 2433 → 2 and 2440 are current at 2012.2 s, and trigger 140868 makes 2442
             (`get_bentley`) current at 2022.4 s.
-          - Open: 2442's script 2443 waits on alarm 139709 (runner 24) and a rendezvous of runners 24 and 25; what
-            sets 139709 is not in the specs, so the route stops there.
+          - Trigger option 490 is (script, enter alarm, leave alarm) (missions.md, m1_heist): on enter, before 491
+            and 489, the enter alarm (if not −1) is set on the script; on leave, a leave alarm equal to the enter
+            alarm is cleared (held only while inside), another (if not −1) is set (`World::shared.sly3_alarm_clears`,
+            `Scripts::clear_alarm_of`). The 16-alarm limit is not modelled.
+          - `0x12` on a use point (class 33 and the classes derived from it) with a character uses it as the
+            player's press does (`use_point_use`: user stored, 1170 pairs, event 5, its command script started with
+            the user). 2443's `0x12 50450` in button copy 140186 sets alarm 139709 through the button's module. The
+            crew's owner codes name the member of that class [I: Sly 52, Murray 53, Bentley 54]. m1_recon's 2113
+            now starts the lock from its own `0x12 138208`.
+          - The photo route's stuck stand-in also covers a character too close to the target that cannot back off
+            (m1_follow's `t1_follow_take_picture4`, after the lock started earlier).
+          - Reactive props (class 111) follow Sly 3's stage model (interactables.md 2.1, `behavior::sly3::stages`):
+            the stages are Sly 2's prop events (1128 → 1030, 1130 → 1032), and a hit counts only when the prop is not
+            broken, its response bytes for the contact's kind bits have bit value 2, and the 1125 class list is empty
+            or holds the sender's class or a base of it (`World::shared.sly3_derives`; 0 is every class's base). The
+            bytes start at 2, those of kinds 0x80001 at 0, and option 53 is applied on top, at load and when a script
+            calls it (script ID 127, Sly 2's 125). An accepted hit sets 1110 (stream 1144: 14 player 0, 8 kinds 0x100 /
+            0x10000 / 0x20000 or a class-59 sender, else 0) and raises script event 19; the next frame an odd 1110
+            drops it, otherwise the stage counts it. Breaking raises event 5 and broadcasts task event 13
+            (`World::shared.sly3_task_events`). One hit is applied a frame [I]. *Not modelled*: 1125's reaction to
+            plain contact by a listed class, the jump to a stage by its key (script ID 248), and 1110's 8 for a
+            class-89 body fired by the player.
+          - The crew's attacks now carry contact kinds: strikes 0x2, air attacks and the flop 0x4, the crossbow 0x100
+            (m1_run's opera sign 158868 accepts 0x2 to 0x40 and class 52). Bentley's bomb blast gives the reactive
+            props in it a 0x100 contact (stand-in [I]: whether a blast is that kind is inferred).
+          - Route: 2442 → 2 at 2030.4 s opens the six bomb tasks; Bentley bombs each task's pipe (140193, 140196,
+            140198, 140200, 140202, 140206) three times (2057.2 s to 2090.5 s; the bombing counts as something to
+            do for the route's idle stop). 2452 at 2090.5 s, exit 2045 to v_ext (2099.9 s), the opera tasks 2458 /
+            2462 / 2466 (2110.4 s to 2245.8 s), and exit 2047 to v_canal with `t1_heist_canal_intro` (2477,
+            2295.8 s).
+          - The canal boss (`v_boat_lion_boss`, placement 140401 under rig 140453): stand-in [I], its rig is kept 2,200
+            units ahead of the boat's owner as the canal chase's enemies are (`boat::BOSS_RIG`; its path is not in
+            the specs). The canal chase's boat route fires on it; its health stand-in defeat raises event 5, and
+            140401's override module completes 2485.
+          - Route: 2485 → 2 and `t1_heist_canal_complete` (2486), exit 2045 back to v_ext at 51592, `boss_intro`
+            (2488, Murray) and `boss_stage_1` (2500) current at 2329.6 s.
+          - The canal rig: the spec's 2482 drives the rig by clip 140454 at a rate set from the distance to the
+            boat's owner; the clip's rate control is not modelled here, so the stand-in above stays.
+          - The Murray boss (missions.md, m1_heist): the damage routine is a stand-in [I] (`game::sly3::crew`): an
+            attack of the played member within 400 units of the lion boss (class 62) takes 5 % of his maximum health
+            (50, our own stand-in value [I]) from his 940, and broadcasts task event 15 while it stays above 0, 16
+            at 0. Stage 1 (2500) ends on the first 15 below 500, stage 2 (2505) on 16. The real amounts, the tar gate
+            and the state masks are in missions.md (m1_heist) and not built yet.
+          - A job's end (missions.md 4.1, "What comes next"): the first successor of its last task with a task exit
+            of its own becomes current, or is dropped if its prerequisites aren't met (Sly 2 goes on to the next one
+            it can take; none of the 76 Sly 3 jobs has two); with none left the job's exit (1381) fires. 1819's
+            successors 2512 and 2515 have none, so exit 2052 fires (the chalktalks after the earlier jobs have their
+            own exits).
+          - Route: Murray is put beside the boss and attacks in the stages, and at pool 140137's trigger 140523 in the
+            transition (2503, which sets 2504's alarm 140547). 2500 at 2329.6 s, 2503 at 2340.6 s, 2505 at
+            2354.7 s, `t1_heist_complete` (1819) at 2363.4 s, and exit 2052 loads `dvd_menu` (slot 0, movie 309)
+            at 2376.3 s: the end of episode 1. `smoke_sly3_job` asserts 1819 and exit 2052 with
+            `SLYNX_ROUTE_SECONDS` of 2,400 or more.
           - Route: closes a clue screen with Circle and dials a safe in use to its combination (each dial up its
             digit's number of times, then right to the next, a move a second; the safe opens when the dials match).
             Once an apartment's completion task is current and done, Bentley is sent to its door (nothing names the

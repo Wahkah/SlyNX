@@ -248,6 +248,46 @@ packages of rows 8, 12, 17 and 38, and `grapple_turret` / `c_grapple_turret` at 
   - (6413, 4786, 4257), (5850, 4212, 4271) and (6061, 4089, 4245), about 5,500 away.
 
   The 5 s watcher's goals (119835 at full health, 119814 at half or less, 119813 otherwise) choose among them.
+- **The turret's heat and firing** (module 1 of `i_turret`, on the turret; added 2026-11-28) [D unless marked]. The
+  turret's parent (root 27891, its patch) holds the properties:
+  - 1391 = **14**, the most heat;
+  - 1392 = 0, the current heat;
+  - 1393 = **5** and 1394 = 5, the turret's hit points and their maximum.
+
+  The script's event 1 runs every **0.25 s** (it postpones itself with op107) and reads the pad's held buttons
+  (option 810's 909):
+  - **R1 held** (bit `0x8`) and not overheated (1387 false): heat + **2**, limited to 14.
+  - **R1 held while overheated:** a 6-tick countdown (1.5 s) runs, and then the turret cools.
+  - **R1 not held:** it cools. Cooling takes **6** off the heat per tick, down to 0.
+  - **Reaching 14** sets **overheated** (1387) and starts the countdown at 6. As soon as the heat is below 14 again,
+    the flag clears.
+  - So about 1.75 s of firing overheats it. One cooling tick ends the overheat, and about 0.75 s brings it from full
+    to cold.
+  - The heat bar (screen 28538) shows 1 − heat / 14. The warning object 28550 shows above 0.8 and hides below 0.5. The
+    two smoke emitters' rate (129) is the heat share, at least 0.01. Effect 28531 shows while overheated.
+- **Shots come from the script, not from the native fire.** The native fire (any button) only raises script event 5,
+  because the turret's pool and launcher options are not set (section 3.2) [D for the unset options].
+  - On event 5, while R1 is held and the turret is not overheated, the script switches state machine 28576 between
+    goals 30822 and 30823: the two barrels.
+  - That machine's clips raise value 30809 (modules 4 and 5). Each time, if the turret is not overheated, it leases a
+    projectile from placement 73399 or 73402 (one per barrel) and fires it through launcher 9070 (method 508), with a
+    sound.
+  - Value 30827 keeps the alternation going while R1 is held.
+  - So **holding R1 is automatic fire**, and the rate is set by the barrel clips.
+- **The turret's hit points.** Each hit on the turret (event 11) costs 1 of 5: a camera shake, and bar 28536 shows
+  1393 / 1394. At 0 the turret calls 1383, which dismounts Murray and resets its state machine. In job 2012 it also
+  plays one of the voice lines 1586–1591.
+- **What moves the carrier** [D]. The chopper's watcher (module 2 of `i_palace_ext_turret`, bound to 106716) is
+  scheduled by the module's event 0, at world load, and repeats every **5 s**. Each time, if the chopper (106716) is
+  in the world (script ID 41), it sets state machine 118371's goal on carrier 118341 by the chopper's health
+  (1774 / 1775):
+  - full: **119835**;
+  - half or less: **119814**;
+  - otherwise **119813**.
+
+  The machine then runs its transitions toward the goal, playing the clips listed above. A carrier that never moves
+  means the watcher isn't running (it must start at world load, not with the task), the chopper isn't in the world,
+  or the machine isn't being driven to its goal. Which clip leads to which goal state was not traced.
 - **Open: shot range.** The turret's pool and launcher (stream options 1002 / 1003, script IDs 914 / 915) are not set
   in the data, and the script that sets them was not found.
   - A projectile ends when its end time passes, when its speed drops below option 392, or on contact. Its speed
@@ -405,6 +445,22 @@ per elephant, one task each.
   2079–2081 [I for which list is which elephant].
 - **Collecting.** When 2076 or 2079 reaches state 2, its module sets both elephants' 1840 to true. The job's 1839 then
   plays music 3190 once.
+- **What the player does** (added 2026-11-28) [D unless marked]. Sly **rides an elephant and strikes its headdress**.
+  - Each elephant (root 106972, package `npc_runner_elephant`) carries trigger volume **118720** on its back. Its
+    module 1:
+    - keeps property **1476** = true while something counting is inside (event 5 sets it, event 6 clears it);
+    - on entry, gives the first object inside (Sly) the elephant as its option 710 (the object he stands on and moves
+      with) and clears his 410;
+    - when the elephant's 1840 is set and 13283 is in the world, sets the elephant's state machine 106973 to goal
+      44220;
+    - on leaving, undoes these and sets goal 388.
+  - The headdress is a class-98 prop (for example 6451) with module 4. Its event-16 handler (every accepted hit) does
+    nothing unless script ID 929, the hitter, is set (interactables.md 3.2). It counts the hit only while 118720's 1476
+    is true, that is while Sly is **on the elephant**.
+  - **7 counted hits** start sequence 2082, which finishes the next task in the elephant's list (property 1841), as
+    above. Three times per elephant finishes 2076–2078 or 2079–2081.
+  - So Sly must jump onto a running elephant and attack its headdress seven times without falling off, three times
+    per elephant [I for "running" and "falling off"].
 - **The job's other handlers** (module 80, event 17):
   - task event 16 restarts the job (1068);
   - task event 29 (a failure counted) starts sequence 1749;

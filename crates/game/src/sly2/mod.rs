@@ -299,14 +299,7 @@ fn step_silent(
             // (vehicles-and-minigames.md 5.1). Without sound the clock starts at the sequence's first such command
             // [I: the music stream's start] and the session advances it with game time (`advance_music_clock`).
             talk::SeqCommand::Music { id, time, .. } if id == MUSIC_BEAT || id == MUSIC_WAIT => {
-                let now = match world.shared.music_clock {
-                    Some((s, t)) if s == run.sequence => t,
-                    _ => {
-                        world.shared.music_clock = Some((run.sequence, 0.0));
-                        0.0
-                    }
-                };
-                if now < time {
+                if talk::music_holds(&mut world.shared.music_clock, run.sequence, time) {
                     run.at -= 1;
                     return false;
                 }
