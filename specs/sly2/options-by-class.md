@@ -53,8 +53,32 @@ sources:
   - kind: disc
     what: all script modules of the 43 worlds; calls of script IDs 214 and 236 with argument counts and literal values (2026-11-19)
     used_for: call and value counts in section 2.4
+  - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b…6a73), 0x00106150, 0x00170C90, the list runner around 0x00171928, the walking job 0x0017D360 to 0x0017DD38 (2026-12-23)
+    used_for: the float of command 7 (section 2.2) [X]
+  - kind: executable
+    what: >-
+      SCUS_973.16 (SHA-256 a511a94b…6a73), option table entries 17, 47, 55, 56, 64, 108, 137, 146, 150, 233, 234, 243, 389,
+      534, 535, 750, 768, 979 to 986, 1048, 1126 to 1131 and 1368, the class option map, and the routines 0x001A6290,
+      0x001BAF18, 0x001304E0, 0x00212E40, 0x00217FB8, 0x00217FE0, 0x0015DD48 (2026-12-23)
+    used_for: script IDs, argument counts and the facts marked [X] in sections 2.1, 2.5 and 2.6
+  - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b…6a73), routines 0x00129DF8, 0x001308A8, 0x001308B8, 0x00130B18 and 0x00131968 (2026-12-23)
+    used_for: section 2.4, what holding an ended playback does [X]
+  - kind: disc
+    what: the scripts of `npc_un_tank_battlezone`, `smoke_cloud` and `c_train_macro`, clips 72846, 4020 and 49570 (2026-12-23)
+    used_for: section 2.4, scripts that hold an ended playback
+  - kind: disc
+    what: all script modules of the 43 worlds, every call of those script IDs with its values; every class-116 record (2026-12-23)
+    used_for: call counts and values in sections 2.1, 2.5 and 2.6
+  - kind: reference-project
+    what: >-
+      SafeHouse @ c70803ce, Sly2-Release asegevent.cpp, emitter.cpp, spliceglue.cpp, breakable.cpp, projectile.cpp,
+      screenrt.cpp, splayer.cpp, launcher.cpp, interactsplice.cpp, jump.cpp, hudwidget.cpp, guardstart.cpp, physworld.cpp,
+      gadget.cpp, hack.cpp, sound.cpp (2026-12-23)
+    used_for: meanings of the actions added to section 2.1 and of sections 2.5 and 2.6 [R]
 reviewed_by: pending
-date: 2026-11-26
+date: 2026-12-23
 ---
 
 # Sly 2 options by class
@@ -154,8 +178,30 @@ game session's run-time call counts.
 | 25 | 39 | 132 classes, 2 up | 0 | **add the object to the world** (make it live). Entry flags `0x4401`: an object that has this option in its own stream list is added at load [R]; 2,365 calls [D] |
 | 601 | 625 | 113 | 3 | class-113 command list: **follow a path** command (section 2.2) |
 | 24 | 37 | 132 classes, 2 up | 1 | **move the object to another object's place** (position and heading of the given object; characters are placed as at a checkpoint) [R]; 248 calls [D] |
-| 233 | 359 | 56 to 67 (guards and enemies) | 1 | add an **aim target** object ID to the guard (guards.md) [R]; 250 calls [D] |
+| 233 | 359 | 56 to 67 (guards and enemies) | 1 | add an **attack action** (a class-120 object, given by its ID) to the guard's list, at most 8 (guards.md 6.1) [R]; 250 calls [D]. Corrected 2026-12-23: an earlier version called it an aim target; the objects named are class 120, attack settings [D] |
 | 77 | 194 | 61 classes from 48 up | 2 | create a **new emitter handle** on the object (two integers, for example (−1, 1)) and return it [R]; 4 calls [D] |
+| 534 | 244 | 30 to 33 (explosions) | 0 | **set off the explosion** once, where it stands, with no other settings (section 2.5) [R]; 227 calls [D] |
+| 535 | 616 | 30 to 33 | 6 | **set off the explosion with settings**: flags, source object, direction, position, two scales [R]; 41 calls [D] |
+| 17 | 30 | every class from 2 up | 1 | **does the object answer to this ID?** Returns true or false (section 2.5) [X]; 120 calls [D] |
+| 1048 | 236 | 98 (reactive prop) | 1 | **move the prop to an event** of its event list: an event ID, 1545 the first, 1546 past the last (section 2.5; interactables.md 3.2) [X]. Script ID 236 means other things on playbacks (section 2.4) |
+| 389 | 492 | 79 to 82 (thrown and fired objects) | 1 | **end the flight in so many seconds**; it can only bring the end forward (interactables.md 8) [R]; 36 calls: 2, 3 or 4 s [D] |
+| 1126, 1127 | 979, 980 | 126 to 131 (screen movies) | 0 | **show** and **hide** the screen (user-interface.md 2) [R]; 887 and 138 calls [D] |
+| 1128 | 981 | 126 to 131 | 1 | **play a label** of the screen (label ID) [R]; 115 calls [D] |
+| 1129 | 258 | 126 to 131 | 1 | play a label from its start again [R] |
+| 1130 | 982 | 126 to 131 | 2 | **set a label's playback fraction**: (fraction 0 to 1, label ID). This is how scripts draw their bars (user-interface.md 2.2) [X]; 216 calls [D] |
+| 1131 | 983 | 126 to 131 | 2 | set a label's playback time: (seconds, label ID) [R]; 12 calls [D] |
+| 750 | 734 | 52 to 55 (playable characters) | 1 | **put the character in a basic state** by number: 0 the normal ground state, 4 the safe-house state (section 2.5) [R]; 18 calls, all with 0 or 4 [D] |
+| 768 | 751 | 52 to 55 | 1 | **which gadget slot holds this item?** Returns 0, 1 or 2 (L1, L2, R2), or −1 (gadgets.md 2) [R]. Script ID 750 (option 767) sets a slot: (slot, item) [R]. 12 calls, all in episode 8 with item 31, Mega Jump [D] |
+| 108 | 216 | 109, 110 (clips) | 5 | **make sure the clip is playing at a time**: (target object, mode, time, speed, flags); returns the playback (section 2.5) [X]; 5 calls [D] |
+| 979 | 235 | 116 (screen fade) | 0 | **start the screen fade** (section 2.6) [R] |
+| 55 | 127 | 61 classes from 48 up | 1 | **fade the object out** over the seconds given, then remove it (section 2.5) [R]; 113 calls [D] |
+| 56 | 128 | 61 classes from 48 up | 1 | **fade the object in** over the seconds given (section 2.5) [R]; 22 calls [D] |
+| 137 | 264 | 152 (sound manager) | 2 | **play a voice line**: (line number, quiet); returns its handle. It stops the line that is playing, as sequence command 695 does (dialogue-and-voice.md) [R]; 906 calls [D] |
+| 150 | 277 | 152 | 2 | set one volume factor of a sound channel: (channel 0 to 3, volume 0 to 1). The channel's volume is the product of its factors [R]. 72 calls, all on channel 1 with 0 or 1 [D]; which sounds use channel 1 was not traced |
+| 243 | 369 | 56 to 67 (guards and enemies) | 3 | **set an animation entry** of the guard: (list of state numbers, animation or state machine ID, flags) (guards.md 2) [R]. Called on a live guard, it finds the animation at once; what is already playing is not stopped [R]; 1,146 calls [D] |
+| 234 | 360 | 56 to 67 | 0 | empty the guard's attack-action list (the one 233 adds to) [R] |
+| 47 | 113 | 61 classes from 48 up | 1 | **turn off the collision parts** with this tag (script ID 112 turns them on) [R]; 167 calls [D] |
+| 1368 | 454 | 71 to 76 (hacking objects) | 0 | **reset the hacking object** for another try (vehicles-and-minigames.md 4.5) [R]; 207 calls [D] |
 
 Value types of these entries [D]: 20, 24, 25, 64 and 479 have value type 18 (no value). 66 `0x208A`, 74 and 368
 `0x2088`, 73 and 106 `0x2086`, 146 `0x2097`, 77 `0x2095`. The high part `0x20` marks an object result and the low
@@ -178,7 +224,7 @@ disc [D].
 | 599 | 4 | object | send a message to the object |
 | 600 | 5 | float | wait that many seconds |
 | 601 | 6 | path object, direction flag (1 byte), face object | **follow a path**: the object is a curve (classes 10 to 13). Direction 1 walks it from its start toward its end, 0 the other way; a guard currently on a rail or a ladder moves along that instead, in the same direction sense. The third argument is an object to face while walking (−1: face along the path) [R]. Disc: 340 uses, direction 1 in 338 and 0 in 2, face object −1 in all 340 [D] |
-| 602 | 7 | object, float, object | go to the object at that speed, facing the third object on the way (−1 for none). Disc: speeds 40.0 (349) and 50.0 (28); face object 9 (Murray) in 28 [D] |
+| 602 | 7 | object, float, object | go to the object, facing the third object on the way (−1 for none). Disc: the float is 40.0 (349) or 50.0 (28); face object 9 (Murray) in 28 [D]. **The float is not known to be a speed** (corrected 2026-12-23): see below the table |
 | 603 | 8 | object | play the clip (never used on the disc [D]) |
 | 604 | 9 | number | a label |
 | 605 | 10 | number | jump to the label |
@@ -186,6 +232,14 @@ disc [D].
 | 607, 608 | 11, 12 | none | lock, unlock: **keep the guard active** from 607 to 608. Locking puts the guard's activation kind to 1 (always active, whatever the camera's zone mask or distance) and unlocking back to 0; nested locks are counted (`0x0020B438` / `0x0020B478`) [D for the calls, R for the counting]. Episode 1's Neyla list 123907 wraps each run of 606 uses in 607 … 608 (clock-and-loop.md 3.2) [D] |
 | 611 | 14 | clip object, flags | play an animation clip and wait for it to end; flags on the disc 0 (302), 8 (181), 1 (114), 9 (54) [D] |
 | 612 | 15 | sequence object, number | raise the numbered alarm on a class-114 sequence; all 71 uses name a class-114 object [D] |
+
+**The float of command 7** (option 602; added 2026-12-23) [X]. The list stores it (`0x00170C90`) and the runner copies it into
+the walking job it starts (`0x00171960`, field +0xB0). No instruction was found that reads it there: not in the walking job's own
+routines, and no float load at that offset in the executable was recognised as belonging to it. So it seems to have **no
+effect** [I]; the job walks at the guard's usual pace. An engine should ignore it, and not walk at 40 units per second. The
+game's own built-in "go home" list also carries 40.0 [R], so it looks like the tool's default value [I]. Example: list 2086
+(`i_palace_macro`, episode 2) is 602 with (106978, 40.0, −1), go to the path 106978, then 601 with (106978, 1, −1), follow it from
+start to end.
 
 Commands 5, 6, 7, 13 and 14 hold the list until they are done (time passed, arrived, use or animation over) [R]. While
 the guard is idle, running the list and standing still alternate under the time ranges of commands 1 and 2 [R].
@@ -234,7 +288,7 @@ decomp's time-wrap routine and in its apply routine]:
 | 5 | 32 | **hold**: keep the playback at the end instead of removing it |
 
 With none of bits 3 to 5 set, the time is clamped at the end (or the start) and the playback is **removed** in the
-frame it gets there. Bit 3 takes precedence over bit 4. Literal flags on the disc (4-value calls) [D]: 0 (327),
+frame it gets there. A script may still hold it (see "a playback that has ended" below). Bit 3 takes precedence over bit 4. Literal flags on the disc (4-value calls) [D]: 0 (327),
 8 (223), 4 (64), 1 (32), 9 (11), 16 (7), 32 (4). The engine's reading "flag 8 loops the clip" is **right**; without
 bits 3 to 5 the playback does not loop and also does not stay: it ends and is removed.
 
@@ -265,6 +319,29 @@ The engine's reading "379 jumps to a state" is right in effect; unlike setting t
 transitions are passed through and announced, not skipped [R]. The 671 calls name states such as 1546 (210) and
 1545 (189) [D].
 
+**A playback that has ended is still a valid value** (added 2026-12-23). Removed does not mean gone:
+
+- A playback counts what refers to it. It is freed only when the count reaches 0, and copying a script value that names an object
+  raises that object's count [X: `0x001308B8`, `0x00129DF8`]. So while a script variable or property holds the playback, its class is still
+  134 (or 136) and its options can be read and set.
+- Removing it again (option 124 on a clip playback) does nothing: the removal first tests whether the playback is still in the list of
+  running ones [X: `0x00130B18`].
+- **Script ID 255 (option 126)** on a clip playback tells whether it has ended: true when it is no longer in that list [X: `0x00131968`]. The
+  question only makes sense because an ended playback can still be asked.
+- A held playback that has ended is **not** null: the scripts' null test is false for it.
+
+Scripts on the disc depend on this [D]. They keep the playback of a clip with flags 0, test only for null, and later remove it or change its
+speed, though the clip may have ended by itself:
+
+| Where | What is held | What happens later |
+|---|---|---|
+| the Contessa's tanks (72683, episode 5) | the firing clip 72846 (1.83 s), one for each tank, property 1660 | script ID 255 (has it ended?) is read from it to decide whether the tank may fire again; it is removed when the tank changes its orders or is wrecked |
+| package `smoke_cloud` | clip 4020 (3 s), started when a cloud is copied | removed when the copy goes back; the cloud itself also lasts 3 s |
+| `m6_paraglide`, clip 49570 (4.77 s) | the plane's flight; its speed starts at 0.2 and from 4 s on rises by 0.05 every 0.1 s until it is 2 | the speed (option 120, script ID 217) is read and set at every step; removed at a timed event |
+
+An engine whose object references stop working when the playback ends has to answer these calls quietly, with the
+playback's class and last values. Refusing them stops the rest of the script, such as the rest of a ramp or of a clean-up.
+
 **Events a playback raises in its module** (the module of the clip or state-machine object, scripts.md 6) [R]:
 
 | Playback | Event | When | Values after the playback |
@@ -281,6 +358,73 @@ listeners [R]. **The engine's working choice "events 14 and 15 on state entries"
 state changes raise event 8 in the state machine's own module (79 handlers on the disc, all in modules attached to
 class-111 objects, signature length 3 [D]). Events 14 and 15 belong to other objects (solids, swarms, props;
 scripts.md 6).
+
+### 2.5 Notes on some actions (added 2026-12-23)
+
+**Set off an explosion (534, 535).** A group (class 31) sets off all its parts, each placed relative to the group; a
+part draws its particle count and plays its sound (effects.md 1.6, 1.7) [R]. The call does not remove the object, so the
+same explosion can be set off again and again. Nearly all the run-time calls of episodes 6 and 7 come from the falling
+icicles (package `c_falling_icicle`) [D]:
+
+- each icicle starts a fall every 5 s (the first at once), unless its settings ask for a random wait of 20 to 40 s;
+- it falls from its own place to its landing marker, and explodes there (group 8209) once per fall, when its fall time
+  is over or when it raises event 10 earlier;
+- when the camera is less than 1,000 units away, the landing also shakes the camera and rumbles the controller;
+- then the icicle and its landing shadow are removed until the next fall.
+
+**Does the object answer to an ID (17).** True when the ID is the object's own, or one of the aliases it has as a placed
+copy (scripts.md 5, script IDs 28 and 29) [X: `0x001A6290`]. So a script must not compare own IDs only: a placed
+copy answers to the ID of its placement too. The usual use is a volume's or a job's handler that asks whether the object
+that entered, or was defeated, is a certain one: 17344 the hack ship, 50671, 50663 or 50749 an RC chopper [D].
+An implementation that returns nothing here makes such a test come out wrong each time.
+
+**Move a prop to an event (1048)** [X: `0x001BAF18`]. The target is the event with that ID; 1545 is the first event and
+1546 means past the last. An unknown ID or −1 changes nothing.
+
+- Forward: each event between is applied in order, but only its add, remove, show, hide and collision items. No explosion,
+  drop, shake or noise, and no hit is counted.
+- Backward: the same items of each event are undone, last event first.
+- 1546 is thus "already broken, silently" and 1545 is "repair".
+
+**The state numbers of 750.** The game keeps one short list of basic states that every character maps to its own [R].
+For Sly: 0 ground, 1 jump, 2 using a spot, 3 hurt, 4 safe house, 5 gadget jump (R1 in the air), 6 glide. The disc's calls
+use 4 when a safe house sets out its characters, and 0 on the way out of it and before some scenes [D].
+
+**Make sure a clip is playing (108)** [X: `0x001304E0`]. If the clip already plays on the target, that playback is kept;
+if not, it is applied at time 0 with speed 1 and the flags. Then it is moved exactly as by option 123 (section
+2.4) with the mode, time and speed. All 5 calls are the same: mode 0, half the clip's length, speed 1, flags 8 (loop), on the axle
+boxes and generators of episodes 7 and 8 [D].
+
+**Fade an object (55, 56)** [R]. The object's fade value (1 solid, 0 gone) changes at a steady rate, 1 over the seconds
+given.
+
+- Out: it starts from the value the object has now, and the object is removed from the world when it reaches 0.
+- In: an object that is out of the world is added first and starts from 0; one that is in the world goes on from the value
+  it has.
+- With 0 seconds or less, both act at once.
+- The disc uses it for the bodies of beaten small guards (4 s), broken furniture (1 or 2 s) and the abandon warning (0.5 s) [D].
+
+### 2.6 Screen fades (class 116) (added 2026-12-23)
+
+A class-116 object is a **coloured fade over the whole picture**: 141 records in 43 worlds [D]. It is started by option
+979 (script ID 235, no arguments) or by being named in a sequence. It has three colours and three times:
+
+| Option | Meaning |
+|---:|---|
+| 980 | first colour |
+| 981 | second colour |
+| 982 | third colour |
+| 983 | seconds from the first colour to the second |
+| 985 | seconds the second colour is **held** |
+| 984 | seconds from the second colour to the third |
+| 986 | 1 on every record [D]; meaning open |
+
+- The order of the times is 983, **985**, 984, not the order of the numbers [X: `0x0015DD48`].
+- A colour is four bytes, red, green, blue, alpha, with alpha 128 = opaque. Each byte changes in a straight line [R].
+- When the three times are over, the fade removes itself [R]. Starting a fade that is running does nothing [R].
+- Usual record: from black with alpha 1 to opaque black in 0.2 to 0.8 s, held 0.1 to 0.5 s, and back in 0.2 to 0.5 s [D]. Some end
+  opaque; they cover a change of place that something else ends (2310: 50 s held). 2333 is white instead of black [D].
+- The fade is drawn under the screen movies (the HUD and menus) [R], on the game clock.
 
 ## 3. Which options each class uses on the disc
 
@@ -390,7 +534,7 @@ the behaviour specs; "?" marks a class without an established role. Classes with
 | 113 guard command list | 595 (7), 596 (62), 597 (62), 598 (357), 599 (104), 600 (151), 601 (196), 602 (260), 604 (89), 605 (87), 606 (172), 607 (7), 608 (6), 611 (484), 612 (56) |
 | 114 sequence (dialogue) | 622 (15), 625 (795), 626 (795), 627 (250), 628 (396), 629 (316), 630 (190), 631 (122), 632 (500), 633 (364), 634 (1216), 635 (774), 636 (583), 637 (580), 638 (652), 639 (374), 640 (6), 641 (375), 642 (2016), 643 (2239), 644 (138), 645 (117), 646 (7), 647 (1533), 648 (197), 651 (36), 654 (467), 655 (24), 656 (12), 657 (97), 658 (9), 659 (65), 660 (2308), 661 (453), 662 (565), 663 (10), 665 (29), 666 (15), 667 (20), 668 (233), 669 (54), 670 (1272), 671 (1143), 672 (20), 673 (11), 674 (3), 675 (21), 676 (183), 677 (88), 678 (87), 679 (195), 680 (139), 682 (1537), 683 (1537), 684 (540), 685 (405), 686 (405), 687 (34), 688 (39), 689 (371), 690 (34), 692 (14), 693 (38), 694 (1), 695 (1767), 696 (293), 697 (857), 698 (774), 699 (8), 700 (8), 701 (8), 702 (14), 703 (8), 704 (8), 705 (51), 706 (3), 708 (763), 709 (384), 710 (6), 711 (429), 712 (74), 713 (6), 714 (6), 715 (6), 716 (6) |
 | 115 ? | 945 (48), 946 (1), 947 (46), 948 (48), 949 (48), 951 (35), 952 (35), 953 (13), 954 (13), 955 (1), 956 (1), 957 (1), 958 (1), 959 (1), 960 (1), 961 (1), 962 (1) |
-| 116 ? | 26 (139), 980 (141), 981 (141), 982 (141), 983 (141), 984 (141), 985 (141), 986 (141) |
+| 116 screen fade (2.6) | 26 (139), 980 (141), 981 (141), 982 (141), 983 (141), 984 (141), 985 (141), 986 (141) |
 | 117 noise template | 26 (10), 1090 (437), 1091 (443), 1092 (149), 1093 (484), 1094 (435) |
 | 119 ? | 26 (11), 1324 (4), 1325 (27), 1326 (11), 1327 (32), 1328 (28), 1329 (2), 1330 (1), 1331 (2), 1332 (2), 1333 (15), 1334 (1), 1335 (1), 1336 (17) |
 | 120 attack action | 353 (422), 354 (379) [p1], 355 (171), 356 (271), 358 (47), 359 (96) [p1], 360 (4), 361 (78), 362 (14), 363 (28), 364 (393), 365 (29) |

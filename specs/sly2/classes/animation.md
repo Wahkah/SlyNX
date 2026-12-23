@@ -10,7 +10,10 @@ sources:
   - kind: reference-project
     what: sly2-decomp @ 33e2bab9 (2026-11-12), nonmatching/aseg (clip loader), nonmatching/sm (state-machine loader); Games/tools/sly2_anim.py (earlier reference-side research)
     used_for: first reading of the field order; every field re-walked on the disc
-date: 2026-11-14
+  - kind: executable
+    what: SCUS_973.16, the state-machine loader 0x001EFAC0 (2026-12-23)
+    used_for: what a state's second value is (section 2) [X]
+date: 2026-12-23
 ---
 
 # Clip and state-machine layouts (Sly 2)
@@ -44,14 +47,15 @@ level (255), inside solid bodies and inside state machines; the walk parses all 
 |---:|---|---|---|
 | 1 | member objects | object list ([../object-stream.md](../object-stream.md) 2.1) | the clips and helpers the machine uses |
 | 2 | state count `n` | `u8` | |
-| 3 | states | `n` × (`s32` state ID, `s32` object ID) | the object is the state's clip or helper; −1 none [D]; 32 is a special value (see below) [R] |
+| 3 | states | `n` × (`s32` state ID, `s32` next state ID) | the state the machine goes on to by itself; −1 none, 32 a random one (corrected 2026-12-23: this said the state's clip) [D for the values, X for the use] |
 | 4 | transition count `m` | `u8` | |
 | 5 | transitions | `m` × (`s32` from-state, `s32` to-state, `s32` flags, `s32`, `f32`, `s32` object ID) | 24 bytes each; object ID −1 for none |
 | 6 | options | option list | |
 
 Run-time rules read from the reference [R], to be confirmed by observation:
 
-- A state's object ID of 32 marks a state with no object of its own, distinct from −1.
+- When the machine is at its goal it goes on to the state's next state; what the values do, and how often each occurs, is
+  in [../animation.md](../animation.md) 8. A state names no clip: clips belong to the transitions.
 - A transition whose object ID is not −1 is kept only if that object is among the member objects; otherwise it is
   dropped at load.
 - Transition flag bit 0 makes the transition usable in both directions. Flag bits 2 to 12 are **groups**: for each

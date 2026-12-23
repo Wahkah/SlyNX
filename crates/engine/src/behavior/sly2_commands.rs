@@ -315,7 +315,12 @@ pub fn safe_house_action(
 /// spot, which broadcasts task event 26 with it, then the spot's sequence (option 1070, which a copy patch can set)
 /// starts with the user as starter (a running one is left as it is). The notice to the spot (message 6) has no
 /// effect here: the spot's own handler does nothing and it has no subscribers in this engine.
+/// A treasure stand (class 37) is used only when there is something to put down or take (`sly2_treasure`).
 pub fn use_spot(world: &mut World, spot: Handle, user: Option<Handle>) {
+    let stand = world.class(spot) == Some(super::sly2_treasure::STAND_CLASS);
+    if stand && user.map(|u| super::sly2_treasure::use_stand(world, spot, u)) != Some(super::sly2_treasure::Use::Put) {
+        return;
+    }
     if let Some(u) = user.and_then(|u| world.sly2_id(u)) {
         world.set_option(spot, SPOT_USER, crate::object::OptionValue::Int(u));
     }
@@ -340,7 +345,9 @@ pub fn use_spot(world: &mut World, spot: Handle, user: Option<Handle>) {
         }
     }
     world.raise(spot, 5, Vec::new());
-    super::sly2_props::send_task_event_from(world, super::sly2_props::task_event::ENTERED, Some(spot));
+    if !stand {
+        super::sly2_props::send_task_event_from(world, super::sly2_props::task_event::ENTERED, Some(spot));
+    }
     let seq =
         world.options(spot).and_then(|o| o.i32(opt::SPOT_SEQUENCE)).and_then(|q| world.find_sly2_id(q, Some(spot)));
     if let Some(sequence) = seq {
@@ -477,8 +484,10 @@ pub struct CommandRun {
     /// The path is a use's move to the floor under a target that is not a curve (command 13), made under step
     /// physics.
     pub ballistic: bool,
-    /// A use (command 13) is under way.
+    /// A use (command 13) is under way, or the move along the rail or ladder it got on.
     pub using: bool,
+    /// The curve the last use got on.
+    pub on: Option<Handle>,
     /// Given by a sequence or a script (command 711, script ID 441), not the guard's own route.
     pub told: bool,
     /// Locks held (commands 11 and 12, 607 and 608): while any is, the guard stays active whatever the camera's zone
@@ -503,6 +512,7 @@ impl CommandRun {
             path_at: 0,
             ballistic: false,
             using: false,
+            on: None,
             told: false,
             locks: 0,
             started: false,
@@ -549,6 +559,9 @@ pub const USE_ABOVE: f32 = 100.0;
 /// See [`USE_ABOVE`]: and this far below it.
 pub const USE_BELOW: f32 = 150.0;
 
+/// A plain route; the other curves are rails, ladders and pipes (classes 11 to 13).
+const ROUTE_CLASS: i16 = 10;
+
 /// Speed along a followed path. *Placeholder*: the guard's gait sets it (root motion, not read yet).
 pub const PATH_SPEED: f32 = 250.0;
 
@@ -579,6 +592,8 @@ pub fn step_commands(cx: &mut Cx<'_>, run: &mut CommandRun, arrived: bool) -> (S
         if guard > 64 {
             return (Step::Idle, true);
         }
+        // The arrival is of the command that was moving, not of the ones after it.
+        let arrived = arrived && guard == 1;
         let me = cx.me;
         match c.kind {
             0 => run.context = c.args.first().and_then(|a| object(cx.world, me, a)),
@@ -592,8 +607,9 @@ pub fn step_commands(cx: &mut Cx<'_>, run: &mut CommandRun, arrived: bool) -> (S
             }
             6 | 13 => {
                 // Follow the path (a curve: a route, ladder, pipe or rail) point by point. A use (13) branches on its
-                // target (options-by-class.md 2.2): a curve is got on at its nearest point (sitting on class 13,
-                // climbing class 11 and hanging from class-19 bars are walked along it, a stand-in); anything else
+                // target (options-by-class.md 2.2): a curve is got on at its nearest point, no more: command 6 with
+                // the same curve comes next and moves along it from there (every class-11 and class-13 use on the
+                // disc; walked in the same way whether it is a rail, a ladder or a bar, a stand-in); anything else
                 // (a class-3 marker) is the floor under it, searched from 100 above to 150 below, which the guard
                 // moves to under step physics. Stand-in: it walks there at the path speed and drops off edges
                 // under gravity rather than jumping.
@@ -605,6 +621,8 @@ pub fn step_commands(cx: &mut Cx<'_>, run: &mut CommandRun, arrived: bool) -> (S
                         pts.reverse();
                     }
                     run.ballistic = false;
+                    // On a rail or a ladder it moves along that, at the curve's height; on a route it walks the floor.
+                    let mut riding = false;
                     if c.kind == 13 {
                         let here = cx.world.position(me);
                         if pts.is_empty() {
@@ -622,11 +640,22 @@ pub fn step_commands(cx: &mut Cx<'_>, run: &mut CommandRun, arrived: bool) -> (S
                             }
                         } else if let Some(h) = here {
                             let d = |p: &[f32; 3]| crate::math::length(crate::math::sub(*p, h));
-                            let near = (0..pts.len()).min_by(|&a, &b| d(&pts[a]).total_cmp(&d(&pts[b]))).unwrap_or(0);
-                            pts.drain(..near);
+                            pts = pts
+                                .iter()
+                                .min_by(|a, b| d(a).total_cmp(&d(b)))
+                                .map(|&p| alloc::vec![p])
+                                .unwrap_or_default();
+                            run.on = path;
                         }
+                    } else if run.on.take().is_some_and(|on| Some(on) == path)
+                        && let Some(h) = cx.world.position(me)
+                    {
+                        let d = |p: &[f32; 3]| crate::math::length(crate::math::sub(*p, h));
+                        let near = (0..pts.len()).min_by(|&a, &b| d(&pts[a]).total_cmp(&d(&pts[b]))).unwrap_or(0);
+                        pts.drain(..near);
+                        riding = path.and_then(|p| cx.world.class(p)).is_some_and(|c| c != ROUTE_CLASS);
                     }
-                    run.using = c.kind == 13 && !pts.is_empty();
+                    run.using = (c.kind == 13 || riding) && !pts.is_empty();
                     run.path = pts;
                 }
                 if arrived {

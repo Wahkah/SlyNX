@@ -177,6 +177,8 @@ pub struct Sly2Level {
     pub hold_bentley: bool,
     /// A sequence made this character the player (command 632), for the session: its object.
     pub play_as: Option<Handle>,
+    /// The carried treasures and what the stands hold (`behavior::sly2_treasure`).
+    pub treasures: crate::behavior::sly2_treasure::Treasures,
     /// Objects a sequence put somewhere this frame (command 647: object, transform), for the session: a gang
     /// character keeps its own position, so the gang must be told.
     pub puts: Vec<(Handle, Affine)>,
@@ -223,6 +225,24 @@ impl Sly2Level {
     /// The Sly 2 data of a slot.
     pub fn object(&self, slot: u32) -> Option<&Sly2Object> {
         self.objects.get(slot as usize)
+    }
+
+    /// Gives a made-up level the records its world's objects name (`World::record`), all in one package.
+    #[cfg(test)]
+    pub(crate) fn set_records(&mut self, objects: Vec<Record>) {
+        self.paths = (0..objects.len() as u32).collect();
+        self.records = self.paths.iter().map(|&start| RecordKey { package: 0, start, len: 1 }).collect();
+        self.bodies = alloc::vec![PackageBody {
+            offset: 0,
+            end: 0,
+            stamp: 0,
+            debug: 0,
+            scripts: 0,
+            materials: Default::default(),
+            texture_data: (0, 0),
+            graph_entries: 0,
+            objects,
+        }];
     }
 
     /// Number of distinct records objects were made from (the values of `World::record`).

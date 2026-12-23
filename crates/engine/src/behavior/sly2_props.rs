@@ -142,11 +142,19 @@ pub struct Prop {
     /// 0x20000 or a sender of class 59 and derived, else 0.
     pub last_hitter: Option<Handle>,
     pub hit_flags: i32,
+    /// Sly 2, a prop with a script: accepted hits waiting (sender, kind), and the one whose event 16 has been raised;
+    /// its items run a frame later, unless the script set [`NO_ITEMS`] on the flags.
+    pub waiting: Vec<(Option<Handle>, Option<u32>)>,
+    pub struck: Option<Option<Handle>>,
     /// Sly 2: the response byte of each of the 26 contact-kind bits (script ID 125, stream option 53;
     /// characters.md 2.3), once any is set; a contact counts as a hit when the OR of its bits' bytes has a bit of
     /// [`RESPONSE_HIT`].
     pub responses: Option<[u8; CONTACT_KINDS]>,
 }
+
+/// The hit flag by which a script stops a hit's items (interactables.md 3.2: m3_turret's dam 97628 on all but four of
+/// its 400 hits).
+pub const NO_ITEMS: i32 = 1;
 
 /// The contact-kind bits a prop's response bytes cover (characters.md 2.3).
 pub const CONTACT_KINDS: usize = 26;
@@ -400,6 +408,11 @@ impl Prop {
         if cx.world.sly2.is_some() {
             cx.raise(16, Vec::new());
         }
+        self.land(cx, by);
+    }
+
+    /// A hit's noise, items and count.
+    fn land(&mut self, cx: &mut Cx<'_>, by: Option<Handle>) {
         let by_guard = by.and_then(|b| cx.world.class(b)).is_some_and(|c| matches!(c, 56..=68));
         let by_player = by.is_some() && by == cx.world.player;
         if !by_guard {
@@ -440,8 +453,26 @@ impl ClassBehavior for Prop {
 
     fn update(&mut self, cx: &mut Cx<'_>) {
         let notices: Vec<Notice> = cx.world.notices(cx.me).to_vec();
+        if let Some(by) = self.struck.take()
+            && self.hit_flags & NO_ITEMS == 0
+        {
+            self.land(cx, by);
+        }
+        // Its script's event 16 may stop the hit, so it runs first: one hit a frame.
+        let scripted = cx.world.sly2.is_some() && cx.world.sly3.is_none() && cx.world.module(cx.me) >= 0;
         for n in notices {
             match n {
+                Notice::Attack { by, kind } if scripted => {
+                    let kind = (kind != 1).then_some(kind);
+                    if self.accepts(kind) {
+                        self.waiting.push((Some(by), kind));
+                    }
+                }
+                Notice::Hit(by) if scripted => {
+                    if self.accepts(None) {
+                        self.waiting.push((Some(by), None));
+                    }
+                }
                 // Attack contacts go by the response bytes; kind 1 is an attack of no particular kind (Sly 3, the
                 // tests). A touch by a trigger class (below) is not an attack contact.
                 Notice::Attack { by, kind } if self.accepts((kind != 1).then_some(kind)) => {
@@ -454,6 +485,13 @@ impl ClassBehavior for Prop {
                 }
                 _ => {}
             }
+        }
+        if !self.waiting.is_empty() {
+            let (by, kind) = self.waiting.remove(0);
+            self.note_hitter(cx.world, by, kind);
+            self.hits_taken += 1;
+            cx.raise(16, Vec::new());
+            self.struck = Some(by);
         }
         // Touches by an active trigger class (the playable characters, 52; guards, 56).
         if !self.triggers.is_empty() && !self.done() {
@@ -571,6 +609,16 @@ impl ClassBehavior for TriggerVolume {
                                 })
                                 .filter(|&h| cx.world.is_active(h))
                                 .filter_map(|h| Some((h, cx.world.position(h)?)))
+                                // *Stand-in* `[I]`: a barrel by its body's middle (95845: its second transform, 50
+                                // up). The specs have the object's origin (interactables.md 4, episode-3.md 7), but
+                                // here 95742's box starts above the floor the barrel is left on. Open: the barrel's
+                                // resting height, or the volume's box.
+                                .map(|(h, p)| match super::sly2_world::solid_box(cx.world, h) {
+                                    Some((m, lo, hi)) if cx.world.class(h) == Some(super::sly2_world::BARREL_CLASS) => {
+                                        (h, m.transform_point([0, 1, 2].map(|i| (lo[i] + hi[i]) * 0.5)))
+                                    }
+                                    _ => (h, p),
+                                })
                                 .collect();
                             candidates.extend(found);
                         }

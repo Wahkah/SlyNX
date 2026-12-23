@@ -666,27 +666,193 @@ life is taken. There is no time limit.
   any world of this episode does. [R] (level-flow.md section 2)
 - Two counters show the player's and the guards' chips during the whole level.
 
-## 6. World 25: shooting under a timer
+## 6. World 25: shooting under a timer ("Piranha Lake")
 
-[R] unless marked.
+[R] unless marked. A figure marked [X] was also found in the executable's constants.
 
-- The player controls a creature (class 24) that swims on water and moves on ground (maximum push speeds 5000 and
-  4000 units/s; elasticity 0.2, friction 0.1). It eats food creatures (class 15) and spits fire at targets
-  (class 72); each spit uses one eaten creature; a target lights 0.25 s after the shot.
-- **Win:** every target lit before the timer ends (counter: lit / total; the total counts the targets in the world).
-- **Lose:** the **120 s** timer runs out (option on the creature can change it; not set on the disc [D]).
+**Summary.** The player drives a vehicle that swims and crawls, swallows small creatures and spits them back as fire, to
+light **25** targets in **120 s**.
+
+### 6.1 Course [D]
+
+| Step | What happens |
+|---|---|
+| Start | The player character arrives at (−3257, 86, 5) and may walk about. The level's machine (OID 1009) is at 1010; no timer runs |
+| Getting in | He touches the volume OID 1439 on the vehicle (OID 1435, class 24, at (−2810, −48, −143)). The volume leaves the world, his figure on the vehicle (OID 1448) replaces him, and the machine goes to 1011 |
+| 1011, the game | The timer of 120 s starts, and three counters show: creatures held, targets lit and total, time [R] |
+| 1012, won | Clip 1402 (1 frame) starts clip 1403 (60 frames); a camera clip (1399, 2.0 s) shows the way. The vehicle can now go up to the landing |
+| Getting out | The vehicle touches the volume OID 1502 (3343, 796, 296; half size 250 × 300 × 300). The player character is put back and jumps to the point OID 1475 (3658, 637, 365), without control for 0.4 s. After 0.5 s the barrier 1503 closes the way back |
+| End | The key OID 1515 is at (3686, 583, 455). The exit 1612 (3796, 600, 517) leads to world 22. It is there only if the level's main goal was already done; otherwise the key ends the level ([level-flow.md](level-flow.md)) |
+| 1013, lost | The question "Try again?" (ID 25). Yes (1076): exit 1400, the same world again. No (1077): exit 1401, world 22 |
+
+- **Losing** happens only when the timer runs out before the last target is lit. The difficulty help then rises as after
+  a death, by 1 − 0.8 × (targets lit ÷ 25) of the full step.
+- Nothing in the world hurts the vehicle. [I]
+
+### 6.2 Driving
+
+- The left stick gives direction (seen from the camera) and strength. The push is strength × **4000** units/s² [X].
+  The drag makes the top speed **2000** units/s on the ground and **2200** in water [X].
+- The push falls while the vehicle still has to turn: × clamp(3 − 2·d − d², 0, 1), d the angle left in radians. So up to
+  0.73 rad it is full, and from 1 rad on it is 0.
+- In the air the push fades: × clamp(1.2 − 1.2·t ÷ 0.25, 0, 1), t the seconds since it last touched ground or water.
+- It turns towards the wanted heading at up to 7 rad/s, and stands on the mean slope of four points under it (each
+  tested from 50 above to 60 below; a slope steeper than normal z = 0.7 is ignored).
+- Contacts have elasticity 0.2 and friction 0.1. Gravity is −2000, buoyancy 4 and water resistance 2 (options 129, 134,
+  135) [D].
+
+### 6.3 Creatures (class 15, OID 1477)
+
+- There are **12** [D]. One is in the water at the start; the other 11 wait outside the world.
+- **Arrival.** During the game, at most every **0.5 s**, one of those outside comes back from a free nest. There are six
+  nests (class 68, OID 1379), at a height of 418 [D]. The nest opens, and the creature flies out with clip 1480 (85
+  frames, about 3750 units/s forward) [D], toward the nearest point of the path zone OID 1407. It is stunned until it
+  is in the water; then the nest closes and is free again.
+- **In the water** it swims at 500 units/s (clip 1483) [D] between random points of the zone at least 500 apart.
+- **It flees**: when the vehicle comes within **1100** (level distance) it swims directly away, until the vehicle is
+  more than **2000** away. While fleeing (clip 1482, also 500 units/s) its clip speed is set each frame from the distance s: clamp(1.8 − 0.00025·s,
+  1.1, 1.6) without difficulty help, clamp(1.4 − 0.005·s, 0.9, 1.2) with full help, in between for help between. So it
+  swims 550 to 800 units/s, or 450 to 600 with full help.
+- **Eating.** A creature whose position is inside the vehicle's mouth volume (OID 989: about 210 long, 200 wide and 200
+  high, centred 103 in front of the vehicle's origin) [D] is swallowed. The vehicle holds at most **5**; one eaten above
+  that is lost. Each one eaten delays the next arrival to 0.5 s later.
+
+### 6.4 Fire and targets
+
+- **Cross or Square** spits, if a creature is held and the shooting machine (OID 985) is at rest (987). It costs one
+  creature, whether or not it hits.
+- **The target is chosen for the player** while the fire is out (state 988): among the unlit targets within **0.7 rad**
+  of the vehicle's heading, the one nearest to the vehicle's natural fire point, at most **250** away [X]. Both are
+  judged with their movement over the next 0.25 s [X]. The vehicle turns to it and the jet bends to it.
+- It is lit **0.25 s** after the shot. The last one stops the timer and wins.
+- Targets (class 72, OID 1409) [D], x, y, z: (3188, 1887, −159), (−718, 646, −142), (1391, 542, −153), (1927, −936,
+  −154), (2464, −1465, −109), (3568, 3935, −179), (3725, 3070, −162), (3794, 2185, −164), (3223, −4157, −184), (3593,
+  −3319, −184), (3705, −2475, −174), (2165, −2940, −198), (1578, −2321, −184), (986, −2743, −200), (1399, −416, −152),
+  (−26, −1930, −160), (−741, −908, −151), (3185, −1919, −133), (2033, 2832, −160), (1337, 2831, −191), (831, 2266,
+  −166), (151, 1594, −147), (−147, 1079, −148), (2460, 1605, −111), (1919, 1042, −163).
 
 ## 7. Armoured vehicle (worlds 27, 35; parked in 22, 31)
 
 [R] unless marked.
 
-- The player can climb into the vehicle (class 20) and out of it where allowed. Driving speed is
-  `800 × deflection²` units/s along the stick direction; the body tilts up to 0.15 rad and leans up to 15 units
-  with speed; the turret head turns towards the stick direction and fires (right-stick deflection above 0.7 aims;
-  it fires when aimed within 0.5 rad).
-- It takes damage from electric contacts (the guards' and hazards' zap). Options on all four: 41 = 60, 42 = 400
-  (shadow radius and depth), 709 = 35, 710 = 4 (step settings). [D]
-- Goals are scripted per level (destroy targets, reach the end). [O]
+### 7.1 Driving, firing, damage
+
+- The vehicle is class 20, OID 9. Option 1029 lets the driver get out with Cross. It is set only in worlds 22 and 31
+  [D]. In worlds 27 and 35 the player sits in it from the start: his figure leaves the world at load, and no button gets
+  him out [D].
+- **Driving.** Left stick, seen from the camera: speed `800 × deflection²` units/s along the stick direction, whatever way
+  the vehicle faces. The body tilts up to 0.15 rad and leans up to 15 units with speed. Contacts have no elasticity; the
+  friction is 1.5, and 0 just after a hit.
+- **Turning and firing.** The right stick (deflection above 0.7) sets the heading; the whole vehicle turns to it. It
+  fires as long as the stick is held and the vehicle is within 0.5 rad of that heading. There is no fire button.
+- **Its state machine** (OID 848) [D]: 1727 start, 849 empty, 850 driving, 851 firing, 852 hit, 853 destroyed.
+
+  | Change | Clip | What happens |
+  |---|---|---|
+  | 849 → 850, he gets in | 1730, 60 frames | the player's figure leaves the world at once |
+  | 850 → 849, he gets out | 1731, 60 frames | after it the figure is put at the hatch and jumps for 0.5 s to the point beside it |
+  | 851 → 851, a shot | 1732, 20 frames at speed 2 | one shell at the start of the clip: **6 shots per second** |
+  | 852 → 850, hit | 1733, 180 frames | no control for 3 s; from 1.5 s on (label 350) the right stick ends it early |
+
+  (The clip OIDs are those of world 27. World 35 has the same clips under other OIDs.)
+- **Shell** [D]: leaves the muzzle at 1500 units/s, level with the vehicle's own axes, and does not follow a target. It
+  speeds up by 5000 units/s² (the default) to at most 3500 (option 829). It explodes on contact, or after **0.45 s**,
+  which is about 1175 units. The launcher holds 16. The explosion hurts what the shell touched, not what is near
+  (option 716).
+- **Hit.** Any contact that would hurt the player, except a fall, hits the vehicle: with a charm left, one charm is used
+  up and it flashes and is safe until 2 s after control returns; without one it is destroyed, the player is thrown out
+  (700 units/s level, 650 up) and dies.
+- Options on all four: 41 = 60, 42 = 400 (shadow radius and depth), 709 = 35, 710 = 4 (step settings). [D]
+
+### 7.2 World 27 "A Ghastly Voyage" [D]
+
+- **Goal: break three generators** on the last deck. Breaking a generator (OID 1758) also breaks the lamp above it:
+
+  | Generator, placed as | Position | Its lamp |
+  |---|---|---|
+  | 1757 | (4437, −13695, 1148) | 1742 |
+  | 1794 | (4909, −14470, 1148) | 1743 |
+  | 1795 | (4694, −12775, 1148) | 1741 |
+
+- **Win.** When all three lamps are broken, the game waits (checking every 0.2 s) until the vehicle is in the volume OID
+  1735 (4881, −13687, 1361) **and** no enemy released by a generator is alive. Then:
+  1. Guards within 1500 units, inside the volume 1736, leave the world, and breakables there break without coins.
+  2. A 2 s clip (1746) shows the key and the exit. The player is put out of the vehicle, which fades away in 0.5 s
+     (after 0.5 s).
+  3. A guide walks the player: 1748 to the key (OID 1752, (4614, −13690, 1868)), or, if the level's main goal was done
+     before, 1747 to the exit 1737. The key is given when the guide ends, and in any case 8 s after it starts; the exit is
+     triggered 8 s after it starts, if he has not reached it.
+- **Loss**: only the player's death. There is no timer.
+- **Generators.** Eleven, with the same settings: these three and 1850, 1864, 1877, 1878, 1888, 1889, 1890, 1891. One shot
+  breaks one (no option 227). While it is whole and switched on, it throws out an enemy (OID 1772, placed as 1744) if fewer
+  than **3** of its own are alive and the player is **200 to 2000** away and not flashing. The enemy flies 500 units/s
+  outward, at a random angle within ±90° of the front, and 200 up. The next try comes 1.0 to 1.5 s + 0.5 s × h later (h the
+  difficulty help).
+- Enemy 1772 notices within 1000 and follows. How fast it goes, as a share of its full speed, grows with the distance s:
+  0.01 + 0.0004 × s × clamp(1 − h, 0.3, 1) (option 675, set by a script when it is thrown out).
+- **Cannon guards** (OID 1399; placed as 1398, 1488 to 1491, 1849) stand still, notice at 4000 and shoot at up to 4200
+  (1489: 2800 and 3000), over the angles their placements allow.
+  - The attack clip lasts 160 frames and repeats. A ball leaves at frame **100**: one every 2.67 s. Each guard has 7.
+  - The ball is aimed at where the player is. It leaves at an elevation of clamp(d ÷ range, 0, 0.25) rad (nearly; d the
+    distance, range 4200 or 3000; option 940 = 1 fixes the elevation), and its gravity is (0, 0, −g) × clamp(1 − h, 0.3, 1). g is 1500 on 1490, 800 on 1489, and
+    1000 on the others. The launch speed is the one that reaches him with these. [R]
+- **Switched on and off.** These sleep until the player enters a volume, and sleep again when he leaves it:
+
+  | Volume | Centre | Guards | Generators |
+  |---|---|---|---|
+  | 2144 | (−1899, −10609, 277) | 1491 | 1888 to 1891 |
+  | 2145 | (5193, −13546, 1154) | - | 1757, 1794, 1795 |
+  | 2146 | (9882, −10395, 1085) | 1398, 1488, 1489 | 1864 |
+  | 2149 | (9922, −10403, 277) | 1490, 1849 | 1850, 1877, 1878 |
+
+- Small crates (OID 1745, 56 of them) take 10 shots: each shot frees one of ten pieces.
+
+### 7.3 World 35 "Rapid Fire Assault" [D]
+
+- **Goal: shoot down the machine in the middle** (around (2930, −240, −1200)). It is five shells one inside the other,
+  OIDs 1551, 1553, 1555, 1557, 1559, and each takes **20 shots** (option 227). When one breaks, the next moves out (30
+  frames at speed 0.7, 0.7 s) and can be hit only after that. So 100 shots in all: at least 16.7 s of fire.
+- **Win.** When the last shell breaks, all rolling bombs explode without harm, the player is put out of the vehicle, which
+  fades away in 0.5 s, and the barrier 1568 opens. The key (OID 1562) comes out, or the exit 1581 if the level's main goal
+  was done before; a guide walks the player there (1572, 1570).
+- **Loss**: only the player's death. There is no timer.
+- **Bomb throwers** (seven guards, OID 1882, placed as 1881 and 1952 to 1957) stand still and notice at 4000, but only
+  while the player is inside their volume (option 847: 1868 for the first two, then 1869, 1870, 1871).
+  - Clip of 240 frames, repeated; speed 1.4 − 0.4 × h at a player they see, 1 − 0.3 × h otherwise (then they throw at a
+    fixed point, OID 1946). The bomb is in the hand from frame 40 to 53.
+  - It is thrown toward the player but falls short: it lands at 0.4 × his distance, at most 400 units away (options 937,
+    938).
+  - Where it lands it starts to **roll** (radius 70) in the direction of the throw, at 1800 × (1 − h) + 1000 × h units/s.
+    It explodes at a touch, or **4 s** after landing.
+  - 1952 to 1956 and 1881 leave the world at load and come back when the player enters their volume (2145: 1952, 1881;
+    2146: 1953, 1954; 2147: 1955, 1956).
+- **Generators** (eight, OID 1959; one shot each). They work like those of world 27, with other figures: at most **6**
+  alive each, range **300 to 3000**, next try 1.5 to 2.0 s + 0.35 s × h later. Each is on only while the player is in its
+  volume.
+- **Conveyors** (−400 units/s, against the player). Each slows to a stop in 2 s once its generators are broken:
+
+  | Conveyor | Generators |
+  |---|---|
+  | 1535 (10922, −1072) | 1537, 1538, 1539 |
+  | 1540 (12674, 1393) | 1541, 1542 |
+  | 1543 (10414, 2916) | 1544 |
+  | 1545 (9016, 1639) | none: it never stops |
+
+- **Three gates** (OID 1698) cannot be shot themselves. Each has three parts (1713, 1714, 1715) that take **12 shots**
+  each, and the gate breaks as soon as one part does.
+- **The wall 1368** (12600, −1965, −225; 1055 wide, 694 high) cannot be shot (options 225 and 226 off) until the bomb OID
+  1477 (13256, −354, −465) has gone off once. Then one shell breaks it. Correction: the bomb's own explosion does not
+  reach it (radius 200, about 1600 units away). The steps:
+  1. At load the bomb hangs fixed in its holder (OID 1479), with explosion radius 0 and no effects, and is set to go off at
+     contact.
+  2. Anything that touches it, such as a shell, sets it off for the first time. That does no harm; there is a flash, a
+     sound and a jolt of the camera. A script puts the bomb back with radius 200 and effects, makes the wall 1368 breakable
+     by explosions, and presses the button OID 1486 beside it.
+  3. The press breaks the holder and lets the bomb fall. The button leaves the world. For 0.5 s the bomb ignores contacts;
+     after that it goes off at the first contact, for good. If nothing touches it, the button's clip (1489, 100 frames at
+     speed 0.75, 2.2 s) sets it off.
+  4. Hitting the button itself (kind 3, hit) starts at step 3 directly; the wall is made breakable by the explosion that
+     follows, and one more follows after that. [I]
 
 ## 8. World 29: rhythm duel (boss of episode 3)
 
@@ -810,12 +976,77 @@ The boss's state machine (OID 1259) runs the whole level. [D] for the states and
   (OID 1400) and 38 (OID 1373): each wipes to world 2. [D]
 - Script events 26, 27 and 28 report sequence start, each 1162 command, and stop (scripts.md 6). [D]
 
-## 9. World 39: gun platform
+## 9. World 39: gun platform ("A Hazardous Path")
 
 [R] unless marked.
 
-- The player operates a gun platform (class 26) with two aiming modes (primary and secondary aim states). It has
-  passive, active, zapped and destroyed states; a hit flashes it. Goals are scripted. [O]
+**Summary.** A van drives by itself along a track; the player aims and fires the gun on its roof at flying enemies, mines
+and barriers. There is no timer, no counter of hits and no score.
+
+### 9.1 The van and the gun
+
+- The van (class 26, OID 1375) is built like the race vehicles (section 5) and always drives itself: script 598 = 1
+  drives along the curve OID 1487, 0 stops it. Script 1102 is its speed. [D]
+- **Aim.** The left stick moves the sight over the screen: 1.5 half-screens per second at full deflection, smoothed (0.1 s
+  scale), stopped at the edges. The gun points at the place under the sight. Its depth follows the target nearest to the
+  sight on the screen (at least 100 in front; the current one counts as half as far), never less than 1000. The aim
+  itself is not pulled to the target. The option for an inverted stick turns the vertical direction round.
+- **Fire**: hold **Square**. A shot leaves each time the 8-frame firing clip starts: about 7.5 per second. [D]
+- **Shot** [D]: flies at 12,000 units/s plus the van's velocity, for at most 1 s; radius 20; explodes on contact and hurts
+  what it touched. The launcher holds 80.
+- **Hit.** Contacts that would hurt the player hurt the van. With a charm left it loses one: no aiming or firing for 3 s
+  (180 frames), which **Cross** ends early (pressed at most 0.15 s before control may return). It is safe until 2 s after
+  that. Without a charm the player is thrown out and dies.
+
+### 9.2 Flying enemies (class 36, OID 1489) [D]
+
+- One leaves when the wave switch is on, fewer than the limit are alive (**3**, or **7** after the volume 2016), more than
+  **0.33 s** passed since the last, and the van is not in its hit state. The launcher holds 10.
+- It takes one of four flight curves carried along the track with the van (on OID 870), in this repeating order: 1689, 1690, 1691, 1692, 1689, 1691,
+  1690, 1692, 1691, 1689, 1692, 1690. The flight takes **9 + 6 × h** seconds (h the difficulty help).
+- Along the curve it is slower in bends, and at the end it goes from 6000 to 3000 units/s before all is scaled to that
+  time (options 1109, 1110, 1112) [R]. In the last **2.5 s** it changes to its diving state [X 0x263E58].
+- When the time is up, or when it is diving and within **300** units of the van [X 0x263E54], it bursts and hurts the van,
+  wherever that is. One shot destroys it.
+
+### 9.3 Course [D]
+
+- **Start.** The van stands at (8570, −28669, 504). The player shoots the breakable OID 1695 (7303, −28741, 927; one shot).
+  The clip 1374 (90 frames) then plays; at frame 60 the barrier 1376 goes and the van starts at **350** units/s.
+- After a checkpoint restart at the points 2003 (−10904, −30759, 680) or 2004 (74, −28422, 601) it drives at once at 350.
+- **Volumes on the way**, in order:
+
+  | Volume | Centre (x, y) | Effect |
+  |---|---|---|
+  | 2029 | 8213, −28667 | camera 1688; dialogue 1938 after 1 s |
+  | 2027 | 6941, −28667 | dialogue 1951 |
+  | 2015 | 665, −29193 | camera 1686; dialogue 1933, or speed **550** if it was heard before |
+  | 2018 | −1150, −27808 | waves on; speed 350 |
+  | 2013 | −4412, −27026 | waves off |
+  | 2028 | −5577, −25949 | **wait** (below), then dialogue 1954 |
+  | 2026 to 2022 | −6498 to −7897, about −25,700 | five blows, each knocks a part out of the wall 1640 (−13201, −25374) |
+  | 2017 | −10238, −27335 | waves on, from another side (the flight curves turn to 30°); camera 1378; dialogue 1948 |
+  | 2012 | −10810, −29885 | waves off |
+  | 2014 | −11443, −31895 | wait |
+  | 2021 | −13532, −32647 | camera 1687; blow on the wall 1618 |
+  | 2020, 2019 | −14287 and −14622, −32480 | the other two of three blows on the wall 1618 (−23750, −26478) |
+  | 2016 | −19149, −29921 | waves on, limit 7, flight curves at 90°; camera 1378 |
+  | 2009 | −19559, −29706 | dialogue 1941 |
+  | 2011 | −23976, −30554 | waves off |
+  | 2010 | −25932, −30265 | wait, then dialogue 1944 |
+
+- **Wait**: while any flying enemy is alive the van slows by 250 units/s² and stands below 100. When none is left it goes on
+  at 350.
+- Targets on the way: 51 mines (class 59, OID 1380, radius 90; explosion 150, for the van 100); three columns (OID 1620,
+  **12** shots each, changing look at hits 4 and 8); the breakable 1962 (−28982, −27746, 3076), which takes 10 − 4 × h
+  shots.
+- **End**: the exit OID 1932 (−29910, −27144, 235; a cube of half size 1000), with the world-map wipe and no destination of
+  its own. It is an ordinary exit: it triggers when the origin of the current player object is inside, and here that is the
+  van [R]. The track's last point (−29655, −27129, 511) lies inside, so the van enters it about 800 units before the end.
+- The track has 25 points, from (8991, −28692) to (−29655, −27129), all at height 511, and is not closed. It runs from east to
+  west, so the table above is also the order on the way.
+- The three contact buttons OID 1515 on the chimneys (heights 4536 to 5317) only change the chimneys' own lamps and smoke when
+  something touches them. They open nothing; the van cannot reach them, though a shot may touch one [I].
 
 ## 10. World 42: small remote vehicle
 
@@ -1064,6 +1295,65 @@ player's jet pack. [D]
 
 ## 13. Open questions
 
-- The win and lose rules of the armoured-vehicle and gun-platform levels live in the levels' scripts; the script
-  spec should list them per world.
-- World 28's arena rules (spawner, guard variants 17 and 18) belong to guards.md.
+None at the moment.
+
+## 14. World 28: the bird pit ("Down Home Cooking")
+
+[R] unless marked. The player character is on foot, with his normal moves.
+
+- **Goal: knock out 50 birds in 90 s** [R defaults; the disc sets neither]. A counter shows birds hit and goal, a clock the
+  time.
+- **Start** [D]: a guide walks him in. When he enters the volume OID 1646 (0, −169, −79) the pit's machine (OID 1018, state
+  1020) goes to 1021 and the clock starts.
+
+### 14.1 The two birds
+
+| | Bird (class 17, OID 1651) | Exploding bird (class 18, OID 1554) |
+|---|---|---|
+| Worth | 1 | 0 |
+| Speed [D] | 1000 units/s × w | 623 units/s × v |
+| Behaviour | flees | hunts the player from the start; never loses him |
+| Touching the player | nothing | hurts him (a blunt hit) and it bursts |
+| Hit by the player | knocked out | knocked out, but the hit **hurts the player too** |
+| Knocked out | leaves the world | a bomb (OID 1555) goes off there: it hits everything within 20,000 units, so every bird, but not the player (radius 0 for him) [D] |
+| Launcher, stock [D] | 1017, 8 birds | 1016, 4 birds |
+
+- Two exploding birds that touch each other both burst.
+- **The bird's notice**: it starts to flee when the player is nearer than **900** [X] and moving toward it (cosine of the
+  angle between his velocity and the line to the bird above 0.3), and stops when he is more than **1200** away [X].
+- **The bird's way**: every update it compares 16 headings, all round, by a penalty for each, and takes the least. The
+  parts: leaving the path zone OID 1648 within the first 0.75 of a 3000 unit step (up to 4); passing near the player's
+  path over the next 3 s (up to 3, from 5 × the two radii down); passing near another bird's path (up to 0.5, from 2 × the
+  radii); turning (up to 1 for half a turn).
+
+### 14.2 Arrival
+
+- Ten cages [D] (OIDs 1631, 1634 to 1638, 1641 to 1644). Their exits: (−1047, 5), (−733, −1033), (469, −987), (1226,
+  −638), (1111, 576), (−981, 580), (−1082, −631), (1170, 11), (934, −967), (−136, −1013), all at height 4 except (−981,
+  580) at 29. A cage opens with a clip of 90 frames and is busy for that time.
+- **Birds** come one at a time from a free cage at random, as long as fewer than the maximum are in the pit.
+- **Exploding birds** come only after a share of the goal is reached. There are at most **2**; they come from the free
+  cage farthest from the player (and from the other one, if two come), one out of sight if there is one.
+- All figures go from a start value to an end value with the progress p = hits ÷ 50, and lie between the two columns by
+  the difficulty help h (0 normal, 1 full help), fixed at load:
+
+  | Figure | No help: start → end | Full help: start → end |
+  |---|---|---|
+  | most birds at once (rounded down) | 8 → 6 | 8 → 8 |
+  | seconds to the next bird | 0.3 to 0.6 → 0.8 to 1.3 | 0.3 to 0.6 → 0.3 to 1.3 |
+  | exploding birds from p above | 0.15 | 0.6 |
+  | seconds to the next exploding bird | 3.5 to 5 → 2 to 2.5 | 12 |
+  | v, exploding bird's speed | 0.9 → 1.0 | 0.65 → 0.7 |
+  | w, bird's speed | 0.8 → 1.0 | 0.7 → 0.75 |
+
+  The disc sets 6, 0.15, 0.9, 1.0 (no help) and 8, 0.6, 0.65, 0.7, 0.3, 0.7, 0.75 (full help) [D]; the rest are defaults
+  [X 0x249F00].
+
+### 14.3 Win and loss [D]
+
+- **Won** (1022): at the 50th hit the clock stops and all exploding birds burst. If the level's main goal was not done
+  before, a 10 s clip (1376) shows a flying enemy (OID 1429) being hit and dropping the key (OID 1377) into the pit. If it
+  was done before, the exit 1576 to world 22 is triggered at once.
+- **Lost** (1023): the clock runs out first. The difficulty help rises as after a death, by 1 − 0.8 × p of the full step.
+  The question "Try again?" (ID 25) follows. Yes (1076): exit 1550, the same world again. No (1077): exit 1576, world 22.
+- The player's death is an ordinary death. The win does not count if the player is dying at that moment.

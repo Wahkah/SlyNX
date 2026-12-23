@@ -330,11 +330,28 @@ pub fn water_box(world: &World, h: Handle) -> Option<(Affine, [f32; 3], [f32; 3]
     if world.sly2.is_none() {
         return super::sly3::interactables::solid_box(world, h); // Sly 3 hook: Sly 3 water (class 101)
     }
+    solid_box(world, h)
+}
+
+/// A solid's frame and the box of its collision points in that frame (its parts in their rest places).
+pub fn solid_box(world: &World, h: Handle) -> Option<(Affine, [f32; 3], [f32; 3])> {
     let r = world.sly2_record(h)?;
     let formats_sly2::stream::Body::Solid(s) = &r.body else { return None };
     let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
     for part in &s.collision {
+        // The part hangs on one of the solid's transforms (classes/solid-object.md 2), here in its rest place; the
+        // first is the solid itself.
+        let mut chain = Vec::new();
+        let mut at = usize::try_from(part.shape).ok();
+        while let Some(t) = at.and_then(|i| s.transforms.transforms.get(i))
+            && t.parent >= 0
+            && chain.len() < s.transforms.transforms.len()
+        {
+            chain.push(t.local);
+            at = usize::try_from(t.parent).ok();
+        }
         for p in &part.mesh.positions {
+            let p = chain.iter().fold(*p, |p, t| t.transform_point(p));
             for k in 0..3 {
                 lo[k] = lo[k].min(p[k]);
                 hi[k] = hi[k].max(p[k]);
@@ -352,6 +369,28 @@ pub fn water_box(world: &World, h: Handle) -> Option<(Affine, [f32; 3], [f32; 3]
 pub struct Barrel {
     /// Knocked over (state 3).
     pub fallen: bool,
+    /// The character inside (script ID 787, option 829).
+    pub holder: Option<Handle>,
+}
+
+/// A hiding barrel's class, and its holder's option.
+pub const BARREL_CLASS: i16 = 88;
+/// See [`BARREL_CLASS`].
+pub const BARREL_HOLDER: u16 = 829;
+
+/// `who` gets into `barrel`, or out of the one he is in (interactables.md 5): script event 5 or 6 on it, and task
+/// event 26 or 27 with it (2321's handler shows the way to the temple's mouth on 26; 2273 and 2321 ask for the end on
+/// 27). False when it can't be done: a barrel knocked over or with someone in it.
+pub fn barrel_hold(world: &mut World, barrel: Handle, who: Option<Handle>) -> bool {
+    let Some(super::Behavior::Sly2Barrel(b)) = world.behavior_mut(barrel) else { return false };
+    if who.is_some() && (b.fallen || b.holder.is_some()) || b.holder == who {
+        return false;
+    }
+    b.holder = who;
+    let (event, task) = if who.is_some() { (5, 26) } else { (6, 27) };
+    world.raise(barrel, event, Vec::new());
+    super::sly2_props::send_task_event_from(world, task, Some(barrel));
+    true
 }
 
 impl ClassBehavior for Barrel {
@@ -370,6 +409,10 @@ impl ClassBehavior for Barrel {
             self.fallen = true;
             let at = cx.my_position();
             super::sly2::make_noise(cx.world, BARREL_NOISE, at, Some(by), None, cx.time);
+            // The one inside is put back on the ground.
+            if self.holder.take().is_some() {
+                super::sly2_props::send_task_event_from(cx.world, 27, Some(cx.me));
+            }
             cx.raise(11, Vec::new());
         }
     }
@@ -487,11 +530,28 @@ const CHARACTER_REACH: f32 = 80.0;
 
 impl ClassBehavior for Thrown {
     fn ticks(&self) -> bool {
-        !self.ended
+        true
+    }
+
+    fn action(&mut self, _world: &mut World, _me: Handle, id: u16, _args: &[Arg]) -> bool {
+        self.end_now |= id == thrown::END;
+        id == thrown::END
     }
 
     fn update(&mut self, cx: &mut Cx<'_>) {
-        if self.ended || !cx.world.in_world(cx.me) {
+        if !cx.world.in_world(cx.me) {
+            // Out of the world after its flight, ready to be used again (the next barrel's copy brings the same one).
+            if self.ended {
+                *self = Thrown::default();
+            }
+            return;
+        }
+        if self.ended {
+            return;
+        }
+        // The charge in a TNT barrel (18407 in 95845) stays on it until its fuse ends it.
+        let barrel = cx.world.parent(cx.me).filter(|&p| cx.world.class(p) == Some(BARREL_CLASS));
+        if barrel.is_some() && !self.end_now {
             return;
         }
         // Launched, given a velocity by a script, or leased by one (which then steers it): it flies on its own
@@ -499,8 +559,9 @@ impl ClassBehavior for Thrown {
         use super::vehicles::flight;
         let placement = flight::placement_of(cx.world, cx.me);
         let slot = cx.world.slot(cx.me).unwrap_or(u32::MAX);
-        let own = cx.world.sly2.as_deref().is_some_and(|l| l.velocities.contains_key(&slot))
-            || placement.is_some_and(|p| cx.world.shared.leased.contains(&p.index()));
+        let own = barrel.is_none()
+            && (cx.world.sly2.as_deref().is_some_and(|l| l.velocities.contains_key(&slot))
+                || placement.is_some_and(|p| cx.world.shared.leased.contains(&p.index())));
         if own {
             let machine = self
                 .thrower
@@ -509,7 +570,7 @@ impl ClassBehavior for Thrown {
             if !self.fly(cx, machine) && !self.end_now {
                 return;
             }
-        } else if !self.flying {
+        } else if !self.flying && !self.end_now {
             // Launched by whatever added it to the world: it starts with the velocity it was given (none here:
             // launch velocities belong to the launchers' scripts) and falls.
             self.flying = true;
@@ -530,7 +591,7 @@ impl ClassBehavior for Thrown {
         self.ended = true;
         let o = cx.world.options(cx.me).cloned().unwrap_or_default();
         let at = cx.my_position();
-        if o.i32(thrown::KIND) == Some(1) {
+        if o.i32(thrown::KIND) == Some(1) && !self.end_now {
             cx.world.physics.push(crate::world::PhysicsCommand::Release(cx.me));
             return;
         }
@@ -586,5 +647,14 @@ impl ClassBehavior for Thrown {
         }
         cx.raise(5, Vec::new());
         cx.world.set_in_world(cx.me, false);
+        // *Stand-in* `[I]`: the barrel leaves the world with its charge. In the game it is hidden, without collision,
+        // from the explosion on, and an event of its clip 98049 (type 8) removes it 1.0 s later (episode-3.md 7).
+        // Option 832 at −5000 only stops Sly getting back in.
+        if let Some(b) = barrel {
+            if let Some(super::Behavior::Sly2Barrel(k)) = cx.world.behavior_mut(b) {
+                **k = Barrel::default();
+            }
+            cx.world.set_in_world(b, false);
+        }
     }
 }

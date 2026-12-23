@@ -53,6 +53,15 @@ sources:
   - kind: executable
     what: "SCUS_973.16, option table entries 717, 718 and 725; the jump code at 0x001990A0; the one read of the opponent flag at 0x00208ED8 (2026-12-23)"
     used_for: what properties 710 and 410 do [X]
+  - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b…6a73), option table entry 1368 and the class option map for classes 71 to 76 (2026-12-23)
+    used_for: section 4.5
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/hack.cpp (reset routines, walls) (2026-12-23)
+    used_for: sections 4.5 and 4.6 [R]
+  - kind: disc
+    what: SCUS-97316, the hacking areas of rows 14, 32, 38 and the row of `m5_hack` (every object in them, the area switch 17348 and its clips, the scripts of the `hack_…` packages) (2026-12-23)
+    used_for: section 4.6
 reviewed_by: pending
 date: 2026-12-23
 ---
@@ -131,8 +140,8 @@ The RC chopper template is identical in its four worlds [D]. Its custom properti
 | 1378 | float | 4000 |
 | 1516 | bool | true |
 
-What each property drives is defined only by the chopper's script (open; to be read with the script spec). The
-machine's control loop therefore has to be implemented by running its script, not as native behaviour [I].
+A placement can change these: `m4_rc_chopper`'s sets 1532 to bomb **50733** and 1529 to the job, 2427 ([episode-4.md](episode-4.md)
+4) [D]. Most are explained in 2.1; the rest is defined only by the chopper's script. The machine's control loop therefore has to be implemented by running its script, not as native behaviour [I].
 
 ### 2.1 `m2_rc_chopper` (job 2063, row 8) (added 2026-11-28) [D unless marked]
 
@@ -310,7 +319,7 @@ Bentley's top-down shooter, played far above the level (about z = 25,000) [R]. C
 | 73 | enemies, turrets and generators | `hack_enemy`, `hack_turret`, `hack_generator`, `hack_generator_middle`, `hack_generator_slow`, `hack_gunship`, `hack_gunship_slow`, `gunship_generator`, `hack_dreadnought`, `hack_mine_dropper`, `hack_mine_dropper_generator`, `hack_mega_turret`, `base` (26) |
 | 74 | shots and timed pieces | `hack_bullet`, `hack_bullet_big`, `hack_bullet_bounce`, `hack_mine` (7) |
 | 75 | the exit dock | `hack_lock` (5) |
-| 76 | walls | `hack_wall…` (22, nested) |
+| 76 | walls of beads strung along curves (4.4, 4.6) | `hack_wall…` (22, nested) |
 
 The hack starts when Bentley uses the job's station; the station's script enables the ship and the camera follows
 it [R].
@@ -344,15 +353,130 @@ angle ranges to enter and to stay (options 1380, 1381) [D for the entries, R for
 `(25, 0, 0.25) × option 1376` [D at `0x002BE870`]; push gain `5 × option 1377` [D at `0x002BE87C`]; speed scale
 option 1382 (default 250). An enemy that carries points dies when it touches the ship [R].
 
-### 4.4 Shots (class 74), docks (class 75), swarms
+### 4.4 Shots (class 74), docks (class 75), walls of beads (class 76)
 
 - **Shots**: a lifetime, a target and a turn rate (options 1389, 1390, 1391); a non-piercing shot dies on its first
   contact; piercing shots (1388) bounce with elasticity 1 [R].
 - **Dock**: option 1394 names the dock point. While waiting, the ship within **50** units of the dock point
   [D at `0x002BE880`] starts docking (ship state 3); when the docking animation ends the dock is done and raises
-  task event 57, which ends the hack [R].
-- **Swarms**: up to 4 entries (path, count, group size, radius); each particle has **30** hit points
+  task event 57 [R]. What ends the hack is the exit dock's own script (4.6).
+- **Walls of beads**: up to 4 entries (path, count, group size, radius); each bead has **30** hit points
   [D at `0x002BE8AC`] [R for the role].
+
+### 4.5 Reset for another try (added 2026-12-23) [R]
+
+Script ID 454 (stream option 1368, no arguments) puts one hacking object back to its start. The jobs call it on every object
+of the hack area after the ship is lost (section 10.2). For every class the hit points go back to the maximum, and a
+removal that is still waiting from its death is cancelled. Then:
+
+| Class | Further |
+|---|---|
+| ship (72) | driven if it has the controls, else idle; the HUD bar is drawn again |
+| enemy (73) | idle |
+| dock (75) | closed and waiting; its door machines go to their "off" states |
+| wall of beads (76) | every bead back with full hit points, spaced evenly along its path (section 4.4) |
+
+The jobs' reset routine visits every object of classes 71 to 76 in the area. Besides 454, it calls script property **1290**
+on an object that is not of class 76 and whose property **1289** is true: the generators only, set by their own data (ships, docks,
+enemies and turrets have 1289 = false) [D]. A generator's 1290 removes the enemies it has made and starts its waiting times from
+the beginning [D].
+
+The reset does not add an object to the world; the script does that itself (script ID 39).
+
+### 4.6 How a field is played and won (added 2026-12-23)
+
+**The course of a hack** [D]:
+
+1. Using the station makes its task current. The task's script calls the job's 1286 with the field's state and area, and starts
+   sequence 2410 (10.3).
+2. The switch 17348 (a state machine; 17345 is "no field") goes to that state. The transition's clip adds the area to the world and
+   puts the ship at the field's **start marker** with full hit points. When the switch leaves the state, the area is removed after
+   0.5 s.
+3. The player flies ship 17344 to the **exit dock**.
+4. When the docking clip ends, the exit dock's script starts sequence 2411 (or the job's own), which asks the task for state 2.
+
+**Nothing has to be destroyed.** No script counts the enemies; reaching the exit dock is the only condition. Turrets, generators
+and walls only stand in the way.
+
+**Docks** (`hack_lock`) have two uses:
+
+| Use | How to tell | Effect |
+|---|---|---|
+| exit | the placement's script handles event 6 | event 6 starts the sequence that finishes the task |
+| door switch | the placement has entries of option 1393 | opens the door each entry names |
+
+An option-1393 entry is (flag, object, state machine, state). Entries with flag 1 are applied when the dock is opened, those with flag 0
+when it is reset [R]. On the disc 17435 is the open state and 17840 the closed one [D]. In `m5_hack` two exits are door
+switches as well.
+
+Docking, step by step [R]: the ship comes within 50 units of the dock point → it is held (state 3) and drawn to the point while clip
+27914 plays → at the clip's event 30781 the script calls script ID 235 on the dock: the doors open, task event 26 → the clip ends:
+task event 57, the ship is driven again, the dock's script event 6, task event 27.
+
+**What is in a field** (template values [D], behaviour [R]):
+
+| Object | Hit points | Behaviour |
+|---|---:|---|
+| ship `hack_ship` | 100 | its bullets fly at 2,000 from (50, 0, 0) in the ship's frame. `hack_ship_bounce` (episode 8) has bullets that bounce and last 5 s |
+| `hack_enemy` | 5 | chases the ship at 750 from within 2,000 and gives up beyond 2,500; costs the ship 10 on contact and dies |
+| `hack_turret` | 30 | aims and fires at a ship within 1,000 and ±0.5 rad; bullet speed 750, with a small random spread |
+| `hack_mega_turret` | 60 | the same within 2,000; bullet speed 6,000 |
+| `hack_generator…` | 50 | makes one enemy at a time until it is destroyed |
+| `hack_gunship` | 30 | flies at the ship at 400 from 800 to 9,000 away (once moving, from 600 to 9,500), shoots from within 1,000; 10 on contact |
+| `hack_mega_gunship` | 60 | the same at 460, from 1,200 to 9,000 (1,000 to 9,500); shoots from within 1,200, bullet speed 6,000 |
+| `hack_mine_dropper` | 40 | chases at 750 from within 800 to 6,000 (keeps on from 600 to 6,500); leaves mines that last 15 s; 10 on contact |
+| wall of beads `hack_wall…` | 30 a bead | see below |
+
+- **Chasing.** An enemy follows a path over the field's own walking surface. The path is planned again when the ship or the enemy has moved
+  more than 100 units, or after 5 s. It steers for the point 200 units further along the path, and enemies push each other apart.
+- **Generators** go through a list of waits (property 1375), over and over. After each wait a clip (27884) makes the next enemy. The
+  template's lists, in seconds, are 1, 1, 5 (generators), 4, 5 (gunship generators) and 2, 4 (mine-dropper generators). A placement can
+  have its own list and a first delay (tables below). Property 1297 is the enemy being made; 1290 is the reset (4.5).
+- **Walls of beads.** Each option-1398 entry is (path, beads, group size, bead radius). The beads slide along the path so as to stay
+  between the ship and the way through: they gather around the path's point nearest to the ship. That point is looked for over the whole path every 0.5 to
+  0.75 s and near the last one in between. A bead moves at up to 1,500, with an acceleration of up to 4,500. A bead that is hit is knocked aside and cannot be hit again for 0.15 s. A bead that touches the ship costs it 10 and is gone. The last
+  bead of an entry raises task event 58; no script uses it. So the player shoots a gap and flies through.
+
+**The fields.** Positions are (x, y) in the area's own frame, at the height of the area (about z = 25,000). All [D].
+
+`m4_hack` (row 14):
+
+| Task | State, area | Start | Exit dock | Door switch → door | Turrets | Generators: waits (first delay) | Wall: beads |
+|---|---|---|---|---|---|---|---|
+| 2414 | 17350, 17351 | 27992 (923, −855) | 44792 (696, 555) | 44795 (1519, 48) → 44794 | 89042, 65355 | – | 27983: 8, 8 |
+| 2416 | 17352, 17353 | 27959 (533, 1888) | 27961 (146, 883) | – | 89026, 89028, 80539, 80541, 80543 | – | – |
+| 2418 | 17354, 17355 | 27904 (−2235, 2351) | 27906 (−569, 718) | – | – | 80502: 1, 1, 6 (0.5); 80504: 1, 1, 5 | 89023: 6, 8, 10 |
+| 2420 | 60231, 60232 | 65283 (−2212, −2136) | 65246 (−900, 118) | – | 89012, 89014, 89016, 89018 | 89020: 1, 1, 5 | 89005: 8, 8, 8 |
+| 2422 | 77162, 77163 | 88987 (1276, −2876) | 88993 (354, −850) | – | – | gunships 88995: 6; 88997: 5, 7 | 88992: 6, 8, 10 |
+| 2424 | 77164, 77165 | 88965 (−1834, −4091) | 88971 (−102, −947) | 88973 (−732, −5444) → 88983; 88975 (−2155, −2445) → 88984 | – | gunships 88977: 3, 17 (8); 88979: 1, 1, 8, 1, 9 (0.5); 88981: the same, no delay | 65291: 6, 8, 10 |
+
+`m5_hack`: the generators, turrets and walls are in [episode-5.md](episode-5.md) 8. The exits lie outside the areas, so they are given in world
+positions here: station 1 dock 27994 (−5547, −3588), also the switch of door 44794, sequence 2733; station 2 dock 27961 (−6189,
+−3588), also the switch of door 60454, sequence 2737; station 3 dock 27906 (−5864, −941), sequence 2741; all at z 25,089. Starts, in the areas: 27992 (10055,
+3497), 27959 (−10496, −3595), 27904 (−5889, −7397); area 17351 is at (−11307, −7111), the other two at (0, 0). Carmelita's hack in
+`m5_heist` (60231, 60232) has start 65283 (−9983, −3589), its area at (3337, 9786), and the exit dock 65246 at (−4451, 6199), sequence 2763.
+
+`m7_boat_hack` (row 32): **the three hacks share one field**, area 33519, and each later one adds to it. The switch's clips add 33519 as well as the
+station's own area. Every start is at (0, −8455).
+
+| Part | Contents |
+|---|---|
+| 33519, in all three | exit dock 44792 (0, 0); door switch 44795 (261, −4150) → door 44794 (0, −3788); turrets 44798 (−240, −5296), 44801 (240, −5296); mine-dropper generators 44803 (−1469, −52), 44812 (1462, −52), 44814 (−402, −5643), 44816 (420, −5643): 2, 4; wall 44797: 18, 18 |
+| 17351, first station | nothing but the start marker |
+| 17353, second | turrets 44831 (−119, −4152), 44833 (0, −1439); wall 44835: 18 |
+| 17355, third | turrets 44818 (1125, −4974), 44820 (0, 1357), 44822 (−119, −4152), 44824 (0, −1439), 44826 (−1125, −4974); wall 44828: 18, 18 |
+
+The reset after a lost ship covers 33519 and the station's own area.
+
+`m8_engine_room_murray` (row 38):
+
+| Task | State, area | Start | Exit dock | Door switch → door | Mega turrets | Generators | Wall: beads |
+|---|---|---|---|---|---|---|---|
+| 3423 | 17350, 17351 | 27992 (−732, 576) | 27994 (236, 1254) | – | 27967, 27969, 27971, 27973, 27975, 27977, 27979, 27981 | – | 27983: 4 × 10 |
+| 3425 | 17352, 17353 | 27959 (230, 1543) | 27961 (238, 4182) | 27942 (1505, 4076) → 27928; 27954 (−1036, 4064) → 27956 | 27929, 27932, 27934, 27936, 27938, 27940, 27944, 27946 | 27918, 27948, 27952: 1, 1, 5 | 27923: 12, 12 |
+| 3427 | 17354, 17355 | 27904 (264, 4594) | 27906 (440, 9908) | – | – | mega gunships 27877, 27902: 4, 5 | 27862: 10, 10 |
+
+Open: none of this was checked in play.
 
 ## 5. Dance (classes 68 and 121)
 
@@ -713,8 +837,8 @@ of the stage tasks [R] [I].
   the ship alive raises 15; an enemy killed 24; a dock opened (script 235, stream option 1396) 26; docking
   abandoned 27; docking done **57**; a swarm entry cleared 58 [R].
 - **What the jobs do with 16** [D]: in the blimp, sawmill, castle and prison macros the job's event handler checks
-  whether the object is the hack ship 17344. If so it resets every hack object (script 454; job properties 1289
-  and 1290), puts the focus back (class-136 script option 478, stream option 372: first to 17345, then the saved
+  whether the object is the hack ship 17344. If so it resets every hack object (script 454, and on generators property 1290:
+  section 4.5), puts the focus back (class-136 script option 478, stream option 372: first to 17345, then the saved
   focus) and restarts the hack's sequence (2408, or 2555). If not, it restarts the job at its checkpoint (script
   1068, which is 1239).
 - **Task event 57 is queued, but no script on the disc handles it** [D]: the hack ends through the dock's own
@@ -730,9 +854,10 @@ of the stage tasks [R] [I].
   17354 and 17355, 60231 and 60232, 77162 and 77163, 77164 and 77165) and starts sequence 2410 with the current
   character. 17351 is a class-48 object in package `p_prison_ext_hack`; 2410 is a class-114 sequence.
 - Sequence 2411's handlers [D]: event 5 calls the current job's 1285 and the sound manager's 277 (1, 1); event 6
-  maps the current task (2414 → 1913, 2416 → 1914, 2418 → 1915, 2420 → 1916, 2422 → 1917), sets that value as
-  option 1600 of object 2361, calls its 235 (open the dock), then asks the current task for state 2. Sequence 2557
-  does the same without the dock step.
+  maps the current task (2414 → 1913, 2416 → 1914, 2418 → 1915, 2420 → 1916, 2422 → 1917), stores that value as
+  property 1600 of sequence 2361 and starts that sequence (script ID 235), which says voice line 1913 to 1917; then it asks the
+  current task for state 2. (Corrected 2026-12-23: an earlier version took this step for the opening of a dock.) Sequence
+  2557 does the same without the voice line.
 - The station Bentley uses is an interaction object (class 35; for example 28060 for `t4_hack_station1`) [R]; the
   keypad package's event 4 sets 28060's option 779 to −1 [D].
 

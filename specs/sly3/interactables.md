@@ -555,6 +555,60 @@ Behaviour: Sly 2 section 5 [R]. Hiding spots (25), class 37 and the hooks (38): 
 [classes/paths-and-volumes.md](classes/paths-and-volumes.md); behaviour Sly 2 sections 4 and 5 [R]. Thrown objects
 use the carry class 113 ([gadgets.md](gadgets.md)).
 
+## 6a. The trap rigs of the hubs [D]
+
+Every hub has places where the player lets a trap fall or snap onto the guards: 30 rigs in all, in Venice, Holland, China, the
+pirate island, a Holland hangar (19), the bar of the Outback and the training room. No job needs most of them; they are there all the time. Each is made of three
+kinds of copies, tied together by custom property **2072**, which holds the OID of the rig's middle.
+
+- **The middle**, `deathtrap_rig`: class 2, no shape. It keeps one of three states and passes it on to the part 50249
+  (a state machine) of everything tied to it:
+
+  | State | Meaning |
+  |---|---|
+  | 50260 | ready |
+  | 67578 | set off |
+  | 50250 | switched off (methods 2186, off; 2187, ready again) |
+
+  When it is set off, all parts go to 67578. Property **2188** is a range of seconds, and if its upper end is above 0 the rig is ready again
+  after a random time in it: (2, 4) for trap doors. With (0, 0) the trap itself reports back (method 2185).
+- **Buttons**, `deathtrap_button` (up to three per rig), in most places one high up and two at the street. A button sets the rig off
+  only while it is ready, in two ways:
+  - **Pressing it**: its use point 36947 runs script 62463: the character presses the button, and 0.15 s later it counts.
+  - **Shooting it with Bentley's sleep dart**: only kind `0x80000` is accepted (option 53), and only while the rig is ready. The dart
+    is the group `bentley_dart`, 684.
+- **The traps:**
+
+  | Group | Where | What it does | Hit |
+  |---|---|---|---|
+  | `v_`, `h_`, `p_deathtrap_dropper` | Venice 6, Holland 3, pirates 5, training 1 | drops the thing in its property 2197 | below |
+  | `v_deathtrap_trapdoor` | Venice 5 | the lid opens; who stands on it falls; ready again after 2 to 4 s | none |
+  | `c_deathtrap_spikes` | China 7 | spikes come up | `0x200`, 10, fatal flag set |
+  | `o_deathtrap_firestove` | the bar | throws burning coal (`o_deathtrap_firestove_coal`) | the blast's own |
+  | `p_deathtrap_big_anchor` with `p_deathtrap_lever` | pirates, recon job | the great anchor swings down | `0x400`, 500 |
+
+- **How a dropper works.** The load hangs still. When the rig is set off, the holding clip (0.5 s) ends in the release: the load falls with
+  gravity −4000. The time to the ground is worked out when the world starts, from the height h over the mark on the street: **√(2h ÷ 4000)** s. After
+  this time the load is stopped and broken. Then the clip for "ready" hangs a new load, and as it appears the rig becomes ready.
+
+  | Load | Hit |
+  |---|---|
+  | crate `v_deathtrap_drop_box`, boat `v_deathtrap_drop_boat` | `0x400`, 100 |
+  | plane `h_deathtrap_biplane` | `0x400`, 10, fatal flag set |
+  | dinghy `p_deathtrap_drop_dinghy` | `0x400`, 20; its module makes it 100 for guards (class 58) |
+
+- The outlines (class 13) around the traps keep walking guards off them [I].
+
+## 6b. Flagpole bouncers (`v_flagpole_bouncer`, Venice) [D]
+
+A flag pole that throws the character to a fixed next place. The hold 61865 is a class-37 object. When a character takes hold of it, the
+player's stick and buttons are blocked and clip 30862 plays (0.5 s). At 0.42 s the character **jumps to the target**, method 835
+with 0.75 s for the flight. The target is the object in property 2179 nearest to the pole; without one it is 400 above the pole. Letting go gives the
+controls back. Five in v_ext have targets: 139442 to 139445 (option 904 = 650) and 153861.
+
+The poles with a spike at the street (`v_spire_pole_kicker`) set their upper hold to the height of the water or the ground under them when they
+appear. Taking hold only bends the pole.
+
 ## 7. Open questions
 
 1. Options 1130, 1178, 1175 and the water options 926, 927, 935.

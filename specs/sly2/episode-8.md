@@ -17,7 +17,7 @@ sources:
     what: SafeHouse @ c70803ce (2026-11-12), Sly2-Release/task.cpp, actorai.cpp, spliceglue.cpp
     used_for: what the task events and script methods mean; marked [R]
 reviewed_by: pending
-date: 2026-12-22
+date: 2026-12-23
 ---
 
 # Sly 2 episode 8 (blimp), job by job
@@ -193,7 +193,14 @@ Clock-La flies. No play. On event 16 the job restarts. Then briefing 3378 is ope
 - The hacks use fields 17350, 17352 and 17354 with focus 17351, 17353 and 17355 ([vehicles-and-minigames.md](vehicles-and-minigames.md) 4 and 10).
   A lost ship restarts only the hack (sequence 2408).
 - **The cylinders:** 17030 (−204, −767, −172), 17356 (767, 206, −172), 17357 (−211, 768, −172), 17358 (−761, 199, −172), 17359 (1004, −1004, −172), 17360 (1008,
-  1008, −172), 17361 (−1012, 1012, −172), 17362 (−1004, −1004, −172); any order. Each has five steps up; it sinks between presses [I].
+  1008, −172), 17361 (−1012, 1012, −172), 17362 (−1004, −1004, −172); any order.
+  - **Lifting** (corrected 2026-12-23): spot 12090 on each, Murray only, r 100, starts a hold with sequence command 705, lift kind **0**
+    ([episode-3.md](episode-3.md), the lift of 2317). So there are **two** held stages, 459 and 463, of 1.5 s and 6 presses each, then 464, the top [D for the kind;
+    R for the use]. The machine's other stages (460 to 462) are passed at once. If he drops it, it falls back to 458 in 0.5 s.
+    The move to 464 (0.5 s) is what finishes the lift task [D].
+  - **Flopping** (added 2026-12-23): only the Thunder Flop (contact kind `0x4`) counts, and only on the cylinder's top piece (10123). It
+    drives the cylinder 75 units down in 0.5 s; the end of that clip finishes the flop task [D].
+  - On a restart a cylinder whose lift is done stands at the top, any other at the bottom [D].
 - Every finished lift makes generator 17346 send one enemy. During the flops generator 17343 sends them all the time.
 - **Failures:** none of its own; no event 29 handling. **Exits:** any but the one to row 40 ends it.
 

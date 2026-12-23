@@ -809,6 +809,18 @@ impl Sly2Guard {
         if left <= ARRIVED { 0.0 } else { left }
     }
 
+    /// Moves straight toward `to` at `speed`, in height too; returns the distance left.
+    fn ride(&mut self, cx: &mut Cx<'_>, to: [f32; 3], speed: f32) -> f32 {
+        let Some(p) = cx.world.position(cx.me) else { return 0.0 };
+        self.face(to, p, cx.dt);
+        let d = sub(to, p);
+        let dist = length(d);
+        let s = (speed * cx.dt / dist.max(1e-6)).min(1.0);
+        self.fall = 0.0;
+        self.place(cx.world, cx.me, [0, 1, 2].map(|i| p[i] + d[i] * s));
+        dist * (1.0 - s)
+    }
+
     /// One step of a throw's flight: ballistic, stopping where a sphere of [`FLIGHT_RADIUS`] meets a surface. A
     /// trigger volume it passes counts it by its position (missions.md 4.3: the rats tossed into the water main).
     fn fly(&mut self, cx: &mut Cx<'_>, v: [f32; 3], t: f32) {
@@ -1292,11 +1304,13 @@ impl ClassBehavior for Sly2Guard {
                         if self.escort.is_some() {
                             speed *= escort_speed(cx.world.options(cx.me), target.map(|t| length(sub(t, me))));
                         }
-                        // Along a curve, the step physics (guards.md 5); a use's move to a marker's floor too. A use of a
-                        // curve (a rail, pipe or ladder: 606) travels along it without gravity.
-                        self.on_curve = !run.path.is_empty() && !(run.using && !run.ballistic);
+                        // Along a curve, the step physics (guards.md 5); a use's move to a marker's floor too. Getting on
+                        // a curve (606), and moving along a rail, pipe or ladder it got on, goes straight from point to
+                        // point, at their height.
+                        let riding = run.using && !run.ballistic;
+                        self.on_curve = !run.path.is_empty() && !riding;
                         self.ballistic = run.ballistic;
-                        let left = self.walk(cx, p, speed, 30.0);
+                        let left = if riding { self.ride(cx, p, speed) } else { self.walk(cx, p, speed, 30.0) };
                         self.on_curve = false;
                         self.ballistic = false;
                         if left <= 0.0 {

@@ -18,7 +18,7 @@ sources:
     what: SafeHouse @ c70803ce (2026-11-12), Sly2-Release/task.cpp, actorai.cpp, guard.cpp, spliceglue.cpp
     used_for: what the task events and script methods mean; marked [R]
 reviewed_by: pending
-date: 2026-12-22
+date: 2026-12-23
 ---
 
 # Sly 2 episode 5 (castle), job by job
@@ -314,6 +314,8 @@ Murray drives a tank and destroys six others.
   volume 72842 before it.
   - It takes a number of hits drawn at the start: 4 or 5 (property 1617); **tank 6 (60162) always 3**. One hit before
     the end it changes to its damaged look (event 1557).
+  - **What counts as a hit** (added 2026-12-23): only contacts of kind `0x100` (thrown and fired objects) [D]; every other kind, Murray's
+    fists included, does nothing. Each one that counts takes one off, whatever its value [D]. So the task needs the player's tank and its shells.
   - It fires shells of speed 1,500 and value −20 when it sees the player; the chance is tried 0.2 at a time, every 0.15 s
     (0.7 every second in the state machine of the rest of the episode, 72848).
 

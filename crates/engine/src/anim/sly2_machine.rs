@@ -1,11 +1,15 @@
 //! Sly 2 state machines (class 111; specs/sly2/classes/animation.md 2, animation.md 8, with the run rules of
 //! ../sly1/scripts.md 9 that Sly 2 keeps [R]): the record, and one run of it.
 //!
-//! - **Record** ([`MachineDef`]): member objects (the clips and helpers it plays), states (state ID, object: the
-//!   clip held while in the state; −1 or 32 none) and transitions (from, to, flags, an `s32` not used here, a
-//!   probability and the clip played on the way; −1 none). A transition naming an object that is not a member is
+//! - **Record** ([`MachineDef`]): member objects (the clips and helpers it plays), states (state ID, next
+//!   state: −1 none, 32 a random one) and transitions (from, to, flags, an `s32` not used here, a probability and
+//!   the clip played on the way; −1 none). A transition naming an object that is not a member is
 //!   dropped at load [R]. Flag bit 0 makes a transition usable both ways (backwards, its clip plays in reverse from
 //!   its end). The groups of flag bits 2 to 12 are not used yet.
+//!   A state's next state is the one it goes on to by itself when no goal is set (the TNT barrel's fuse 27600 runs
+//!   this way). Every value on the disc but −1 and 32 names a state of the same machine: 3,888 states
+//!   (animation.md 8) [D]. *Not done*: 32 (600 states) draws one of the transitions leaving the state by their
+//!   weights; here it counts as none, so the machine stays where it is.
 //! - **Run** ([`MachineRun`]): a current state and a goal. With a goal different from the state and no step under
 //!   way, the run takes the first step of a shortest route (fewest transitions) from the state to the goal; among
 //!   the first steps of all shortest routes it picks one at random weighted by probability, or the last in table
@@ -23,7 +27,8 @@ use alloc::vec::Vec;
 use formats::reader::Reader;
 use formats_sly2::stream::Record;
 
-/// A state's object ID meaning "no object of its own" [R].
+/// A state's next-state value meaning "draw a random transition by the weights" (animation.md 8). Not done: treated as
+/// none.
 pub const NO_OBJECT: i32 = 32;
 /// Most instantaneous steps taken in one update.
 pub const MAX_INSTANT_STEPS: usize = 64;
@@ -54,7 +59,7 @@ impl Transition {
 pub struct MachineDef {
     /// Object IDs of the member objects.
     pub members: Vec<i32>,
-    /// (state ID, object ID).
+    /// (state ID, next state: a state ID, −1 none, or [`NO_OBJECT`]).
     pub states: Vec<(i32, i32)>,
     pub transitions: Vec<Transition>,
 }
@@ -100,7 +105,7 @@ impl MachineDef {
         Some((MachineDef { members, states, transitions }, rd.pos()))
     }
 
-    /// The object a state holds (none for −1 and 32).
+    /// A state's second value (none for −1 and 32).
     pub fn state_object(&self, state: i32) -> Option<i32> {
         self.states.iter().find(|s| s.0 == state).map(|s| s.1).filter(|&o| o != -1 && o != NO_OBJECT)
     }
@@ -121,6 +126,12 @@ impl MachineDef {
                 None
             }
         })
+    }
+
+    /// The state that follows `state` by itself: a state record's second value when it names a state of the machine.
+    pub fn next_state(&self, state: i32) -> Option<i32> {
+        let next = self.states.iter().find(|s| s.0 == state)?.1;
+        self.states.iter().any(|s| s.0 == next).then_some(next)
     }
 
     /// Fewest steps from `from` to `goal`, or `None` without a route.
@@ -276,12 +287,24 @@ impl MachineRun {
                 self.state = s.to;
                 self.step = None;
                 self.held = 0.0;
-                out.push(RunEvent::Entered { from, to: s.to });
+                if from != s.to {
+                    out.push(RunEvent::Entered { from, to: s.to });
+                }
             }
-            let Some(goal) = self.goal else { break };
-            if goal == self.state {
+            if self.goal == Some(self.state) {
                 self.goal = None;
-                break;
+            }
+            // Without a goal the state's own next state is one; a state followed by itself plays its transition to
+            // itself again and again.
+            let Some(goal) = self.goal.or_else(|| def.next_state(self.state)) else { break };
+            if goal == self.state {
+                let Some(t) = def.transitions.iter().position(|t| t.from == goal && t.to == goal) else { break };
+                let len = length(def.transitions[t].object).unwrap_or(0.0);
+                if len <= 0.0 {
+                    break;
+                }
+                self.step = Some(Step { transition: t, reverse: false, to: goal, time: 0.0, length: len });
+                continue;
             }
             match def.choose(self.state, goal, random()) {
                 Some((t, reverse, to)) => {
@@ -290,6 +313,7 @@ impl MachineRun {
                     out.push(RunEvent::Began { transition: t, reverse });
                     self.step = Some(Step { transition: t, reverse, to, time: 0.0, length: len });
                 }
+                None if self.goal.is_none() => break,
                 None => {
                     out.push(RunEvent::NoRoute { goal });
                     self.goal = None;
@@ -339,6 +363,33 @@ mod tests {
         assert_eq!(d.distance(2, 1), None);
         assert_eq!(d.state_object(3), None);
         assert_eq!(d.state_object(1), Some(100));
+    }
+
+    #[test]
+    fn a_state_goes_on_to_its_next() {
+        // The barrel's fuse: 1 burns to 2, 2 to 3, 3 stays; and a state that repeats itself.
+        let t = |from, to, object| Transition { from, to, flags: 0, extra: 0, probability: 1.0, object };
+        let d = MachineDef {
+            members: vec![100, 101],
+            states: vec![(1, 2), (2, 3), (3, -1), (4, 4)],
+            transitions: vec![t(1, 2, 100), t(2, 3, 101), t(4, 4, 100), t(4, 1, -1)],
+        };
+        let (mut len, mut rnd) = (|_: i32| Some(1.0), || 0.0);
+        let mut r = MachineRun::new(&d);
+        let mut ev = Vec::new();
+        r.update(&d, 1.5, &mut len, &mut rnd, &mut ev);
+        assert_eq!((r.state, r.playing(&d)), (2, Some((101, 0.5))));
+        r.update(&d, 1.0, &mut len, &mut rnd, &mut ev);
+        assert_eq!((r.state, r.step), (3, None));
+        // Looping, it reports no change; a goal is walked to after the loop under way.
+        r.set_goal(4, true, &mut ev);
+        ev.clear();
+        r.update(&d, 2.25, &mut len, &mut rnd, &mut ev);
+        assert_eq!((r.state, r.playing(&d)), (4, Some((100, 0.25))));
+        assert!(!ev.iter().any(|e| matches!(e, RunEvent::Entered { .. })));
+        r.set_goal(1, false, &mut ev);
+        r.update(&d, 0.8, &mut len, &mut rnd, &mut ev);
+        assert_eq!(r.state, 1);
     }
 
     #[test]

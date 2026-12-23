@@ -31,6 +31,7 @@ pub mod sly2_commands;
 pub mod sly2_pickups;
 pub mod sly2_props;
 pub mod sly2_sensors;
+pub mod sly2_treasure;
 pub mod sly2_vault;
 pub mod sly2_world;
 pub mod sly3; // Sly 3 hook: Sly 3 behaviours (behavior::sly3)

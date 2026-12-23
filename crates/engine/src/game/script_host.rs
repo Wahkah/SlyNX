@@ -376,6 +376,10 @@ impl ScriptHost for WorldHost<'_> {
         }
         let h = self.obj(object)?;
         self.world.sly2.as_ref()?;
+        // A leased copy no longer below its placement (a TNT barrel) still answers to it.
+        if self.lease_of_detached(h).is_some() {
+            return Some(6);
+        }
         // A thrown copy its launch detached still answers to its placement (`sly2_call_action`'s leases).
         let thrown = matches!(self.world.behavior(h), Some(crate::behavior::Behavior::Sly2Thrown(_)));
         let p = match self.world.parent(h) {

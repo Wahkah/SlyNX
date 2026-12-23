@@ -1861,13 +1861,81 @@ impl platform_api::FileSystem for MemFs {
 pub const SLY2_STALL_AFTER: f32 = 12.0;
 /// While a sequence waits for a clip that ends by itself, a task is looked at only after this long.
 pub const SLY2_CUTSCENE_STALL: f32 = 60.0;
+/// The longest a follow of one task may last, in seconds (the disc's longest played one takes under four minutes).
+pub const SLY2_FOLLOW_MAX: u32 = 600;
+/// How often a task of a job may be left as a reminder that leads nowhere before the route forces it, so two of them
+/// do not take turns for ever (m4_spycam's 2493 and 2494).
+const SLY2_REMINDERS: u32 = 3;
 /// Jobs to play through: episode 1's intro job and the first hub job (`SLYNX_SLY2_JOBS` asks for more).
 pub const SLY2_JOBS: usize = 2;
 
 type Sly2 = game::sly2::Sly2Session<NullBackend, DiscFile>;
 
+/// What the Sly 2 route saw while one job was current (or none), for its journal.
+#[derive(Default)]
+struct JobTally {
+    seconds: f32,
+    played: u32,
+    advanced: u32,
+    /// Tasks without a marker to walk to that the route made current itself: whatever makes them current in the game
+    /// was not played, so what they then finish by themselves is not real play either.
+    started: Vec<String>,
+    forced: Vec<String>,
+    rows: std::collections::BTreeSet<usize>,
+    errors: std::collections::BTreeMap<String, u32>,
+    unhandled: std::collections::BTreeMap<u16, u32>,
+}
+
+/// A world's counts so far: script errors by kind and unhandled actions by option ID.
+#[derive(Default)]
+struct Seen(std::collections::BTreeMap<String, u32>, std::collections::BTreeMap<u16, u32>);
+
+impl JobTally {
+    /// Adds what the running world counted since `seen` (its counts at the last call; a new world starts at none).
+    fn count(&mut self, s: &Sly2, seen: &mut Seen) {
+        let Some(g) = s.game.as_ref() else { return };
+        for (k, n) in &g.script_error_kinds {
+            let k = format!("{k:?}");
+            let old = seen.0.insert(k.clone(), *n).unwrap_or(0);
+            if *n > old {
+                *self.errors.entry(k).or_insert(0) += n - old;
+            }
+        }
+        for (&k, &n) in &g.world.unhandled_actions {
+            let old = seen.1.insert(k, n).unwrap_or(0);
+            if n > old {
+                *self.unhandled.entry(k).or_insert(0) += n - old;
+            }
+        }
+    }
+}
+
 fn sly2_jobs(s: &Sly2) -> Option<&engine::game::sly2_jobs::Jobs> {
     s.game.as_ref()?.world.sly2.as_deref()?.jobs.as_deref()
+}
+
+/// Tasks that wait for the player to own a gadget, and the shop's item (task-completion.md: the Paraglide for
+/// m5_heist, the Alarm Clock for m7_heist).
+const SLY2_PURCHASES: [(i32, u8); 2] = [(2745, 27), (3190, 26)];
+
+/// Buys the gadget an available purchase task waits for, by the shop's own rules (offered in this episode, paid in
+/// coins). *Stand-in*: the route does not collect coins, so a purse too small for the price is filled up to it.
+fn sly2_purchase(s: &mut Sly2) -> Option<String> {
+    use engine::game::sly2_jobs::{shop, state};
+    let j = sly2_jobs(s)?;
+    let (task, item) = SLY2_PURCHASES.into_iter().find(|&(t, n)| {
+        !shop::owned(&j.progress, n.into())
+            && j.graph.task_ids.get(&t).is_some_and(|&k| j.states[k] == state::AVAILABLE)
+    })?;
+    let items = s.shop_items()?.clone();
+    let price = items.get(item)?.price;
+    let g = s.game.as_mut()?;
+    engine::game::sly2_jobs::with(&mut g.world, |j, _| {
+        let had = shop::coins(&j.progress);
+        shop::set_coins(&mut j.progress, had.max(price));
+        let r = shop::buy(j, &items, item);
+        format!("bought item {item} for {price} coins (had {had}; made up to the price) for task {task}: {r:?}")
+    })
 }
 
 /// What in the world would finish task `t`: its exit, marker, checkpoint, row and character, and the objects whose
@@ -1979,7 +2047,10 @@ fn sly2_play_for(s: &mut Sly2, t: usize, visited: &mut Vec<engine::object::Handl
                 35 => None,
                 // An interaction spot of a derived class whose task requests (1076) name the task: the player uses it
                 // (missions.md 4.3: m1_bug's spot 17366 asks for 1815).
-                c if engine::world::sly2::is_a(c, 35) && spot_names(h) => Some((h, 4)),
+                // A treasure stand is used by hand (`sly2_treasure_play`).
+                c if engine::world::sly2::is_a(c, 35) && spot_names(h) => {
+                    (c != engine::behavior::sly2_treasure::STAND_CLASS).then_some((h, 4))
+                }
                 // A photo target whose task (1201) is this one: the player takes its picture (missions.md 4.3).
                 c if c == game::sly2::photo::CLASS => {
                     (o.i32(game::sly2::photo::OPTIONS.task) == Some(id)).then_some((h, 3))
@@ -2278,7 +2349,16 @@ fn sly2_turret_input(s: &Sly2, target: engine::object::Handle, f: u32) -> Option
     let turret = sly2_driven_turret(s)?;
     let w = &s.game.as_ref()?.world;
     let m = w.world_transform(turret)?;
-    let at = w.position(target)?;
+    // A prop of placed pieces (class 31; the dam 97628 stands at the world's origin) by the middle of those left.
+    let parts: Vec<[f32; 3]> = w
+        .children(target)
+        .filter(|&c| w.class(c) == Some(31) && w.is_active(c))
+        .filter_map(|c| w.position(c))
+        .collect();
+    let at = match parts.len() {
+        0 => w.position(target)?,
+        n => core::array::from_fn(|i| parts.iter().map(|p| p[i]).sum::<f32>() / n as f32),
+    };
     let d = [at[0] - m.t[0], at[1] - m.t[1], at[2] - m.t[2]];
     let fwd = m.cols[0];
     let yaw = |v: [f32; 3]| v[1].atan2(v[0]);
@@ -2514,6 +2594,21 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
         st.failure = Some(format!("new game: {e}"));
         return JobRun { stage: st, journal, current, stall: "no world".into() };
     }
+    // A later episode's start (`SLYNX_SLY2_EPISODE`): a save with the episodes before it finished is continued. The
+    // menu world opens, as that episode is at 100 %, and the route picks the next one there.
+    let start = std::env::var("SLYNX_SLY2_EPISODE").ok().and_then(|v| v.parse::<u8>().ok()).filter(|&e| e > 1);
+    if let Some(e) = start {
+        let tree = s.game.as_ref().and_then(|g| engine::game::sly2_jobs::tree_of(&g.world));
+        let r = tree.ok_or("no save tree".to_string()).and_then(|t| {
+            let mut p = save::sly2::Progress::new(t);
+            p.finish_episodes(e.min(8) - 1);
+            s.continue_from(p)
+        });
+        if let Err(e) = r {
+            st.failure = Some(format!("start at a later episode: {e}"));
+            return JobRun { stage: st, journal, current, stall: "no world".into() };
+        }
+    }
     if let Ok(from) = std::env::var("SLYNX_SLY2_FROM")
         && let Err(e) = sly2_start_from(&mut s, &from)
     {
@@ -2540,7 +2635,12 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
     let mut in_cutscene = false;
     let mut placed_here = false;
     let mut in_follow = false;
+    // How often each task was left as a reminder that leads nowhere: past SLY2_REMINDERS it is forced instead.
+    let mut reminded: std::collections::BTreeMap<usize, u32> = Default::default();
+    // The task followed for, and its frames.
+    let mut followed: (Option<usize>, u32) = (None, 0);
     let mut trail: Vec<[f32; 3]> = Vec::new();
+    let mut escort_trail: Vec<[f32; 3]> = Vec::new();
     let mut attack_from: Option<u32> = None;
     // The task current when the attack started: the attack ends when another becomes current (m1_boss: the fight's
     // attacks went on into the closing scene and broke it).
@@ -2552,19 +2652,27 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
     let mut toss: Option<(u32, engine::object::Handle, engine::object::Handle)> = None;
     let mut crawl: Option<(u32, engine::object::Handle, engine::object::Handle)> = None;
     let mut pickpocket: Option<(u32, engine::object::Handle)> = None;
+    let mut stand_use: Option<(u32, engine::object::Handle)> = None;
+    // The hits the turret's target had taken at the last play.
+    let mut turret_hits = 0u32;
+    let mut barrel_play: Option<(u32, engine::object::Handle, engine::object::Handle, Option<[f32; 3]>)> = None;
     let mut marker_walked: Option<usize> = None;
     let mut traveled_for: Option<usize> = None;
+    let mut traveling = false;
     let mut tosses = 0u32;
     let mut bentley_tosses = 0u32;
     // Episodes whose ending exit the route has taken (the menu world then takes the next episode's exit), and the
     // frame the episode menu was found open.
-    let mut episodes_ended = 0i32;
+    let mut episodes_ended = start.map_or(0, |e| e.min(8) as i32 - 1);
     let mut menu_from: Option<u32> = None;
     // Each module's requested task IDs, for the world they were read in (`sly2_spare_early_props`).
     let mut prop_requests = None;
     // How often each (task, play) was made.
     let mut repeats: std::collections::BTreeMap<(usize, String), u32> = std::collections::BTreeMap::new();
     let mut advanced = 0u32;
+    // Per job, in the order they came up (`None`: no job current).
+    let mut tallies: Vec<(Option<String>, JobTally)> = Vec::new();
+    let mut seen_errors = Seen::default();
     let mut seen_sequences: Vec<engine::object::Handle> = Vec::new();
     let mut namers: std::collections::BTreeMap<i16, u32> = std::collections::BTreeMap::new();
     for f in 0..frames {
@@ -2577,7 +2685,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
         // A follow (missions.md 4.3, `t1_follow_dimitri_on_streets`): while a volume is attached to a character (the
         // leash), the player stays quiet and keeps behind it on a floor, and is inside the volume its list's script
         // tests when the list ends.
-        let following = sly2_follow(&mut s, f, &mut trail) || sly2_escort(&mut s, f);
+        let following = sly2_follow(&mut s, f, &mut trail) || sly2_escort(&mut s, f, &mut escort_trail);
         // A boss attack ended by another task becoming current: the character steps back from the boss and the pad is
         // quiet for a moment (m1_boss: a last hit on the reset Dimitri, as 1732 walked him through his lists, put him
         // back in pursuit and the closing sequence never ended).
@@ -2621,6 +2729,17 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             pickpocket.and_then(|(a, h)| Some((f.checked_sub(a)?, h))).filter(|t| t.0 < SLY2_PICKPOCKET_WINDOW)
         {
             sly2_pickpocket_input(&mut s, k, h)
+        } else if let Some((k, b, v, from)) =
+            barrel_play.as_mut().and_then(|p| Some((f.checked_sub(p.0)?, p.1, p.2, &mut p.3))).filter(|t| t.0 < 8 * FPS)
+        {
+            sly2_barrel_input(&mut s, k, b, v, from)
+        } else if let Some((k, h)) = stand_use.and_then(|(a, h)| Some((f.checked_sub(a)?, h))).filter(|t| t.0 < FPS) {
+            // Beside the stand, then Circle.
+            if k == 0 {
+                sly2_stand_by(&mut s, h);
+            }
+            let b = if k == FPS / 2 { platform_api::Buttons::A.0 } else { 0 };
+            FrameInput { pressed: b, buttons: b, ..Default::default() }
         } else if let Some((k, c, v)) =
             crawl.and_then(|(a, c, v)| Some((f.checked_sub(a)?, c, v))).filter(|t| t.0 < SLY2_CRAWL_WINDOW)
         {
@@ -2673,6 +2792,11 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
         st.ms.push(t.elapsed().as_secs_f64() * 1000.0);
         st.hashes.push(s.state_hash());
         let at = f as f32 / FPS as f32;
+        if f % (10 * FPS) == 0
+            && let Some(what) = sly2_purchase(&mut s)
+        {
+            journal.push(format!("{at:.1} s: {what}"));
+        }
         if let Some(m) = &s.message {
             journal.push(format!("{at:.1} s: message {m}"));
             st.failure = Some(m.clone());
@@ -2709,7 +2833,10 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             let here = visited_by_row.remove(&row).unwrap_or_default();
             visited_by_row.insert(last_row, core::mem::replace(&mut visited, here));
             last_row = row;
-            placed_here = false;
+            // Sent here for a task whose row this is: no walking from the door (it led straight back out through the
+            // door's volume: m3_recon's 95349 by the arrival point, and the interior's tasks were left in the hub).
+            placed_here = core::mem::take(&mut traveling);
+            seen_errors = Seen::default();
         }
         let task = sly2_jobs(&s).and_then(|j| j.current);
         // The current job by name, and whether its last task is done (a load rebuilds the graph and its indices).
@@ -2718,6 +2845,17 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             let d = &j.graph.jobs[j.job?];
             Some((d.name.clone(), d.last.is_some_and(|l| j.states[l] >= state::DONE || j.current == Some(l))))
         });
+        let tally = {
+            let n = job_now.as_ref().map(|x| x.0.clone());
+            let k = tallies.iter().position(|(m, _)| *m == n).unwrap_or_else(|| {
+                tallies.push((n, JobTally::default()));
+                tallies.len() - 1
+            });
+            tallies[k].1.seconds += 1.0 / FPS as f32;
+            tallies[k].1.rows.extend(row);
+            tallies[k].1.count(&s, &mut seen_errors);
+            k
+        };
         if job_now.as_ref().map(|x| &x.0) != last_job_seen.as_ref().map(|x| &x.0) {
             // Looked up again in this world's graph when it has the job (the frame that closed it).
             let again = last_job_seen.as_ref().and_then(|(n, _)| {
@@ -2757,7 +2895,10 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                 journal.push(format!("{at:.1} s: following (the stall timer waits)"));
                 in_follow = true;
             }
-            since = 0.0;
+            followed.1 = if followed.0 == task { followed.1 + 1 } else { 0 };
+            followed.0 = task;
+            // One that leads nowhere is a stall like any other (m6_carmelita stood for an hour).
+            since = if followed.1 >= SLY2_FOLLOW_MAX * FPS { since + 1.0 / FPS as f32 } else { 0.0 };
         } else if (s.waits_on_ending_clip() || task.is_some_and(|t| sly2_sequence_sets(&s, t)))
             && !task.is_some_and(|t| {
                 sly2_jobs(&s)
@@ -2800,13 +2941,25 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                     let on = j.states[t] == state::AVAILABLE && j.graph.tasks[t].counts_done;
                     return Some(core::iter::once(t).chain(succ.filter(|_| on)).collect::<Vec<usize>>());
                 }
-                Some(succ.collect())
+                // Then the job's other open tasks, done in any order (2197 to 2207, the six spices: none follows another).
+                let job = j.graph.tasks[t].job;
+                let mut all: Vec<usize> = succ.collect();
+                let others = (0..j.states.len()).filter(|&k| {
+                    k != t && job.is_some() && j.graph.tasks[k].job == job && j.states[k] == state::AVAILABLE
+                });
+                for k in others {
+                    if !all.contains(&k) {
+                        all.push(k);
+                    }
+                }
+                Some(all)
             });
             // What names a target first (volumes, exits, spots), then what its scripts ask for (props, creatures,
             // doors), so a walk on to a successor's volume comes before leaving by a door.
             let mut did = None;
             let target = target.unwrap_or_default();
             // While following (a current task already done by play), no play: only the walk on to the next task.
+            let following = following && followed.1 < SLY2_FOLLOW_MAX * FPS;
             let playable: &[usize] = if following { &[] } else { &target };
             attack_visit = None;
             for &k in playable {
@@ -2821,10 +2974,32 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                 for &k in playable {
                     if let Some(what) = sly2_travel_for(&mut s, k) {
                         traveled_for = Some(k);
+                        traveling = true;
                         did = Some((k, what));
                         break;
                     }
                 }
+            }
+            // A treasure to carry (m3_waterbug): the player takes it from its stand, goes to the world of the stand
+            // that asks for the task, and puts it down there.
+            if did.is_none()
+                && task.is_some_and(|t| playable.first() == Some(&t))
+                && let Some((h, what)) = sly2_treasure_play(&s, playable)
+            {
+                traveling = what.starts_with("used door");
+                stand_use = Some((f + 1, h));
+                did = Some((playable[0], what));
+            }
+            // A barrel to leave somewhere (m3_tntbarrel's grinder): the player gets into one, takes it there, gets
+            // out and away. The task need not be current: getting out of the barrel in the volume makes it so (task
+            // event 27).
+            if did.is_none()
+                && let Some((t, (b, v))) = playable.iter().find_map(|&t| Some((t, sly2_barrel_target(&s, t)?)))
+            {
+                let g = s.game.as_ref();
+                let ids = g.map(|g| (g.world.sly2_id(b), g.world.sly2_id(v)));
+                barrel_play = Some((f + 1, b, v, None));
+                did = Some((t, format!("took barrel {:?} into volume {:?}", ids.map(|i| i.0), ids.map(|i| i.1))));
             }
             // A guard holding the task's item in its pocket: Sly picks its pocket (pickpocket-and-pickups.md 5).
             if did.is_none() {
@@ -2908,7 +3083,22 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                 }
             }
             if did.is_none() {
-                for &k in playable {
+                // A current task that counts as done while available has nothing left to ask for: its successors' props
+                // come before any door of the job (m1_recon's 1788: the vent 120985 asks for 1789).
+                let done_already =
+                    |k: &usize| task == Some(*k) && sly2_jobs(&s).is_some_and(|j| j.graph.tasks[*k].counts_done);
+                let mut order = playable.to_vec();
+                order.sort_by_key(done_already);
+                for k in order {
+                    // The first task of another job starts at its marker: what its scripts name comes after that (the
+                    // ruby's mount 97818 takes no hit before 2287 is done).
+                    let marked = sly2_jobs(&s).is_some_and(|j| {
+                        let d = &j.graph.tasks[k];
+                        d.marker.is_some() && j.current != Some(k) && d.job != j.job
+                    });
+                    if marked {
+                        continue;
+                    }
                     let Some(id) = sly2_jobs(&s).map(|j| j.graph.tasks[k].id) else { continue };
                     if let Some(what) = sly2_play_by_script(&mut s, id, &mut visited, &mut attack_target) {
                         did = Some((k, what));
@@ -2929,8 +3119,16 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             // chopper attacked as a prop, before the route drove the turret) counts as a stall after
             // SLY2_PLAY_REPEATS.
             if let Some((k, what)) = &did {
+                // A turret's target may take hundreds of hits (the dam 97628: 400): while they land, it is progress.
+                let hits = match attack_target.and_then(|h| s.game.as_ref()?.world.behavior(h)) {
+                    Some(engine::behavior::Behavior::Sly2Prop(p)) if what.starts_with("aiming the turret") => {
+                        p.hits_taken
+                    }
+                    _ => 0,
+                };
                 let n = repeats.entry((*k, what.clone())).or_insert(0u32);
-                *n += 1;
+                *n = if hits > turret_hits { 0 } else { *n + 1 };
+                turret_hits = hits;
                 if *n > SLY2_PLAY_REPEATS {
                     journal.push(format!("{at:.1} s: the same play {SLY2_PLAY_REPEATS} times, no progress: {what}"));
                     did = None;
@@ -2939,9 +3137,15 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             if let Some((k, what)) = did {
                 journal.push(format!("{at:.1} s: played for {}: {what}", name(&s, Some(k))));
                 played += 1;
+                tallies[tally].1.played += 1;
                 hold_until = f + 2 * FPS;
                 placed_here |= what.contains("placed in it");
-                if what.starts_with("tossing") || what.starts_with("crawling") || what.starts_with("picking") {
+                if what.starts_with("tossing")
+                    || what.starts_with("crawling")
+                    || what.starts_with("picking")
+                    || stand_use.is_some_and(|u| u.0 == f + 1)
+                    || barrel_play.is_some_and(|u| u.0 == f + 1)
+                {
                     hold_until = f + 1;
                 }
                 if what.starts_with("photographed") {
@@ -2994,6 +3198,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                         }
                     }
                     let g = s.game.as_mut().unwrap();
+                    let seen = |k: usize| reminded.get(&k).copied().unwrap_or(0);
                     // Done, then (as the player reaching the next task's marker would) its first available successor
                     // current when the done task stays current.
                     let r = engine::game::sly2_jobs::with(&mut g.world, |j, _| {
@@ -3001,7 +3206,8 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                         // script and nothing naming it: m2_steal_tuxedo's 2040, a hint): only the walk to the next
                         // task's marker is stood in for.
                         let d = &j.graph.tasks[t];
-                        let reminder = d.succ.is_empty() && (d.job.is_none() || (d.script.is_none() && !named_any));
+                        let reminder = d.succ.is_empty()
+                            && (d.job.is_none() || (d.script.is_none() && !named_any && seen(t) < SLY2_REMINDERS));
                         let was_done = j.states[t] >= state::DONE || reminder;
                         let ok = was_done || j.request(t, state::DONE, true);
                         // A reminder stays as it is; the next task is any available job task.
@@ -3025,7 +3231,8 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                                             d.script.is_some() || !d.succ.is_empty()
                                         };
                                         (0..j.states.len())
-                                            .find(|&k| k != t && open(&k) && leads(k) && j.graph.tasks[k].job == job)
+                                            .filter(|&k| k != t && open(&k) && leads(k) && j.graph.tasks[k].job == job)
+                                            .min_by_key(|&k| seen(k))
                                     })
                                     .or_else(|| (0..j.states.len()).find(|k| *k != t && open(k) && in_job(k)))
                                     .or_else(|| succ.iter().copied().find(open))
@@ -3034,14 +3241,21 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                         if let Some(k) = next {
                             j.request_current(k, true);
                         }
-                        (ok, was_done, next.map(|k| j.graph.tasks[k].name.clone()))
+                        let unmarked = next.is_some_and(|k| j.graph.tasks[k].marker.is_none());
+                        (ok, was_done, next.map(|k| j.graph.tasks[k].name.clone()), unmarked)
                     });
-                    let (ok, was_done, next) = r.unwrap_or((false, false, None));
+                    let (ok, was_done, next, unmarked) = r.unwrap_or((false, false, None, false));
+                    *reminded.entry(t).or_insert(0) += 1;
+                    if unmarked {
+                        tallies[tally].1.started.extend(next.clone());
+                    }
                     if was_done {
                         advanced += 1;
+                        tallies[tally].1.advanced += 1;
                         journal.push(format!("{at:.1} s: done by play; next made current: {next:?}"));
                     } else {
                         forced += 1;
+                        tallies[tally].1.forced.push(name(&s, Some(t)));
                         journal.push(format!("{at:.1} s: forced done: {ok}; next made current: {next:?}"));
                     }
                     // Only a task with no successors ends the world's play: then the player leaves by an exit.
@@ -3063,7 +3277,13 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                         Some(k) => {
                             let n = name(&s, Some(k));
                             let g = s.game.as_mut().unwrap();
-                            engine::game::sly2_jobs::with(&mut g.world, |j, _| j.request_current(k, true));
+                            let unmarked = engine::game::sly2_jobs::with(&mut g.world, |j, _| {
+                                j.request_current(k, true);
+                                j.graph.tasks[k].marker.is_none()
+                            });
+                            if unmarked == Some(true) {
+                                tallies[tally].1.started.push(n.clone());
+                            }
                             journal.push(format!("{at:.1} s: no current task; started {n} (its marker not reached)"));
                         }
                         None => {
@@ -3099,6 +3319,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                                 let g = s.game.as_mut().unwrap();
                                 engine::game::sly2_jobs::with(&mut g.world, |j, _| j.request_current(k, true));
                                 forced += 1;
+                                tallies[tally].1.forced.push(format!("start of {n}"));
                                 journal.push(format!("{at:.1} s: forced start of the locked graph's head {n}"));
                             } else if !sly2_take_exit(&mut s, &mut journal, at, &episodes_ended) {
                                 journal.push(format!("{at:.1} s: no current task, none available, no exit"));
@@ -3115,6 +3336,22 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
     journal.push(format!(
         "jobs done {jobs_done:?}, tasks forced {forced}, played for {played}, done by play then advanced {advanced}"
     ));
+    for (n, t) in &tallies {
+        journal.push(format!(
+            "tally {}: {:.0} s in rows {:?}, finished {}, played for {}, advanced {}, started {:?}, forced {:?}, script errors {:?}, unhandled actions {:?}",
+            n.as_deref().unwrap_or("(no job)"),
+            t.seconds,
+            t.rows,
+            n.as_ref().is_some_and(|n| jobs_done.contains(n)),
+            t.played,
+            t.advanced,
+            t.started,
+            t.forced,
+            t.errors,
+            t.unhandled
+        ));
+    }
+    st.script_errors = tallies.iter().flat_map(|(_, t)| t.errors.values()).map(|&n| u64::from(n)).sum();
     findings.insert(
         0,
         format!(
@@ -3342,6 +3579,9 @@ fn sly2_play_by_script(
         })
     {
         engine::gang::toggle_binocucom(&mut g.world, p, false);
+        // A picture that did not count (a talk was on: m6_recon's third map) is taken again.
+        let w = &g.world;
+        visited.retain(|&h| w.class(h) != Some(game::sly2::photo::CLASS));
         return Some("opened the binocucom (photo targets wait)".into());
     }
     // A task starting at a checkpoint elsewhere: a sequence whose script sends the player there (fires a door at that
@@ -3408,10 +3648,18 @@ fn sly2_play_by_script(
             return sly2_enter_volume(s, h).map(|w| format!("{w}, whose script drives sequence {q}"));
         }
     }
-    let scripted = sly2_scripted_for(s, id);
+    let mut scripted = sly2_scripted_for(s, id);
     let g = s.game.as_ref()?;
     let w = &g.world;
     let me = w.position(w.player?)?;
+    // From a turret also the props whose own events ask for the task (m3_turret's dam 97628 asks for 2284).
+    if sly2_driven_turret(s).is_some() {
+        scripted.extend(w.handles().filter(|&h| {
+            w.in_world(h)
+                && matches!(w.behavior(h), Some(Behavior::Sly2Prop(p)) if p.events.iter().flat_map(|e| &e.items)
+                    .any(|i| matches!(i, engine::behavior::sly2_props::Item::Task(t, _) if *t == id)))
+        }));
+    }
     // A prop a declared custom property ties to the task first (m2_boardroom_brawl: of the desks 91471, the copy
     // whose placement 108360 sets its 1799 to 1589 holds the code; the others' scripts only name 1589 for a hint).
     let tied = |h: engine::object::Handle| {
@@ -4143,6 +4391,121 @@ fn sly2_travel_for(s: &mut Sly2, t: usize) -> Option<String> {
     Some(format!("left by exit {id} to row {row} (from row {here}), where the task is"))
 }
 
+/// The barrel to take for task `t` and the volume to leave it in: an active hiding barrel (class 88), and a trigger
+/// volume of this world that the task's script names and that counts only barrels (2273: 95742).
+fn sly2_barrel_target(s: &Sly2, t: usize) -> Option<(engine::object::Handle, engine::object::Handle)> {
+    let g = s.game.as_ref()?;
+    let w = &g.world;
+    let task = w.handle(sly2_jobs(s)?.graph.tasks[t].slot)?;
+    let p = g.scripts()?.program();
+    let m = usize::try_from(w.module(task)).ok()?;
+    let text: String = p.definitions(m).iter().map(|&(_, n)| format!("{}", p.display(n))).collect();
+    let class = engine::behavior::sly2_world::BARREL_CLASS;
+    let volume = w.handles().find(|&h| {
+        matches!(w.class(h), Some(24 | 25))
+            && w.in_world(h)
+            && w.options(h).is_some_and(|o| o.shorts(433).any(|c| c == class))
+            && w.sly2_id(h).is_some_and(|id| names_literal(&text, &id.to_string()))
+    })?;
+    let barrel = w.slots_of_class(class).iter().filter_map(|&x| w.handle(x)).find(|&h| w.is_active(h))?;
+    Some((barrel, volume))
+}
+
+/// The barrel play, frame `k`: beside the barrel, Circle (in), into the volume with it, Circle (out), and back to
+/// where the player was, away from the blast.
+fn sly2_barrel_input(
+    s: &mut Sly2,
+    k: u32,
+    barrel: engine::object::Handle,
+    volume: engine::object::Handle,
+    from: &mut Option<[f32; 3]>,
+) -> FrameInput {
+    match k {
+        0 => {
+            *from = s.game.as_ref().and_then(|g| g.world.position(g.world.player?));
+            sly2_stand_by(s, barrel);
+        }
+        90 => {
+            // On the floor of the volume nearest its edge: a barrel is left at the grinder's rim, not over it.
+            if let Some(g) = s.game.as_mut()
+                && let Some((m, lo, hi)) = engine::behavior::sly2_props::volume_box(&g.world, volume)
+            {
+                let q = g.systems.physics.queries();
+                let at = (0..81).filter_map(|i| {
+                    let (u, v) = ((i % 9) as f32 / 4.0 - 1.0, (i / 9) as f32 / 4.0 - 1.0);
+                    let mid = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5];
+                    let half = [(hi[0] - lo[0]) * 0.45, (hi[1] - lo[1]) * 0.45];
+                    let top = m.transform_point([mid[0] + half[0] * u, mid[1] + half[1] * v, hi[2]]);
+                    Some((u * u + v * v, q.ground(&g.world, top, hi[2] - lo[2] + 50.0)?.0))
+                });
+                if let Some((_, t)) = at.max_by(|a, b| a.0.total_cmp(&b.0)) {
+                    g.systems.player.place(&mut g.world, engine::math::Affine { t, ..engine::math::Affine::IDENTITY });
+                }
+            }
+        }
+        170 => {
+            if let (Some(g), Some(t)) = (s.game.as_mut(), *from) {
+                g.systems.player.place(&mut g.world, engine::math::Affine { t, ..engine::math::Affine::IDENTITY });
+            }
+        }
+        _ => {}
+    }
+    let b = if matches!(k, 30 | 150) { platform_api::Buttons::A.0 } else { 0 };
+    FrameInput { pressed: b, buttons: b, ..Default::default() }
+}
+
+/// What the player does with a treasure for one of `tasks`: takes one from a stand of this world, carries it to the
+/// stand that asks for the task, or goes to the door that takes it to another world. Gives the stand or door to use.
+fn sly2_treasure_play(s: &Sly2, tasks: &[usize]) -> Option<(engine::object::Handle, String)> {
+    use engine::behavior::sly2_treasure as treasure;
+    use engine::object::Arg;
+    let g = s.game.as_ref()?;
+    let w = &g.world;
+    let j = w.sly2.as_deref()?.jobs.as_deref()?;
+    let job = &j.graph.jobs[j.job?];
+    let me = w.player?;
+    let ids: Vec<i32> = tasks.iter().map(|&t| j.graph.tasks[t].id).collect();
+    let stands = || {
+        let slots = w.slots_of_class(treasure::STAND_CLASS).iter();
+        slots.filter_map(|&x| w.handle(x)).filter(|&h| treasure::usable(w, h, me))
+    };
+    let Some(ident) = treasure::carried(w, me) else {
+        let h = stands().next()?;
+        return Some((h, format!("took treasure {:?} from its stand", treasure::held(w, h))));
+    };
+    let asks = |h: engine::object::Handle| {
+        w.sly2.as_deref().is_some_and(|l| {
+            l.actions.iter().any(|a| {
+                Some(a.0) == w.slot(h)
+                    && a.1 == engine::behavior::sly2_commands::SPOT_TASK
+                    && matches!(a.2.first(), Some(Arg::Int(n)) if ids.contains(n))
+            })
+        })
+    };
+    if let Some(h) = stands().find(|&h| asks(h)) {
+        return Some((h, format!("put treasure {ident} on stand {:?}", w.sly2_id(h))));
+    }
+    // By a door of this world whose own script sends the character to an arrival point the job's script allows (it
+    // ends the job for the others: 2187, door 97572, arrival point 397).
+    let p = g.scripts()?.program();
+    let texts = |h: engine::object::Handle, event: u32| -> Vec<String> {
+        let m = w.module(h);
+        let defs = if m >= 0 { p.definitions(m as usize) } else { Default::default() };
+        defs.iter().filter(|&&(e, _)| e == event).map(|&(_, n)| format!("{}", p.display(n))).collect()
+    };
+    let job = texts(w.handle(job.slot)?, 17).concat();
+    let away: Vec<i32> = j.exits.iter().filter(|e| e.row.is_some_and(|r| r != j.row)).map(|e| e.id).collect();
+    let door = w.slots_of_class(35).iter().filter_map(|&x| w.handle(x)).filter(|&h| w.in_world(h)).find(|&h| {
+        let sequence = w.options(h).and_then(|o| o.i32(1070)).and_then(|q| w.find_sly2_id(q, Some(h)));
+        let text = sequence.map(|q| texts(q, 4).concat()).unwrap_or_default();
+        away.iter().any(|&e| names_literal(&text, &e.to_string()))
+            && text
+                .split(|c: char| !c.is_ascii_digit())
+                .any(|n| n.len() >= 3 && names_literal(&text, n) && names_literal(&job, n))
+    })?;
+    Some((door, format!("used door {:?}, carrying treasure {ident}", w.sly2_id(door))))
+}
+
 /// A guard in the world, not knocked out, whose pocket holds a task item for task `id` (the item's or its placement's
 /// option 906).
 fn sly2_pocket_target(s: &Sly2, id: i32) -> Option<engine::object::Handle> {
@@ -4459,16 +4822,23 @@ fn sly2_follow(s: &mut Sly2, f: u32, trail: &mut Vec<[f32; 3]>) -> bool {
 /// An escort (guards.md 4.4, m1_neela's chase): while a character walks a list as an escort, the played character is
 /// kept inside its view volume, on a floor, at least [`SLY2_ESCORT_NEAR`] from it (not hitting it), with no pad input.
 /// No path-finding: it is placed.
-fn sly2_escort(s: &mut Sly2, f: u32) -> bool {
+fn sly2_escort(s: &mut Sly2, f: u32, trail: &mut Vec<[f32; 3]>) -> bool {
     use engine::behavior::Behavior;
     let Some(g) = s.game.as_mut() else { return false };
     let w = &g.world;
     let who = w
         .handles()
         .find(|&h| w.in_world(h) && matches!(w.behavior(h), Some(Behavior::Sly2Guard(gd)) if gd.escort.is_some()));
-    let Some(who) = who else { return false };
+    let Some(who) = who else {
+        trail.clear();
+        return false;
+    };
     let Some(Behavior::Sly2Guard(gd)) = w.behavior(who) else { return true };
     let Some(at) = w.position(who) else { return true };
+    // Where it has been: footing too narrow for the grid below (the spire tops Neyla 97594 hops over in 60243).
+    if trail.last().is_none_or(|l| d2(*l, at) >= SLY2_TRAIL_STEP * SLY2_TRAIL_STEP) {
+        trail.push(at);
+    }
     let Some((m, lo, hi)) = gd.view.and_then(|v| engine::behavior::sly2_props::volume_box(w, v)) else { return true };
     let q = g.systems.physics.queries();
     // The point of a volume nearest the character that has a floor on its level, at least SLY2_ESCORT_NEAR from it,
@@ -4480,6 +4850,7 @@ fn sly2_escort(s: &mut Sly2, f: u32) -> bool {
                 let top = m.transform_point([lo[0] + (hi[0] - lo[0]) * u, lo[1] + (hi[1] - lo[1]) * v, hi[2]]);
                 q.ground(w, top, hi[2] - lo[2]).map(|x| x.0)
             })
+            .chain(trail.iter().filter_map(|p| q.ground(w, [p[0], p[1], p[2] + 50.0], 100.0).map(|x| x.0)))
             .filter(|&p| {
                 let c = [p[0], p[1], p[2] + engine::behavior::sly2_sensors::CHARACTER_CENTRE];
                 engine::behavior::sly2_props::in_volume(&(m, lo, hi), c)

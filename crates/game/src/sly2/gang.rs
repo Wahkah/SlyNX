@@ -25,14 +25,14 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use engine::behavior::Behavior;
+use engine::behavior::{Behavior, sly2_treasure, sly2_world};
 use engine::collision::world::{CollisionWorld, QueryFilter, Shape};
 use engine::collision::{BodyId, TriMesh};
 use engine::game::systems::{CollisionQueries, FrameInput, PlayerSystem, StepInfo};
 use engine::gang::{
     Character, Entry, Gang, GangEvent, GangInput, GangWorld, Hit, Purse, Shared, Target, TargetKind, Who, button,
 };
-use engine::object::Handle;
+use engine::object::{Handle, OptionValue};
 use engine::world::Notice;
 use engine::world::World;
 use formats::collision::{CollisionMesh, CollisionTree, CollisionTriangle};
@@ -62,6 +62,29 @@ pub const GUARD_HIT: f32 = 1.0;
 /// How close the played character must come to spilled coins to collect them. *Placeholder* until the coins are
 /// launched as pickups (`gang::pocket::give`).
 pub const COLLECT_REACH: f32 = 150.0;
+
+impl GangPlayer {
+    /// The barrel the played character is in goes with him (interactables.md 5), and guards don't see him while he
+    /// stands still in it. Circle again gets him out; so does the barrel being knocked over or taken away. *Stand-in*:
+    /// he moves as he walks (the barrel's own movement and its jumps in and out are not played), and leaves it where
+    /// he stands.
+    fn step_barrel(&mut self, world: &mut World, me: Handle) {
+        use engine::world::shared::Hiding;
+        let Some((h, was)) = self.barrel else { return };
+        let inside = matches!(world.behavior(h), Some(Behavior::Sly2Barrel(b)) if b.holder == Some(me));
+        let Some(p) = world.position(me).filter(|_| inside && world.is_active(h)) else {
+            self.barrel = None;
+            world.shared.player.hiding = Hiding::None;
+            return;
+        };
+        let mut to = world.world_transform(h).unwrap_or(Affine::IDENTITY);
+        to.t = p;
+        world.set_world_transform(h, to);
+        let still = dist(p, was) < 1.0;
+        world.shared.player.hiding = if still { Hiding::Basket } else { Hiding::None };
+        self.barrel = Some((h, p));
+    }
+}
 
 /// Crawl spaces (interactables.md 9), their script events (crawl started, ended) and task events (26, 27).
 const CRAWL_CLASS: i16 = 27;
@@ -296,8 +319,12 @@ pub struct GangPlayer {
     /// The crawl space the played character crawls in, and whether it has been covered by it yet
     /// (interactables.md 9).
     crawl: Option<(Handle, bool)>,
+    /// The hiding barrel the played character is in, and where he was a frame ago.
+    barrel: Option<(Handle, [f32; 3])>,
     /// Seconds each member still flashes after a hit, taking no further damage (characters.md 2), by member.
     flashing: [f32; 3],
+    /// The health last written to each member's option 727: another value there was set by a script.
+    health_shown: [f32; 3],
     /// The props a thrown Bentley has hit in his current flight.
     toss_hits: Vec<Handle>,
     /// The object the played character rides (script ID 710), where it was last frame, and its collision bodies.
@@ -326,6 +353,10 @@ pub fn put_member(gang: &mut engine::gang::Gang, class: i16, to: Affine) {
     }
 }
 
+/// A character's most and current health (script IDs 380 and 381 on classes 52 to 54).
+const MAX_HEALTH: u16 = 726;
+const HEALTH: u16 = 727;
+
 impl GangPlayer {
     /// The gang with the executable's shared values, moving through `collision`, starting near `start`.
     pub fn new(shared: Option<Shared>, collision: CollisionWorld, start: Option<[f32; 3]>) -> GangPlayer {
@@ -341,6 +372,8 @@ impl GangPlayer {
             carried: None,
             flashing: [0.0; 3],
             crawl: None,
+            barrel: None,
+            health_shown: [0.0; 3],
             toss_hits: Vec::new(),
             ride: None,
         }
@@ -420,13 +453,31 @@ impl GangPlayer {
         self.gang.as_ref().map(|g| g.player)
     }
 
-    fn write_back(&self, world: &mut World) {
+    /// Takes over the health scripts have set (option 727, script ID 381: jobs refill Bentley and Murray).
+    fn read_health(&mut self, world: &World) {
+        let Some(g) = self.gang.as_mut() else { return };
+        for c in &mut g.members {
+            let i = c.who.index();
+            let set = self.handles[i].and_then(|h| world.options(h)).and_then(|o| o.f32(HEALTH));
+            if let Some(v) = set.filter(|&v| v != self.health_shown[i]) {
+                c.health.value = v.clamp(0.0, c.health.capacity);
+            }
+        }
+    }
+
+    fn write_back(&mut self, world: &mut World) {
         let Some(g) = self.gang.as_ref() else { return };
         for c in &g.members {
             let Some(h) = self.handles[c.who.index()] else { continue };
             let (s, co) = (engine::math::sin(c.yaw), engine::math::cos(c.yaw));
             let t = Affine { cols: [[co, s, 0.0], [-s, co, 0.0], [0.0, 0.0, 1.0]], t: c.position };
             world.set_world_transform(h, t);
+            // The health scripts ask for (missions: "if he is alive").
+            if let Some(o) = world.options_mut(h) {
+                o.set(MAX_HEALTH, OptionValue::Float(c.health.capacity));
+                o.set(HEALTH, OptionValue::Float(c.health.value));
+                self.health_shown[c.who.index()] = c.health.value;
+            }
             // Gang hook: the canes and the throw marker by the character's state (characters.md 9.3.1).
             let hiding = c.who == g.player && world.shared.player.hiding != engine::world::shared::Hiding::None;
             engine::gang::parts::update(world, h, c, hiding);
@@ -481,6 +532,7 @@ impl PlayerSystem for GangPlayer {
         // Vehicles hook: while the player drives a machine the gang gets an idle pad.
         let idle = FrameInput::default();
         let input = if world.shared.driving.is_some() { &idle } else { input };
+        self.read_health(world);
         self.ride(world);
         let ridden = self.ride.as_ref().map(|r| r.support);
         let Some(gang) = self.gang.as_mut() else { return };
@@ -545,6 +597,20 @@ impl PlayerSystem for GangPlayer {
             let Some(p) = world.position(h).filter(|&p| dist(p, at) <= TARGET_RANGE) else { continue };
             targets.push(Target { id: h.index(), position: p, yaw: 0.0, kind: TargetKind::Interactable });
         }
+        // Treasure stands (class 37) with something to put down or take (`behavior::sly2_treasure`).
+        if let Some(me) = world.player {
+            for &s in world.slots_of_class(sly2_treasure::STAND_CLASS) {
+                let Some(h) = world.handle(s).filter(|&h| sly2_treasure::offered(world, h, me)) else { continue };
+                let Some(p) = world.position(h).filter(|&p| dist(p, at) <= TARGET_RANGE) else { continue };
+                targets.push(Target { id: h.index(), position: p, yaw: 0.0, kind: TargetKind::Interactable });
+            }
+        }
+        // Hiding barrels (class 88, interactables.md 5): Circle near one gets in.
+        for &s in world.slots_of_class(sly2_world::BARREL_CLASS) {
+            let Some(h) = world.handle(s).filter(|&h| world.is_active(h)) else { continue };
+            let Some(p) = world.position(h).filter(|&p| dist(p, at) <= TARGET_RANGE) else { continue };
+            targets.push(Target { id: h.index(), position: p, yaw: 0.0, kind: TargetKind::Interactable });
+        }
         // Crawl spaces (class 27 and derived, interactables.md 9): Circle near one starts the crawl.
         for &s in world.slots_of_class(CRAWL_CLASS) {
             let Some(h) = world.handle(s).filter(|&h| world.in_world(h)) else { continue };
@@ -577,6 +643,8 @@ impl PlayerSystem for GangPlayer {
             }
         }
         let mut events = Vec::new();
+        // Who was hit: a hit makes the character drop the treasure he carries (pickpocket-and-pickups.md 7).
+        let mut struck = Vec::new();
         let world_hits = core::mem::take(&mut world.shared.gang_hits);
         if let Some(who) = self.gang.as_ref().map(|g| g.player) {
             let gang = self.gang.as_mut().unwrap();
@@ -594,6 +662,7 @@ impl PlayerSystem for GangPlayer {
                 {
                     c.hit(&consts, &h, &gw, &mut events);
                     flashing[who.index()] = FLASH_TIME;
+                    struck.extend(player);
                 }
             }
             // Hits from the world (lasers): on whichever member they reached.
@@ -616,8 +685,12 @@ impl PlayerSystem for GangPlayer {
                 {
                     c.hit(&consts, &h, &gw, &mut events);
                     flashing[member.index()] = FLASH_TIME;
+                    struck.push(wh.target);
                 }
             }
+        }
+        for h in struck {
+            sly2_treasure::lose(world, h);
         }
         let gang = self.gang.as_mut().unwrap();
         if step.game_dt > 0.0 {
@@ -656,8 +729,20 @@ impl PlayerSystem for GangPlayer {
                 }
                 GangEvent::Interact(id) => {
                     // An interaction spot runs its "used by" routine with the character using it.
-                    if let Some(h) = world.handle(id).filter(|&h| world.class(h) == Some(SPOT_CLASS)) {
+                    if let Some(h) = world
+                        .handle(id)
+                        .filter(|&h| matches!(world.class(h), Some(SPOT_CLASS | sly2_treasure::STAND_CLASS)))
+                    {
                         engine::behavior::sly2_commands::use_spot(world, h, Some(me));
+                    }
+                    // A hiding barrel: in, or out of the one he is in (`step_barrel`).
+                    if let Some(h) = world.handle(self.barrel.map_or(id, |b| b.0.index()))
+                        && world.class(h) == Some(sly2_world::BARREL_CLASS)
+                    {
+                        let who = self.barrel.is_none().then_some(me);
+                        if sly2_world::barrel_hold(world, h, who) {
+                            self.barrel = who.map(|_| (h, at));
+                        }
                     }
                     // A crawl space: the crawl starts (crouching in), script event 5 on it and task event 26 with it
                     // (interactables.md 9).
@@ -796,6 +881,7 @@ impl PlayerSystem for GangPlayer {
                 c.power.value = c.power.max;
             }
         }
+        self.step_barrel(world, me);
         // The crawl ends when the character is no longer covered (nothing over it within CRAWL_COVER) and so has room
         // to stand: script event 6 on the crawl space and task event 27 (interactables.md 9). The crawl's own states
         // (7 crouching in, 8 standing up) and its movement are the gang's and are not played: the character moves as

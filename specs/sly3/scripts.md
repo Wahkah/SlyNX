@@ -383,6 +383,97 @@ holds in Sly 3:
 A port should resolve a placement's OID to its copy's root for scripts. If a copy root and an ordinary object
 answer to the same OID, the search order of operation 118 decides, as in Sly 2 [R].
 
+### 5.1 Options and methods that scripts use often [D for the counts]
+
+A count of the script modules of the six episodes gives 573 different IDs up to 1,815 that scripts read, set or call. The other
+specs describe most of the frequent ones where they belong. This table has the frequent ones that no other section names by
+script ID. "Uses" is the number of different modules, summed over the episodes. "On" is the kind of object; the number in
+brackets is the stream option. The meaning comes from the handler or field [X] and from the matching Sly 2 option [R], unless
+marked [I].
+
+**Copies and general objects**
+
+| Script ID | On | Uses | Kind | Meaning |
+|---:|---|---:|---|---|
+| 1208 | placement (1284) | 123 | read | the copy that is out at the moment, or null. Unlike 1207 ([guards.md](guards.md)) it never makes one |
+| 1207, 1210, 1211 | placement | 57, 53, 98 | methods | get a copy, unlock it, give it back ([guards.md](guards.md)) |
+| 195 | any solid (78) | 67 | write | its turning speed, a vector; 194 is the moving speed |
+| 185 | any solid (71) | 36 | write | true: locks are ignored [R]. Scenes set it on characters that they move themselves |
+| 131 | any solid (57) | 45 | method, seconds | fade it out over this time and then take it away |
+| 133, 134 | any solid (59, 60) | 33, 10 | write | the fade in and out times used when it appears or goes [I for the split] |
+| 212, 213 | any solid (88, 89) | 60, 10 | methods | start a rumble pattern for this object's player; stop it [I] |
+| 383 | character (256) | 188 | method, (part, flag) | the part that the loose, simulated pieces (tail, hair, cloth) are measured from. When it changes, their points are carried over. Looks only [I for the names] |
+| 946 | character (945) | 59 | read | the character's own aiming or view camera object, or null [I] |
+| 943, 1072 to 1079 | character (942) and its pad | 9 | read | 943 is the player's pad. On it 1072 and 1073 are the left stick's y and x, −1 to 1; 1079 is a method "is this button held", with a mask |
+| 388 | controllable object (261) | 23 | read, write | its present forward speed. The class decides the option: 1636 for the truck, 1717 for a biplane |
+
+**State machines and clips**
+
+| Script ID | On | Uses | Kind | Meaning |
+|---:|---|---:|---|---|
+| 529 | state machine (416) | 157 | write | go to this state **by the normal way**: through the transition clips. 532 jumps |
+| 532 | state machine (419) | 32 | read, write | the present state; a write sets it at once [I for the write] |
+| 534 | state machine (421) | 14 | write | the playing speed of its clips |
+| 229 | playback (115, 126) | 8 | write | the playing speed of this one clip; 0 stops it in place |
+
+**Guards**
+
+| Script ID | On | Uses | Kind | Meaning |
+|---:|---|---:|---|---|
+| 392, 393 | guard (265, 266) | 35, 36 | method (action), method | add one attack to those he chooses from; empty that list. Boss fights empty it and refill it per phase |
+| 394 | guard (267) | 35 | method (kinds, clip, flags) | the clip for these situations ([guards.md](guards.md)) |
+| 406 | guard (279) | 35 | read, write | his target; null: none |
+| 407, 408 | guard (280, 281) | 19, 9 | method (class or object, state), method | add something he may detect; take it out again |
+| 412 | guard (285) | 12 | method (class) | never choose a target of this class. Room for 5 |
+| 435 | guard (308) | 35 | write | false: he cannot be a target of the player's locks and pickpocketing [I]. The scenes set it with 425 and 951 |
+| 445 | guard (318) | 9 | method (list, list) | hands two lists of objects to his reaction [I] |
+| 449 | guard (322) | 9 | write | true: more prizes may be taken from him [R] |
+| 457, 458 | guard, detector (330, 331; 393, 394) | 34, 22 | write | 457: he always sees his target; 458: he sees nothing. If both are set, he sees nothing [I for both] |
+| 421, 482 | guard (294, 355) | 12, 12 | read, write | how many coins fall when he is knocked out (−1: half of his normal number); how much charm the drop is worth [R] |
+| 463 | guard (336) | 10 | method (list) | true while he is carrying out this list of guard commands |
+
+**Characters**
+
+| Script ID | On | Uses | Kind | Meaning |
+|---:|---|---:|---|---|
+| 776 | character (773) | 24 | method (object or null) | the object his hands are fixed to in a "use" action; null lets go |
+| 830, 831 | character (759, 760) | 17, 5 | write | turn towards this object; how strongly [I] |
+| 842 | character (776) | 19 | read | the thing he carries or has thrown last [I]; the scenes take it away when they start |
+| 878 | character (816) | 18 | read | the gadget he is using, or null [I]; the scenes end it with 963 or 42 |
+| 963 | gadget (962) | 18 | method | end the gadget's action now |
+| 850 | character (786) | 12 | method (state) | go to this movement state at once: 0 standing, 4 leaving through the safehouse |
+| 852 | character (789) | 13 | method (kind) | put loot of this kind on his back; −1 takes it away |
+| 858 | character (795) | 20 | write | true: no guard sees him [R]. Scenes set it together with 951 |
+| 859 | character (796) | 16 | read | false while he may not be given to the player [I] |
+| 466 | companion, guard (768, 339) | 15 | method (object, offset) | walk with this object, at this offset from it; null: stop |
+| 1117 | Murray (1152) | 13 | write | the object he carries, given to him or taken from him by the script; null puts him back to empty hands |
+
+**Shots, breakables, sounds and the rest**
+
+| Script ID | On | Uses | Kind | Meaning |
+|---:|---|---:|---|---|
+| 543 | shot (433) | 26 | method, seconds | end in this time |
+| 544 | shot (434) | 33 | method | end now, with its explosion and hit |
+| 549 | shot (439), launcher's shot (1203) | 38 | write | the amount of its hit |
+| 605 | launcher (517) | 9 | write | three coefficients: the lead time as a function of the distance; 606 its limits |
+| 1105 | breakable (1126) | 30 | read | who hit it last |
+| 1111 | breakable (1145) | 30 | method, 0 or more values | act as if it had been hit; it goes through the same steps as a real hit |
+| 973 | loot, pickup (973, 1263) | 8 | read, write | which kind of loot it is |
+| 522 | place for a guard (407) | 14 | write | whether this place may be used [I] |
+| 615 | gadget slot (533) | 11 | read | the gadget in it, −1 for none |
+| 283 | speech (146) | 33 | method (−1: any) | true while a line is being spoken |
+| 272 | sound (135) | 12 | method | stop it. On a screen object (1218) 272 starts the clip for a state |
+| 278 | sound (141) | 8 | method (near, far) | the distances of its fall-off |
+| 245 | camera (170) | 60 | method, strength | jolt the camera; 0.5 and 1 are usual |
+| 328 | camera (198) | 10 | method (place, radius) | true if this ball is in view |
+| 759 | the camera (1465) | 12 | method (axis, value, −1) | feed one of the free camera's inputs |
+| 1279 | task and job (1396, 1375) | 22 | read | true while it is the current one |
+| 1394 | place of choice (1518) | 11 | method (list) | which choices are open |
+
+**Still unnamed.** Another 260 IDs are used by one to seven modules each and are not listed by script ID anywhere in these
+specs. Most are described under their stream option in the spec of their class, because the class map (section 5) gives the
+option for a script ID.
+
 ## 6. Events
 
 As Sly 2 section 6, with new tables [X]:
@@ -509,39 +600,43 @@ in section 9.
 | `0x20` | 564 | a **label**; does nothing when reached (7.3) [X] |
 | `0x21` | 315 | go to a label of this script (7.3) [X] |
 | `0x22` | 5,950 | place the target on an object, or start an interaction (7.3) [X] |
-| `0x26`, `0x28` | 46, 15 | move a character along its path |
+| `0x26` | 46 | a climbing character moves along its pole, pipe or rope to the point nearest an object (7.3c) [X] |
+| `0x28` | 15 | give a character a gadget action on an object (7.3c) [X, I] |
 | `0x29` | 1,114 | set the target character's interaction object |
-| `0x2A`, `0x2C` | 40, 137 | (character interactions) |
+| `0x2A` to `0x2D` | 40, 16, 137, 16 | throw, touch, hold or let go, put down (7.3c) [X, R] |
 | `0x2F` | 15,281 | wait a random time between a minimum and a maximum |
 | `0x30` | 5,135 | walk a character toward an object until within a radius |
-| `0x31` | 1,136 | (a run flag) |
+| `0x31`, `0x32` | 1,136, 65 | set, clear a flag of the run that the walking commands read (7.3c) [X, R] |
 | `0x33`, `0x34` | 955, 348 | a character's movement step along a path or to an object's aim point |
 | `0x36` | 1,962 | move a character to an object, or where it stands |
 | `0x38`, `0x39` | 5,083, 4,545 | add an object to the world, remove it (fading in or out) |
-| `0x3A` to `0x3D` | 130, 146, 77, 70 | (object state switches) |
+| `0x3A`, `0x3B` | 132, 149 | show, hide one part of an object (7.3c) [X] |
+| `0x3C`, `0x3D` | 93, 99 | switch the solids of one part of an object on, off (7.3c) [X] |
+| `0x3E` | 66 | take every object of a class out of the world (7.3c) [X] |
 | `0x3F` | 957 | jolt the camera (waits 0.5 s) |
-| `0x40`, `0x41` | 711, 440 | (a timed effect); a character command |
-| `0x43` | 987 | (meaning not established) |
-| `0x44` | 15 | (meaning not established) |
+| `0x40`, `0x41` | 715, 469 | rumble the controller; set off an effect (7.3c) [X] |
+| `0x43` | 987 | play a sound on an object (7.2a) [X] |
+| `0x44` | 15 | stop that sound (7.3c) [X] |
 | `0x45` | 23,653 | a camera key: the camera moves from key to key; when the script goes on is in 7.3 [X] |
 | `0x46`, `0x47` | 278, 278 | open, close the binocucom |
 | `0x4A` | 648 | binocucom camera targets |
-| `0x4E` | 35 | show a button prompt and wait for the buttons |
+| `0x4E` | 35 | wait for a press of one of the named buttons; it draws nothing itself (7.3c) [X] |
 | `0x52` | 12,729 | play a dialogue line (line list, quiet flag, sound source, fall-off start and end, volume) |
 | `0x53`, `0x54` | 49, 2,011 | stop the dialogue; clear the subtitle |
 | `0x55`, `0x56` | 4,222, 3,998 | hold, release a character's talk effects |
-| `0x57`, `0x58` | 135, 680 | (meaning not established) |
+| `0x57`, `0x58`, `0x5B` | 135, 680, 170 | the dance: its state, one beat, wait for a music time (7.3c) [X, R] |
 | `0x59`, `0x5A` | 155, 27 | push, pop a music track |
 | `0x5F` | 1,169 | wait until no dialogue line is playing |
 | `0x60`, `0x61` | 1,133, 424 | show, clear a hint |
 | `0x62`, `0x63` | 2,441, 353 | give a guard commands |
 | `0x68` | 472 | fire an exit |
 | `0x69` | 360 | put the player back at the nearest mission waypoint (7.3) [X, partly I] |
-| `0x6A`, `0x6B` | 79, 95 | (meaning not established) |
+| `0x6A` | 79 | a movement of the player character's own set (7.3c) [X, partly I] |
+| `0x6B` | 97 | give an object a hit (7.3c) [X] |
 | `0x6C` | 172 | show a menu of dialogue choices and go to the label of the one chosen (7.3) [X] |
 | `0x6E` | 41 | close the target character's binocucom |
 | `0x6F`, `0x70` | 955, 878 | take, release an instance of a placement |
-| `0x75`, `0x76`, `0x77` | 378, 1,331, 1,476 | (meaning not established); (meaning not established); turn a character to face an object |
+| `0x75`, `0x76`, `0x77` | 389, 1,347, 1,476 | attach an object to another; hold or free an object (7.3c) [X]; turn a character to face an object |
 
 The example dialogue command of section 8 shows the arguments of `0x52`.
 
@@ -640,6 +735,67 @@ waits until the segment retracts.
 
 *Interpretation:* `0x69` **returns the player to the nearest suitable mission waypoint**. It is a reset used after
 falls and failed sections [I]. The record field names are not established.
+
+### 7.3c The remaining commands in use [X]
+
+Read from the command switch (`0x00326650`) and from the table that decides when a waiting command is over
+(`0x00326810`). "Waits" means: when the command's wait flag is set. The target is the runner's target character. Words
+are in the order of the arguments.
+
+| ID | Arguments | What it does | Over when |
+|---|---|---|---|
+| `0x1C` | screen object (class 158), kind | shows a wipe (9904 in every use). Kind 1 is skipped while a certain flag of the game state is set | the wipe is over |
+| `0x23` | — | cuts the camera: no blend to the next view [R] | at once |
+| `0x26` | object, distance | the target, while on a pole, pipe or rope, moves along it to the point nearest the object | he is within the distance, measured along the curve |
+| `0x28` | object, gadget (class 148) | the target uses that gadget on the object. −1 as object: with no object [I for "uses"] | no such action is running |
+| `0x2A` | object, place | the object fades in within 0.25 s in the target's hands and he throws it to the place [I for the throw; R] | his interaction is over |
+| `0x2B` | object | interaction 9 with the object; −1 ends it | his interaction is over |
+| `0x2C` | object | ends his reach and holds the object; −1 lets go of what he holds [R] | at once |
+| `0x2D` | object | reaches for the object and puts down there what he holds [R] | the reach is over |
+| `0x31`, `0x32` | — | set, clear the run's flag. While it is set, characters walk without avoiding others [R] | at once |
+| `0x35` | object, a number, distance | only for a target in interaction 8: he is steered to the object | he is within the distance, height ignored |
+| `0x37` | object, a, b | launches the target in a jump to the object. a shapes the arc, b is his own control in the air [R] | no jump is under way |
+| `0x3A`, `0x3B` | object, part | shows, hides the meshes with that part ID. −1 as object: the object of the lookup scope | at once |
+| `0x3C`, `0x3D` | object, part | the same for the part's contact shapes | at once |
+| `0x3E` | class | takes every object of the class out of the world | at once |
+| `0x40` | seconds, pattern | rumbles the first controller | the seconds have passed |
+| `0x41` | object, second object, scale | an effect object (class 45) is set off; any other object bursts. The second object is where it comes from | at once |
+| `0x42` | object, second object, value | sets how far a character's eyes are closed: 0 open [R] | at once |
+| `0x44` | sound | stops the sound the runner keeps, if it is this one; −1: any | at once |
+| `0x4B` | value | the zoom of the runner's binocucom | the zoom is close to the value |
+| `0x4D` | object (class 50) | changes who is on the binocucom's screen, only while it is open | the binocucom is open again |
+| `0x4E` | buttons, object (class 49) or −1 | below | below |
+| `0x4F` | state | nothing: only a wait | the target's movement state has this number |
+| `0x50` | — | shows the title | it is gone |
+| `0x51` | object (class 49) | nothing: only a wait | neither player controls the object |
+| `0x57` | state 0, 1 or 2 | the dance's state, with the beats that follow it as prompts | at once |
+| `0x58` | music time, button | one beat of the dance | the music has reached the time |
+| `0x5B` | music time | nothing: only a wait | the music has reached the time |
+| `0x5C` | object, state, clip, snap | Murray (class 53) holds an object up: his state 6. The object's machine and his own go to the state; −1: neither | he is in state 6 and his machine has reached the state |
+| `0x5D` | — | only a wait, for Bentley (class 54) | he is in state 8, setting a bomb [I] |
+| `0x5E` | — | the same | he is no longer in state 8 |
+| `0x6A` | movement ID | frees the player's lock of this runner and sets a movement of the target. −1: none | the movement is over [I] |
+| `0x6B` | object, kind, amount, flag, attacker | gives the object a hit, exactly as a contact would; −1 as attacker: the script | at once |
+| `0x6D` | — | the Guru (class 55) lets go of his mount, if he has one [I] | at once |
+| `0x72` | placement | gives the placement's present instance back, so that the placement no longer holds it | at once |
+| `0x73` | 0 or 1 | clears the dialogue menu: its three buttons stay without a line | a choice is made; with 1 also when the time is up [I] |
+| `0x74` | object, flag | Bentley takes out his ability 13 and aims it at the object | he has used it, or 10 s have passed |
+| `0x75` | object, new parent or −1, flags | attaches the object to the parent. −1 frees it. 3 keeps its place in the world [I] | at once |
+| `0x76` | object, linear, angular, contact mode, bits | below | at once |
+
+- **`0x4E`** is a wait, not a drawing. It is over as soon as any one of the named buttons is newly pressed. The press is
+  used up. With a class-49 object, its controller is read, otherwise the first player's. The low bits `0xF0` of the mask
+  are stored in a global word while it waits, and nothing was found that reads it. So the text on screen comes from a hint
+  or a dialogue line of the script. Masks on the disc: 2048, 512 (L3 in the training) and 240 (any of the four action
+  buttons, for the contest of [missions.md](missions.md) 9.8). [D]
+- **`0x76`, hold or free.** Linear and angular are the two constraints of the shared physics options (33 and 34): 0
+  free, 1 held; −1 leaves the value. The contact mode is script ID 387, −1 leaves it. The bits: 1 and 2 set and clear
+  script ID 951 (the object ignores hits), 4 and 8 set and clear script ID 389 (it is hit but loses nothing), 16 stops
+  it (velocity and spin 0). So `(26, 1, −1, −1, 16)` stops Murray and holds him where he stands, and `(26, 0, −1, −1, 0)`
+  frees him. [D for the uses, I for "ignores hits"]
+- **Counts** (all copies in all worlds; group copies repeat) [D]: `0x2B` 16, `0x37` 38, `0x42` 220, `0x44` 15, `0x4B` 78,
+  `0x4D` 49, `0x4F` 83, `0x50` 5, `0x5C` 28, `0x5D` and `0x5E` 22 each, `0x6D` 38, `0x72` 49, `0x73` 12, `0x74` 4. The dance
+  is one script, 2464 in Venice.
 
 ### 7.2a Commands `0x2E` and `0x43` [X; R for argument names]
 
@@ -771,10 +927,6 @@ scripts with 196,663 commands.
   their option classes are known).
 - The six game operations whose argument rules changed from Sly 2 (4.2): whether their meanings changed too.
 - The event type codes; what the game passes to event 28's and event 32's handlers whose parameter counts differ.
-- The commands marked "not established" in 7.2, and the rarer commands (uses in brackets) [D]: `0x1C` (77),
-  `0x23` (91; cut the camera [R]), `0x2B` (16), `0x2D` (16), `0x2E` (50), `0x32` (65), `0x35` (74), `0x37` (38),
-  `0x3E` (66), `0x42` (13; close or open a character's eyes [R]), `0x44` (15), `0x4B` (78; binocucom zoom [R]),
-  `0x4D` (49; who is on the binocucom screen [R]), `0x4F` (59), `0x50` (5; show the title and wait [R]), `0x51`
-  (67), `0x5B` to `0x5E` (170, 28, 22, 22), `0x6D` (38), `0x72` (49), `0x73` (12), `0x74` (4). Never used: `0x25`,
-  `0x27`, `0x48`, `0x49`, `0x4C`, `0x64` to `0x67`, `0x71`.
+- The finer points marked [I] in 7.3c. Never used on the disc: `0x25`, `0x27`,
+  `0x48`, `0x49`, `0x4C`, `0x64` to `0x67`, `0x71`.
 - Whether Sly 3's option lookup on duplicate entries is still the binary search of Sly 2 (assumed).

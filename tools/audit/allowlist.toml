@@ -80,3 +80,15 @@ check  = "similarity"
 path   = "crates/engine/src/world/shared.rs"
 match  = "*/ps2-iop/src/core.rs"
 reason = "Token-shape match only. The shared regions are struct field lists and a `Default` impl that sets each field to `Vec::new()`, `BTreeMap::new()`, `None` or `0`, the standard Rust way to write a hand-made default. Every field name differs (the world's per-frame hook queues such as task_requests and sly3_hits against an emulator's IOP state such as scratchpad and servers), as do the types and the domain; no identifier, comment or value sequence is shared. Reviewed 2026-11-26."
+
+[[allow]]
+check  = "similarity"
+path   = "crates/game/tests/smoke_run/mod.rs"
+match  = "*/ps2-gs/src/widescreen.rs"
+reason = "Token-shape match only. The shared fingerprints are generic iterator chains and closures spread over a very large test file; the code on the two sides has unrelated purposes and names, and the comparison found no copying. The file is to be split. Reviewed 2026-12-23."
+
+[[allow]]
+check  = "similarity"
+path   = "crates/game/tests/smoke_run/mod.rs"
+match  = "*/ps2-gs/src/batch.rs"
+reason = "Token-shape match only. The shared fingerprints are generic iterator chains and closures spread over a very large test file; the code on the two sides has unrelated purposes and names, and the comparison found no copying. The file is to be split. Reviewed 2026-12-23."

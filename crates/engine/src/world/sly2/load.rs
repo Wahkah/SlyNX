@@ -146,6 +146,7 @@ impl Sly2Level {
             starters: alloc::collections::BTreeMap::new(),
             hold_bentley: false,
             play_as: None,
+            treasures: Default::default(),
             puts: Vec::new(),
             pads: Default::default(),
             velocities: Default::default(),

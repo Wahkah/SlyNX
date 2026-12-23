@@ -346,7 +346,7 @@ others staggered across the range by distance rank.
 | 13 | Boss of world 38: section 8.3 |
 | 14 | Never fades, no fling; follows scripts as an ally |
 | 15 | Twelve placed in world 25 [D]; buoyancy 2 and viscosity 3 (options 134, 135 [D]) |
-| 17, 18 | Part of the world-28 minigame: a spawner (class 104) keeps a kill goal of 50 within 90 s, respawning up to 2 at a time [R]; see minigames.md |
+| 17, 18 | Part of the world-28 minigame: a spawner (class 104) keeps a kill goal of 50 within 90 s, respawning up to 2 at a time [R]; see [minigames.md](minigames.md) section 14 |
 | 19 | Rhythm boss: beats of 60 frames, 8 beats per measure, measures of 8 s [R]; see minigames.md |
 | 74, 75 | Final boss; its part takes 16 hits (option 1148 [D]) |
 

@@ -200,6 +200,11 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
         self.menus.slots = gang.get_mut(who).map_or([None; 3], |c| c.slots.0);
     }
 
+    /// The gadgets' table (names, prices, episodes), from the player's executable.
+    pub fn shop_items(&self) -> Option<&engine::gang::ItemTable> {
+        self.items.as_ref()
+    }
+
     /// Opens the shop on its Buy page.
     pub fn open_shop(&mut self) {
         let rows = self.shop_rows(Page::Buy);

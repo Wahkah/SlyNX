@@ -673,6 +673,19 @@ For m1_turf_war: 1826 `t1_chalktalk2` is current (state 1) when v_ext loads, so 
   for the next battle). Its "no enemies left" step then sets alarm 139255 on the **current task's** script, which
   between battles is 2142's own task, and 2142 does not wait on 139255. So the stray alarm does nothing. When the
   next battle starts, its first tick spawns before it tests for an empty field, so the battle does not end at once.
+- **The arena of each battle** [D: `v_ext_turf_war` modules 5 to 12]. Each battle has two boxes that count class 60, Carmelita:
+
+  | Battle | Centre | Inner box | Outer box |
+  |---|---|---:|---:|
+  | 2151 | (−10177, 4001) | 140662 | 139346 |
+  | 2155 | (3071, 3328) | 140664 | 139351 |
+  | 2159 | (8958, 4854) | 140666 | 139356 |
+  | 2163 | (−10177, 4001) | 140668 | 139361 |
+
+  - The inner box is 6,100 to each side, the outer one 10,000; both 5,000 up and down from z 2303.
+  - **Inside the inner box** the living enemies get Carmelita as their target (2656), and the outer box is put in the world.
+  - **Leaving the inner box** gives them the boss (the copy from 139253) as their target again (2657), and a warning line is spoken (2661).
+  - **Leaving the outer box fails the job**, with line 1711.
 - **What ends 2142:** command lists given to the guards set its alarms. List **2144**, given to Carmelita's copy
   139252, is:
   1. go to 140657 at 40;
@@ -1366,21 +1379,18 @@ where marked]:
 
     | Source | Kind | Amount |
     |---|---|---:|
-    | an enemy crew's shot (`ground_flower_throw_ammo`, `knife_ammo`: no 438 or 439, so the projectile defaults) | `0x100` | 10 |
-    | the boss's shots (`gooball_ammo`, `voicestream_ammo`: 438 = `0x200`, default amount) | `0x200` | 10 |
     | a crate, bridge, gondola or police boat he runs into | `0x200` | 10 |
     | the boss boat's mine and shocker | `0x200` | 10 |
 
-    - Only kinds `0x100` and `0x200` are accepted (option 53), so the crew shot's own contact part (`0x1000`, 5) does
-      nothing. The defaults, `0x100` and 10, are set at `0x0014BFE0`.
+    - Only kinds `0x100` and `0x200` are accepted (option 53).
+    - Correction: the crews and the boss do not shoot in this chase, see **The enemy boats, complete** below.
     - **The amount is not scaled by the difficulty help.** The scaling applies to a target of class 49, and the
       target here is the boat 139806, class 47 (`0x00172268`).
-    - Which of the two shots a crew fires was not traced; the amount is the same.
   - **Firing:** the boat takes an instance of projectile placement **150052** (`v_boat_player_missile`, class
     89) with script ID 825. It calls 2749 / 2748 on the art script 139819 for the heat counter [I: the overheat
     gauge]. The rest of the firing code was not decoded here.
 - **Enemy boats** (`v_boat_enemy`, class-111 body 150654, module 0) [D]:
-  - health 100 (s2415 / s2416, settable through custom method 1941);
+  - health 100 in the module (s2415 / s2416), but script 2337 sets it to **40 to 60** at the start (custom method 1941);
   - on event 19 (hit by a projectile), when the projectile is class 89 its damage (549) is subtracted, and the
     health bar (screen object, 1153) is updated;
   - at 0 the enemy's crew object is re-parented and hidden, and 150681 (the sinking / defeat object) is placed
@@ -1429,7 +1439,7 @@ where marked]:
     once. *Interpretation:* an enemy boat gets event 5 when it is defeated [I: the raise was not found in the
     enemy module itself]. Lines 1089 and 1090 are chosen by how many of the three enemy tasks are still at
     state 1 (2340's module: 0 left or 1 left).
-- **Enemy boats:** health 100 and damage per player missile 1, so 100 hits; the defeat object 150681 is placed
+- **Enemy boats:** damage per player missile is 1, so 40 to 60 hits (correction, below); the defeat object 150681 is placed
   at 150682 (v_boat_enemy module, above).
 - **The owner that carries the boat** [D]:
   - The boat's owner is **139840** (class 47, `v_canal_rig`). Script 2336 applies the clip **139836** with flags
@@ -1451,10 +1461,63 @@ where marked]:
   139848** in `v_canal_canal_chase`. Their binds attach override modules 5, 6 and 7 and set 2736 (2330, the
   health-bar screen object), 2738 (139853, 139852, 139851, the bar's part) and 2737 (150689, 150687, 150685).
   Those last three are placements inside `v_boat_enemy` of **`ecto_swarmer` guards (class 58), the crews**,
-  each bound with an option-8 property. The copies are removed at the start (option 27 on the placement); which
-  script adds them was not found.
-- **Still open:** the camera during the chase, the enemies' own movement, how the crew shoots at the player and how much of the hull (939 / 940)
-  a hit takes, and what raises event 5 on a defeated enemy, which the override modules 5 to 7 need.
+  each bound with an option-8 property. The copies are removed at the start (option 27 on the placement); script
+  2337 adds them.
+- **The enemy boats, complete** [D: script 2337 and its module, v_macro 79]. This answers what was open here.
+  - **Appearing.** Script 2337 runs from the start of the minigame until the end. When it starts it puts the three boats in
+    the world and fills their three bars. Each boat's health becomes **60 − 20 × h**, with h the difficulty help of 0 to 1
+    (built-in 107). Each boat gets its crew member.
+  - **Moving.** Each boat hangs on its own carrier, which is moved by its own looping clip along its own lane of the canal:
+
+    | Placement | Carrier | Clip | Length |
+    |---|---|---|---:|
+    | 139842 | 139843 | 139844 | 95.78 s |
+    | 139845 | 139846 | 139847 | 95.92 s |
+    | 139848 | 139849 | 139850 | 95.72 s |
+
+  - **Keeping the distance.** Every 0.2 s the script looks at the boats that are still there, in the order of the table. The first
+    should be **1,800** in front of the player's carrier 139840, the second **2,600**, the third **3,300**. When a boat is sunk, the
+    others move up in this order. With d the distance between the two carriers and t = (d − wanted) ÷ 800, kept from −1 to 1, the rate of
+    the boat's clip is **1 − 0.75·t + 0.25·t²**: 1 at the right distance, 0.5 when it is 800 too far, 2 when it is 800 too near.
+  - **No shooting.** The crew member is held in place and plays the loop 56517, which contains no shot. The attacks of its template reach
+    800 at most and the boats stay further away [I for the conclusion]. So the player is hurt only by what he runs into.
+  - **Sinking.** While health is left, the module cancels each hit (1110 = 1). The hit that takes the last health is not cancelled, so it
+    breaks the boat like any object of class 111, and that raises **event 5** for the override modules 5 to 7.
+  - **Jumping** at the ramps: triggers 139802, 139805 and 150109 are for these three boats. They make a boat jump as it enters.
+- **The obstacles** [D]. About 170 placements in `v_canal_canal_chase` hang under the holder 139809.
+  - **Which ones are there.** On the first try the job's method 2698 takes away 139795 to 139805, near the start, so
+    that the talk is not disturbed. On a retry it takes away only 139795 to 139802. It also puts the box 139808 at (0, −43720, 0), half size 2904,
+    in the world. When the player's boat enters it, one round later, 2699 brings the removed ones back.
+  - **Being hit.** Running into a crate, a bridge, a gondola or a police boat gives the player's boat a hit of `0x200`, 10. A shot breaks a wooden
+    crate and a gondola. A metal crate or a bridge refuses it.
+  - **Hanging crates** (`v_canal_box_metal_hanging`) hang on a rope; their method 2739 lets them fall after the delay 2740 and
+    puts them back after 2741.
+  - The two signs at an intersection turn with triggers 149768 and 149773. Decoration.
+- **The camera** [D]: the camera zone **149999**, 12-cornered, about 7,919 to each side, hangs on the player's carrier 139840 and so goes with
+  him. Its values: 225 = 3; 205 = −100; 206 = (−600, 1, 0); 208 = (0, 0.25, 0); 210 = (300, 0.5, 0); 213 = −0.5; 218 = 0.25 to 0.25,
+  0.5; 230 = 100; 241 = 0.8; 228 and 231 on. After option 242 comes a second set: 241 = 1; 206 = (−450, 1, 0); 210 = (350, 0.5, 0); 213 = −0.75; 221 = 0.0925 to
+  0.0925 ([options-by-class.md](options-by-class.md) 2.1).
+- **Losing**: script 2338 stops the enemies' hits, stops 2336 and runs the slow-motion end 2339.
+
+**The boss boat of 2485, complete** [D: `v_boat_lion_boss` module 0, `v_canal_heist` 1 to 11, scripts 150827, 150829, 150831]
+
+- **Health 150 − 75 × h²**, set by script 2482; one missile takes 1. His carrier keeps 2,200 in front of the player. The clip of the
+  carrier is 87.95 s long.
+- **He has one mode at a time.** Boxes along the canal change it when his boat enters them:
+
+  | Mode | Script | What he does | Boxes |
+  |---|---|---|---|
+  | singing (at the start) | 150827 | loops clip 145458; harmless | 150800, 150802, 150806, 150808 |
+  | shockers | 150829 | plays clip 145460 (1.0 s) again and again; after each one a shocker is dropped, in turn of the two kinds 147877 and 147878 | 150804, 150810, 150814 |
+  | mines | 150831 | plays 145464 (1.0 s) once, then 145462 (0.3 s) again and again; after each one a mine is dropped | 150798, 150812, 150816 |
+
+  A change sets alarm 152284 in the running script; it ends after its present clip, and the new one starts.
+- **Mine** 145355: let go at the stern with the boat's place; sideways speed random from −100 to 100, spin about x and y random from −3 to 3 rad/s,
+  gravity −2500. It goes away after 10 s. Touching it gives the player's boat `0x200`, 10. A missile's hit is refused.
+- **Shocker** 145391: gets **0.45 of the speed of the player's carrier**, along the canal, gravity −2500; it goes away after 10 s. Its electric
+  arc 145415 looks for the player's boat (139806). Touching it gives `0x200`, 10 and ends the shocker.
+- At a tenth of his health script 2479 speaks a line. His health reaching 0 breaks the boat, as with the enemies.
+- Octavio and the driver are guards that are only held in the boat and posed. He fires no shots here.
 
 **Back-filling prerequisites: on every request, not on the restore** [X]:
 
@@ -1983,18 +2046,57 @@ All five triggers count only Sly (480 = 24) and request "done" through option 48
 
 - Every 1.5 s, if fewer scorpions than the limit are alive, one more is released. Restarting a stage from its
   checkpoint puts 8 out at once, at points drawn from the 20 listed (120513 to 120532).
-- A scorpion defeated while it carries the clip 120559 was scooped up. A red one (template group 120560) then
-  counts; another colour gives a spoken "wrong kind" line and counts nothing. *Interpretation:* the clip plays when
-  the truck's flip throws it into the bed [I].
+- **Scooped up or run over** is decided by the part of the truck that hits. The scoop at the back (contact part 124951, about
+  625 behind the middle and at the height of the bed) hits with kind **`0x40000`**. The hull and the four wheels hit with
+  `0x400`. All have amount 10. The job's scorpions play clip 120559 for `0x40000` and clip 124822 for `0x400`, both 1.75 s. The
+  scoop comes down to the ground only when the truck's nose goes up, which is what the flip is for [I].
+- A scorpion defeated while it plays 120559 was scooped up. A red one (kind 120560) then counts; another colour (kind 126496)
+  gives a spoken "wrong kind" line and counts nothing.
 - A scorpion defeated without it, while the truck is upright, was run over: it cools the tyres by 32 (red) or 16.
+- Every scorpion is given the truck as its target when it is released. The small ones die from any hit of the truck. Their
+  other options are those of a normal guard template (`o_scorpion`, class 58, gravity −3000).
 - **Tyres**: a value that starts at the truck's full health. Each 0.1 s, on its wheels, it falls by 0.7 − 0.25·d, or
   rises by 3 while the truck stands in water. Below 15 % a warning is spoken (2697). At 0 the tyres burst, the
-  truck's top speed drops from 3500 and 2500 to 300 and 100, and the job fails (script 2699) with a message for the
+  truck's top speeds (forward, reverse) drop from 3500 and 2500 to 300 and 100, and the job fails (script 2699) with a message for the
   stage.
-- **The e-brake flip** works at most every 0.75 s and only on the wheels; the sideways and upward speed it gives is
-  0.4 and 0.35 of the forward speed, taken as at least 200. Off its wheels, the same button only plays a clip.
+- **The e-brake flip** is on **R1** (pad bit `0x08`, a press counts for 0.1 s). It works at most every 0.75 s and only while
+  the truck is upright (the height part of its up direction is above 0). Correction: the first number is not a sideways speed.
+  With v the forward speed, taken as at least 200 either way:
+  - the forward speed becomes **0.4 × v**, and **0.35 × |v|** is added to the upward speed;
+  - the turning speed about the sideways axis grows by **4 × v ÷ top speed** rad/s, so the truck tips over its nose or its
+    tail;
+  - sound 779. Above 1750 a line is spoken.
+
+  When the truck is not upright, the same button plays the righting clip (machine 120635 to state 120636) and sound 780.
 - **Class 81** is the vehicle; its driving rules are in [vehicles-and-minigames.md](vehicles-and-minigames.md) 7.1.1. Class 160
   (2698) is the counter on screen, with 20 marks; the load shown in the bed 120534 changes at 5, 10 and 15.
+
+- **How the tyres burst**: one wheel after another, 0.25 s apart, from wheel 0. Its radius drops from 320 to 80, its mesh
+  is swapped and its glow goes out. Before that the glow of all four fades in with the share of the heat used up. Restarting a
+  stage puts everything back.
+- **The camera zone** while Murray drives is the object 124909 (class 14); its distance value is −1900, and −4000 when the tyres have burst
+  (script ID 337) [I for "distance"].
+
+**The scenes, step by step.** Times are from the start of each script.
+
+- **2708, the arrival.** Drill 120587 starts in its open state, the guards 120610 to 120612 are released.
+  1. From 7.0 s (hook 120592) the truck drives itself: gravity (0, 0, −2000), target 120613, arrival distance 1000, wanted
+     speed = its top speed, driving mode 2.
+  2. After Murray's shout the time scale goes to 0.5. During the cut (hook 120599) the truck is put at **(−7263, 4227, 570)**, rotation (0,
+     2.3, −17) degrees, velocity **(4089, −1252, 660)**, spin 0. So the flight does not depend on how the jump began.
+  3. When the truck enters trigger 121589 ((−8292, 4901, 1622), half size 2542) the gravity goes back to −4500 and the wanted
+     speed to 0.75 of the top speed. When it enters 121590 ((276, 1261, 0), half size 877) the driving mode is 0: it stops. The
+     script then waits 1 s, puts the time scale back to 1 and places the truck at 120604.
+  4. After a restart from the checkpoint the truck stands at the place at once.
+- **2711, the first drill.** Sly goes to the lever, 120587's machine goes to 120622 and the talk explains the controls. At
+  its end the hunt starts with stage 2712 and the truck becomes the player's (its mode 1, tyres cold).
+- **2716, up the tower.** The hunt stops and the truck is taken away from the player. If it lies on its side outside the
+  water, it is righted first. After a restart the stage is prepared as for 2720.
+- **2719, the draining.** Sly uses the lever 120640 at the top, the drill goes down and the puddle goes. The hunt starts with stage 2720.
+- **2722, the release.** Every guard is taken out of the world. The truck then drives itself backwards to 120668 at −700
+  (mode 3), stops, and the bed empties. Four giant scorpions are released, 120670 three times and 120671 once, each with its
+  own guard commands (2723 to 2726). The truck then drives to 120669 at 1200 (mode 2). The breakable wall 120648 at (4394, 14875,
+  511) is opened by the task's own state.
 
 ### 9.6 `m2_shaman` 2663, the Guru, world 8
 
@@ -2018,13 +2120,24 @@ All five triggers count only Sly (480 = 24) and request "done" through option 48
   refused. The guard is defeated by the same blow. If the drill names a second object, that object must also have
   health.
 - After the first, second and third drill a line tells how many are left.
+- **The gate 120492** at (7006, 5274, 2919) and **the generator 120500** at (−8677, 9147, 762) accept only kind `0x200`. That
+  is the hit of a ridden guard who runs into something ([guards.md](guards.md) 4d). The object that hit must be a guard with
+  state test 65 true **and test 3 false**, and the task must be current. For the generator the player must also have health. Any
+  other hit is refused. The drills test only 65.
+- **The guard of the gate, 120464,** loses no health while he is in the world (script ID 389 on). If he is defeated anyway, for
+  example by a fall, the job fails (message 2232). He first follows the guard commands 2665, then 2666, as the talk goes on.
+- **While he waits for the Guru** nothing else is required: getting on is the general rule of [guards.md](guards.md) 4d.1. Task
+  event 26 (the ride begins) gives the spoken hint once.
+- **2667, transforming**: the gadget 34973 is one of the Guru's own (class 148, group `shaman`). Task event 89 is raised when a
+  character uses a gadget; the task is done when that gadget is 34973.
+- **The end**: the generator's third accepted hit breaks it, and its broken event completes 2690.
 - During the job the ordinary guard groups 46466, 15726 and 46839 are removed and the job's own groups (120460,
   120461) are put in; in game modes 1 and 2, groups 15152 and 51011 are removed too.
 
 ### 9.7 `m2_claw` 2623, Sly works the claw and Murray pumps, world 10
 
-The controlled object is the claw 120352's driver (object 2004 of group `o_claw_machine`). The stick turns and
-extends the arm, one button drops, closes and opens the claw, another throws. Murray is moved by scripts only.
+The controlled object is the claw 120352's driver (object 2004 of group `o_claw_machine`). Murray is moved by scripts only.
+Its exact rules are in **The claw machine**, below.
 
 | Task | What the player does | Completed by |
 |---|---|---|
@@ -2055,10 +2168,59 @@ extends the arm, one button drops, closes and opens the claw, another throws. Mu
   property 2363; they look worse at 60 % and at 30 %. Guards aim at a station that still stands, chosen at random.
   The sum of both is shown on screen 2626. When it reaches 0 the job fails (1961). It also fails if Murray is hurt
   (1942).
-- **Reach of the claw**, in degrees: −60 to 60, 200 to 320, 570 to 690 for the three sections (rest angle 35, 260,
+- **Reach of the claw** along its rail: −60 to 60, 200 to 320, 570 to 690 for the three sections (rest place 35, 260,
   630); while Murray is being carried, from the start of the old range to the end of the new one. In the tutorial
-  −30 to 45.
+  −30 to 45. Correction: these are not degrees. They are places on the rail, see below.
 - If the player has thrown nothing at a guard after 60 s of section 1, hint 1991 is shown for 30 s.
+
+**The claw machine** [D: its module and those of its group]
+
+- **The rail.** The machine rides on a closed rail round the arena. The rail is a clip, 128544, of 1000.17 units that carries
+  the machine; its place on the rail is the clip's time. Some places: 0 → (0, 9800), 35 → (−2046, 9608), 60 → (−3456, 9189),
+  260 → (−9802, 73), 320 → (−9190, −3390), 570 → (2680, −7587), 630 → (5438, −5376), 690 → (7586, −2579), 940 → (3450, 9087). A
+  range that starts below 0 wraps: −60 is 940.17. The machine always faces the nearest point of the inner curve 128546, heading
+  only.
+- **Left and right** move it on the rail. The step per frame grows by 1.0 × stick × frame time, up to **0.8 per frame**. A stick
+  inside 0.2 counts as centred; then the step falls to 0 at 10 per second. Turning the stick over starts again from 0.
+- **Forward and back** move the claw out and in. The step per frame grows by 100 × stick × frame time, up to **15 per frame**,
+  and falls at 200 per second. The reach is kept from **500 to 1985**; it starts at 1414.
+- **The arm** is two bars of 1000 each. With reach R, the first bar's pitch is −arccos(R ÷ 2000), the second's the opposite. So the
+  claw stays at one height while it goes out and in.
+- **Cross picks up and lets go.** A press counts for 0.25 s.
+
+  | State | What happens | Goes on when |
+  |---|---|---|
+  | 0 open | the arm is up, both pitches lowered by 15° | Cross → 1 |
+  | 1 going down | the 15° are taken back at 75° per second (0.2 s), then the claw closes (machine 125424 to state 13758) | the claw is closed → 2 |
+  | 2 going up | 15° again at 75° per second | nothing caught → 5; else → 3 |
+  | 3 holding | — | Cross, or the thing is gone → 5; Square, Circle or Triangle → 4 |
+  | 5 letting go | the claw opens (state 13759) and drops what it holds | open → 0 |
+  | 4 throwing | the clip 125409 plays; once more than 0.1 s of it has played, the claw goes to state 120357 | open again → 0 |
+
+- **What it catches**: the first object of class 58 (guards), 111 (rocks, drums), 53 (Murray) or 89 (bombs) that enters the box at
+  the claw, 400 × 400 and 375 high, below its middle. Not a guard whose state test 7 is true [I: defeated], and not Murray except while
+  he may be carried. What it holds is moved to the claw's middle every frame, with both constraints held and its speed and spin at 0.
+  A guard cannot act while he hangs, and gets the guard commands 125448.
+- **Dropping**: the thing gets **half of the claw's own speed**. The drop comes 0.5 s into the opening clip.
+- **Throwing**: the thing gets the speed **(8000, 0, 800)** in the claw's frame, forward and up. It leaves 0.83 s into the
+  clip 128986 (length 1 s). A flint rock is given a hit part (`0x400`) when it is dropped or thrown and loses it again when it
+  comes back from the dispenser.
+- **The job hears of it**: caught (42015), dropped (120356), thrown (120357). These set the alarms 120354 and 120358 when the thing
+  is Murray. When it is a drum or a bomb, being caught starts its blinking clip 47814.
+
+**The things on the ground** [D]
+
+- **Drum** (`o_claw_oil_drum`): bursts with an explosion of radius 480. **Big bomb** (`o_claw_mega_bomb`): radius 800. Both with
+  amount 60 (option 439), at the place where they break.
+- **Flint rock dispenser** (`o_claw_flint_rock_dispenser`): always holds one rock ready. When the rock is taken out and breaks, the
+  dispenser plays clip 128295 and puts a new one out at its label.
+- **Pit** (`o_trap_drop` 120384), **electric fence** and others: whatever breaks one raises task event 13.
+- **Power station**: 25 hits, any kind except `0x100` and `0x400`. So thrown rocks and explosions do not hurt it.
+- **Catapult 128435** at (4065, −4070, 0): an object of class 111 that enters its bowl and is not held by anything is fixed to
+  the bowl. The script then shoots: at label 13768 of its clip the rock leaves with the speed that brings it to the target in **0.6
+  s** ([scripts.md](scripts.md) 4.3, operation 73). The target is the pipe of the current task: 2651 → 120446, 2656 → 120447, 2657 →
+  120423, 2658 → 120448, 2659 → 120449, 2660 → 120439.
+- **Wells** take any thrown object out of the world; only the flint rock completes the task.
 
 ### 9.8 `m2_bar_brawl` 2730, all three, world 13
 
@@ -2089,20 +2251,36 @@ extends the arm, one button drops, closes and opens the claw, another throws. Mu
     gang, one of those not controlled is moved to a place in the emptier of the other two.
 - **The Masked Miner.** Hint 1737: let Bentley and Murray stun him first. Murray fetches a barrel, and Bentley sets
   a bomb, at alternating places and in a loop; the player leads the miner to them. Bentley's bomb goes off when
-  alarm 120896 is set. The mask flees at the end; the stage starts again at checkpoint 121624.
+  alarm 120896 is set. The mask flees at the end; the stage starts again at checkpoint 121624. The steps are below.
   - He is a dingo of kind 49856 (script ID 1823). That kind gives him **health 300**, and these rules for hits [D]
     (reaction bits as in [guards.md](guards.md) 4c):
 
-    | His state | Kinds `0x100` (bomb, option 438 = 256 [D]) and `0x10000` (barrel [I]) | Kinds of mask `0x02221EBE` (ordinary attacks) |
+    | His state | Kinds `0x100` (bomb) and `0x10000` (barrel) [D] | Kinds of mask `0x02221EBE` (ordinary attacks) |
     |---|---|---|
     | not dazed | the big reaction, state 6: he is **dazed** | small reaction; **damage counts as 0** (script ID 389) |
     | dazed, hits 1 to 5 | ignored | small reaction, full damage |
     | dazed, after the fifth hit | ignored | the ordinary reaction (state 5), full damage: it knocks him out of the daze |
 
   - So he can be hurt only while dazed, and takes **at most six hits per daze**. Leaving state 6 for any reason
-    restores the first row and the count. That the bomb and the barrel carry those two kinds follows from the
-    script's hint; their contact records were not read [I].
+    restores the first row and the count. The barrel (`o_bar_barrel_throwable`) carries kinds `0x10000` and `0x200` in its contact
+    part [D], the bomb `0x100` [D: option 438].
   - His target is always Sly (the script sets it at the start of the fight). His health bar is screen object 2770.
+  - **How the fight runs** [D: script 2772 and its module]. Murray and Bentley work side by side, each in a loop. They meet at two
+    points of the loop, so each round uses both once.
+    1. Murray changes sides every round: lever 120880 at (−693, −1311) or 120883 at (811, 1284). He walks to it and holds it
+       (command `0x5C`, state 505). Meanwhile the solid 120881 or 120884 keeps Sly out.
+    2. Bentley walks to (−476, 37, 38), sets a bomb, and goes back to (−2110, 750, 75). The bomb is swapped for one of the fight's own,
+       from pool 120908, that lies still and does not go off by itself [I].
+    3. Murray waits 2 s in the first round, 5 s later. He lets go of the lever (state 510), walks to the barrel dispenser beside it
+       (120910 at (−1003, −1350) or 120911 at (318, 1359)), takes a barrel and lifts it.
+    4. **The bomb goes off** when the miner enters box 120909, half size 218 × 224 × 235, which is put round it. **The barrel is thrown**
+       when the miner enters box 120890 (about (−1003, −1219), half size 916 × 940) or 120893 (about (271, 1212)); Murray throws it
+       at him. All three boxes set the same alarm 120896.
+    5. Bentley waits 5 s after his bomb, and the next round starts.
+    - The lines are spoken once or twice at first, then a random one.
+  - Murray and Bentley cannot be hurt during the fight (script ID 951 on) and the player cannot switch to them.
+  - The bottles and furniture of six areas are put back or broken as the scene needs (script 2764). It is only decoration.
+
 ### 9.9 `m2_feed_croc` 2780, Murray, world 8
 
 | Task | What the player does | Completed by |

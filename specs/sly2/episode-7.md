@@ -18,7 +18,7 @@ sources:
     what: SafeHouse @ c70803ce (2026-11-12), Sly2-Release/task.cpp, actorai.cpp, spliceglue.cpp
     used_for: what the task events and script methods mean; marked [R]
 reviewed_by: pending
-date: 2026-12-22
+date: 2026-12-23
 ---
 
 # Sly 2 episode 7 (sawmill), job by job
@@ -26,8 +26,8 @@ date: 2026-12-22
 Tags as in [missions.md](missions.md). **Unless a line says otherwise it is [D]**: read from the records, option lists,
 scripts and sequences of the rows above. The conventions, and the event-17 handling every job shares (restart on
 event 16, the fail screen on 29, ending the job on an exit, the abandon icon on 61), are those of
-[episode-3.md](episode-3.md) 1. Here the fail screen is 1749 (dialog 3018). Differences are given with each job. Not
-checked in play.
+[episode-3.md](episode-3.md) 1. Here the fail screen is 1749 (dialog 3018). Differences are given with each job; not
+every job handles event 29. Not checked in play.
 
 ## How far this was rechecked
 
@@ -94,6 +94,9 @@ Characters: 7 Sly, 8 Bentley, 9 Murray. The safe house spot is 17240 (2513, −3
     walks the grounds, a copy of 33440.
   - inside, with no longest distance: 33692 (195, 307, 1441), size 140; 33693 (308, −1553, 1130), size 140; 33694, size 100,
     which turns with the spinner; Bison 33439, size 300.
+- **3033 to 3041 need row 35** (added 2026-12-23). None of the inside targets, nor Bison, is in row 32. 3033 is finished only by crawling
+  through 33443, which changes the row and arrives at 33689. If 3033 is set to done in any other way, everything after it is out of
+  reach.
 - Before 3033 the hole is shut by the stone 33559 (−14634, −3793, −623). It goes when 3033 becomes available.
 - Volume 33688 (−12865, −3573, −238) at the front door says line 2641: the door is locked, he needs another way in.
 - In row 35 Bison cannot be hurt or alarmed by the player in this job [I: he is flagged 357 and has notice off (407)].
@@ -122,6 +125,10 @@ Characters: 7 Sly, 8 Bentley, 9 Murray. The safe house spot is 17240 (2513, −3
 | 34488 (−461, 3835, 53) | 3051 |
 | 34414 (335, 5245, 65) | 3052 |
 
+- **Taking a transmitter** (added 2026-12-23) is ordinary pickpocketing ([pickpocket-and-pickups.md](pickpocket-and-pickups.md) 2.1).
+  The placement gives the bear its transmitter with option 309, and the transmitter's option 906 names the task [D]. Being asleep does not stop it
+  [R]. The volumes in which Sly can reach the pocket lie on the bear's front side, centred about 530 units ahead of its origin [D]. Attacking a bear does not finish the task; it
+  has 10,000 hit points [D].
 - **Failure in the cave:** any detection (task event 19) in row 36: string 1136, "The bears will wake up if you step on the
   ice or if you run."
 - **Thin ice:** fourteen pads (class 83) in the cave. Treading on one puts a crack (33449) on the ground there. The pad
@@ -247,12 +254,19 @@ Three times.
 - **The throws.** Bentley's volume 33520 (−10378, 5007, −447) starts the first. For the second and third, Bentley's volumes
   33872 (−10963, −1238, −354) and 33886 (−8167, −5613, −45) let Murray come along; when **Murray** enters 33871 (−6557, −6146, 1080)
   or 33885 (−1042, −8124, −412), the throw task becomes current and he stands ready.
-- **The hacks** use fields 17350, 17352 and 17354 with focus 17351, 17353 and 17355; the rules are in
-  [vehicles-and-minigames.md](vehicles-and-minigames.md) 4 and 10. A lost ship restarts only the hack (sequence 2408).
+- **How the throw works** (added 2026-12-23): when the sequence before it ends (2986, 2987, 3160 or 3168), a script puts Murray in his throwing stance with
+  Bentley in his hands (script ID 939) [D]. That is the toss of [characters.md](characters.md) 4.6 and 7: the player aims, throws, and is Bentley when he
+  lands [R]. While Murray waits, guards do not see him (script ID 741 = true) [D; R for the meaning]. The throw tasks are never asked for state
+  2. What counts is that Bentley gets to the station on the deck; its spot takes only Bentley.
+- **The hacks** use states 17350, 17352 and 17354 with areas 17351, 17353 and 17355, and all three also use area 33519, which has the exit dock; the
+  rules and the contents are in [vehicles-and-minigames.md](vehicles-and-minigames.md) 4.6 and 10. A lost ship restarts only the hack (sequence 2408).
 - **The boats** then sail for 13.07 s, 5.67 s and 33.47 s. For the third three ice blocks on its way break up.
 - **The grapple turret** (class 69) turns ±1.5 and tilts 0 to 1.5 (radians) at 0.7 a second [I for the unit]. The hook
   flies at 3,750 for the first boat; the prefab's default is 3,000. After 2 s it breaks up and is drawn back in 1 s, or
   at once if the button is pressed again while it flies.
+- **A hit** (added 2026-12-23) [D]: when the hook enters the target volume it slows to a quarter of its speed and is drawn to the
+  silo's anchor point (33524, 33527 and 33530, for the three boats in order), and the camera lets go of it. 1 s later the current task is asked for state 2. A
+  miss costs nothing: the hook comes back and can be fired again.
 - **Targets** (±218): 33522 (−9787, −2960, 1442), 33525 (−9443, −3385, 1420), 33528 (−9762, −3301, 1423). A box of ±1,500 around the
   silo turns the camera on the hook as it comes.
 - **Exits:** any exit ends the job.
@@ -331,6 +345,23 @@ Six rounds against Jean Bison: three events, each first won by skill, then by ch
   - "Near the logs" is volume 33633, ±501 × ±984 (event 26 about it) [I: Sly in it].
 - After round 6 sequence 2595 sets 3271 and asks for 3278; the exit leads to row 37.
 - There is no event 26 and no event 29 handling in the job.
+- **Everything that can bring up sequence 1749 here** (added 2026-12-23). The job never makes a fail call. Two places start
+  1749:
+  - **Task 3236** (round 4), on task event 19, 21, 22, 23 or 24. It does not check what the event is about, so any character
+    noticing, being hit, investigating or being knocked out counts while 3236 is available or current (missions.md 3.2). String 1149; it also turns
+    off option 1002 of dialog 3018.
+  - **Sequence 3193**, the "lost round" sequence, whose first command starts 1749. Sequences 3210, 3221, 3222, 3232, 3243, 3253
+    and 3267 start it. So a lost round shows the same screen, and then the round is asked for again.
+- **So 3205 (round 1) shows 1749 in one case only:** the round was lost, that is, at least one of the ten strokes was bad.
+  The order is: ten strokes, sequence 3196 (the judges), then 3209 when won, or string 1142 and 3210 when lost. 3210
+  starts 3193, asks for 3205 as 5 and then as 4, and the round begins again. No task event fails 3205. The player's
+  defeat (event 16) restarts the job from its checkpoint without 1749.
+  - Both ends of the good ranges are excluded: a stroke at exactly 0.27, 0.48, 1.02 or 1.23 s is bad.
+  - The pointer goes back to 0 when it has passed 1.5 s, and each new stroke starts it at 0.
+- **The other losses** that reach 1749 through 3193: round 2, 1143 (3220, then 3221) and 1144 (3222); round 3, 1145 (3232);
+  round 4, 1146 (3243); round 5, 1147 (3253); round 6, every loss (3267): at once on 1149, 1150 and 1083, and by way of
+  3265, 3196 and 3266 when the time is out (1148). Round 6's handler does not check which object events 19, 21, 23 and 24
+  are about either.
 
 ## 11. `m7_boss` (3274): Brains over Brawn
 

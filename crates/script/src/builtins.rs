@@ -504,7 +504,11 @@ pub(crate) fn run(
         // Sly 2 and 3 wide-ID hook: their object IDs are `s32` (object-stream.md 2.2), so the searches take the
         // full ID.
         103 | 105 if it.game() != Game::Sly1 => {
-            let (id, ctx) = (c.i(0)?, c.obj(1)?);
+            // A third object names the package copy whose surroundings are searched (scripts.md 4.3; 31 calls in seven
+            // modules, all with a null context): TNT barrel 95845 finds its own copy's charge with it.
+            // *Stand-in* [I]: it is used as the context, so objects of that copy that are not below it are missed.
+            let more = args.get(2).and_then(|a| a.as_object().flatten());
+            let (id, ctx) = (c.i(0)?, c.obj(1)?.or(more));
             Value::Object(host.find_object_id(id, ctx, op == 105))
         }
         104 | 106 if it.game() != Game::Sly1 => {

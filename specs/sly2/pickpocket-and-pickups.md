@@ -42,7 +42,7 @@ sources:
     what: SafeHouse @ c70803ce, Sly2-Release/booty.cpp (stand use, flight, drop, timer, task events)
     used_for: section 7.1, behaviour; marked [R]
 reviewed_by: pending
-date: 2026-12-22
+date: 2026-12-23
 ---
 
 # Sly 2 pickpocketing and pickups
@@ -69,6 +69,15 @@ after the hash check above.
 
 - Only Sly (class 53) pickpockets. A guard (or other giver) of the "can be robbed" rank in reach and **Circle pressed
   within 0.15 s** starts the pickpocket move (Sly state 11, [characters.md](characters.md) 3).
+- **"Can be robbed"** (added 2026-12-23) [R, D for the numbers]: Sly's position is inside the giver's pocket volume (option 304; once he is
+  its target, the slightly larger one of option 305). The two volumes are in the world only while
+  - the pocket has an item ready, and
+  - the giver is not alerted, chasing, fighting, hit, held or knocked down. Asleep is allowed.
+
+  A guard's volume is behind it: the smaller box reaches from 558 behind its origin to 12 in front, 527 to each side. A sleeping bear's (`npc_bear`) lies in
+  front: 196 to 767 ahead, 528 to each side.
+- The hand must also reach. Sly turns to the pocket during the move, and the take fails if his hand would have to be more than 120
+  units from its arm joint.
 - The item is taken at an event of the pickpocket animation; the next item of the pocket is then readied.
 - Each take gives **one pocket entry** (2.3).
 

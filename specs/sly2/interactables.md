@@ -34,6 +34,9 @@ sources:
   - kind: reference-project
     what: SafeHouse @ c70803ce, Sly2-Release/projectile.cpp (2026-12-23)
     used_for: when a flight ends (section 8) [R]
+  - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b…6a73), the class-98 contact test 0x001BADF0, the volume update 0x00149440, the barrel choice at 0x00198158 to 0x001981D0, option-table entry 832 (2026-12-23)
+    used_for: sections 3.2, 4 and 5 where dated 2026-12-23 [X]
 reviewed_by: pending
 date: 2026-12-23
 ---
@@ -192,7 +195,7 @@ The options are read in order and build the list; an item belongs to the event t
 
 | Option | Adds | Data [D] |
 |---:|---|---|
-| 1025 | a **trigger class**: objects of this class (or derived) that set the prop off by touching it (on/off flag) | class, flag. Values: (0, off) 159, (56 guards, on) 158, (101 mine, off) 12, (0, on) 11, (52 playable characters, on) 9 |
+| 1025 | a **trigger class**. With any in the list, only hits from objects of a listed class (or derived) count (3.2); with the flag on, such an object also sets the prop off by touching it | class, flag. Values: (0, off) 159, (56 guards, on) 158, (101 mine, off) 12, (0, on) 11, (52 playable characters, on) 9 |
 | 1030 | a **new event**, which becomes current | event ID: −1 on 891 of 935 |
 | 1031 | the **every-event** entry (its items run with every hit) | — (7 records) |
 | 1032 | the current event's **hit count** | −1 (139), 25, 3, 7, 5, 2 |
@@ -230,6 +233,11 @@ holds at most 32 events of at most 64 items each [R].
   ID 125 (characters.md 2.3).
 
 - A **hit** is an attack contact on the prop, or a touch by an object of an active trigger class.
+- **Which attack contacts count** (added 2026-12-23) [X: `0x001BADF0`]. Both tests must pass:
+  1. the combined response byte of the contact's kinds has bit 8 set and bit 4 clear. With any other byte the contact is
+     taken but does nothing;
+  2. if the prop has trigger classes, the hitter is the prop itself or belongs to one of them, whatever the on/off flag.
+     A prop without trigger classes takes hits from anyone.
 - A hit runs the current event's items, then counts toward the event's hit count; when the count is reached, the next
   event becomes current. After the last event the prop raises script event 5 and tells the tasks (task event 0x11).
 - An event with a hit count of −1 (or 0) never advances, and its show/hide, add/remove and collision items are not
@@ -285,6 +293,10 @@ Behaviour [R]:
 - A **tracking** volume stays held while any member is inside and raises script event 9 whenever its set of members
   changes.
 - Removing a volume with something inside first runs its leave actions.
+- **The point that is tested** is the object's **origin**: its world position, the same as script ID 34 gives (added
+  2026-12-23) [X: `0x00149440`, with `0x001A62E8` for the position and `0x00227C90` for the point in the volume's shape]. The
+  object's size, collision and centre of mass play no part. An object that is not in the world is skipped. With neither
+  objects (432) nor classes (433) given, the playable characters count.
 - Scripts read the state, the first object found inside and the member list through the volume's script options
   528, 534 and 533 ([scripts.md](scripts.md) script option IDs, not stream option IDs).
 
@@ -303,6 +315,11 @@ prison hub [D].
   ground, falls over (state 3) and raises script event 11 [R]. A hit on a hiding player is passed to the barrel
   ([characters.md](characters.md)).
 - Default barrel height 300 [R].
+- **Option 832** (script ID 778, `f32`) is how far **above** the barrel's origin the player may be and still jump in: a
+  barrel is passed over when its z + this value is below the player's z (added 2026-12-23) [X: `0x001981B0`]. The default is the
+  largest `f32`, no limit. The jump also needs the player within 600 of the barrel [X] (*whether that distance includes
+  the height was not checked*). The TNT barrels set 300 when released and −5000 when lit, which closes them
+  ([episode-3.md](episode-3.md) 7) [D].
 
 ## 6. Barriers (class 86)
 
@@ -372,7 +389,7 @@ flight 0.25 s later.
 - a contact, when its flight kind (385) is 0. Kind 1 sticks instead and is not ended by contacts;
 - an accepted hit on it: at once, or 0.25 s later if the hitter is a thrown object;
 - the time a script sets with script ID **492** (seconds from now; it can only bring the end forward);
-- script ID **390**: at once;
+- script ID **493** (stream option 390): at once (corrected 2026-12-23: the text gave 390 as the script ID);
 - its speed falling below option **392** (default 0, so normally never).
 
 A shot that misses everything therefore flies on for as long as it updates, and its copy stays out of the pool, unless

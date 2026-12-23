@@ -17,8 +17,11 @@ sources:
       SafeHouse @ c70803ce (2026-11-12), Sly2-Release/task.cpp, booty.cpp, trigger.cpp, gang.cpp, guard.cpp,
       spliceglue.cpp, photo.cpp
     used_for: what the script methods and task events do, the treasure rules, the hold-the-lever rule; marked [R]
+  - kind: disc
+    what: rows 12 and 13, packages `i_laser_fence_grinder`, `i_tnt_barrel`, `i_tntbarrel_dispenser` and their clips (2026-12-23)
+    used_for: the fences' two tests and the fuse (section 7) [D]
 reviewed_by: pending
-date: 2026-12-22
+date: 2026-12-23
 ---
 
 # Sly 2 episode 3 (temple), job by job
@@ -280,15 +283,44 @@ Sly walks explosive barrels through the tunnels. Rows 12 and 13.
 | 2273 `…_complete` | leaves a barrel by the grinder and gets away | sequence 2274 |
 
 - **Fences** (package `i_laser_fence_grinder`): 95840 (−4648, −2464, −1361), 95838 (−3781, −254, −1232), 95836
-  (−6618, 522, −1032) and 95744 (−4722, 1303, −1207). Only a class-79 object breaks one, which is the exploding
-  barrel. Nothing follows the fence tasks, so the job does not require them; the way through does. A fence whose task
+  (−6618, 522, −1032) and 95744 (−4722, 1303, −1207). Only the exploding barrel breaks one here. **Two tests keep
+  everything else out, and both must pass** ([interactables.md](interactables.md) 3.2) (added 2026-12-23):
+  - **Contact bytes.** The package's option 53 gives every hit kind the response 4 (a contact that does nothing), then
+    kind `0x100` (thrown and exploding objects) the response 8 (a hit). The cane is kind 2, so it gets 4. An engine that
+    keeps the class's default byte 8 for the other kinds lets the cane through.
+  - **Trigger classes** (option 1025). The package lists class 101 (Bentley's mine) and each of the four placements
+    adds class 79, both with the flag off. The hitter must be of one of these classes; the flag off means that a mere
+    touch never counts. The cane's hitter is Sly, class 53, so the cane fails this test too.
+  - One hit is enough: the prop has one event with hit count 1. Its script event 5 then sets the task.
+
+  Nothing follows the fence tasks, so the job does not require them; the way through does. A fence whose task
   was done earlier is set broken (goal 1546) when the state is restored.
 - **Barrels.** Two dispensers, 95842 (−9387, −5064, −1679) and 95844 (−5495, 876, −1312), release barrel 95845, a class-88
   hiding barrel ([interactables.md](interactables.md) 5) with a fuse. Sly jumps in and walks with it; when he
   leaves it, or it is hit, the fuse runs and object 18407 (class 79) explodes. A new barrel is then released. Guards do
   not see Sly in it while he stands still (line 1811).
+- **The fuse, step by step** (added 2026-12-23) [D for the data, R for the clip events' meanings]. The barrel's state
+  machine 27600 has three states, 30756 → 30757 → 30758, and runs through them by itself
+  ([animation.md](animation.md) 8).
+  1. **Released:** the barrel takes its own charge 18407 (radius 200, contact value −60, hits only when told), and its
+     option 832 is set to 300.
+  2. **Lit,** by script event 6 (Sly left it) or 11 (a hit): option 832 becomes −5000, the charge is added to the world and
+     27600 is started in state 30756, unless it is already running. A **hit** also snaps the machine from 30756 to
+     30757, on a barrel that was already lit too, so the 2 s are skipped.
+  3. **30756 → 30757** is clip 98048, **2.0 s**, the blinking fuse. If the barrel is no longer in the world at its end, the
+     machine is stopped and nothing explodes.
+  4. **30757 → 30758** is clip 98049, 1.0 s. As it starts, its script sets the charge off (script ID 493), which gives the
+     hits; the clip plays explosion 27575 and sound 213, hides the barrel's mesh groups 27572 and 11723 and turns off its
+     collision group 11725.
+  5. **As that clip ends** its last events show the mesh and turn on the collision again, ready for the next use, and a
+     type-8 event **removes 95845 from the world**. So the blast does not remove the barrel by hitting it: it is invisible
+     and without collision from the explosion on, and leaves the world **1.0 s later**.
+  6. When the charge has gone off (its script event 5), the dispenser waits 1 s, plays clip 27607 (1.17 s) and releases
+     the next barrel as that clip ends.
+- **Option 832 = −5000 does not remove anything.** It is the height above the barrel from which Sly may still jump in
+  ([interactables.md](interactables.md) 5). At −5000 he never can, so nobody gets back into a lit barrel.
 - **The end.** Volume 95742 (−7698, −4159, −883) accepts only class 88. When Sly leaves the barrel (task event 27) with it
-  inside the volume, 2273 becomes current; 0.5 s later, if Sly is alive, sequence 2274 runs, otherwise 2273 stops being
+  inside the volume (the barrel's **origin** is what counts, [interactables.md](interactables.md) 4), 2273 becomes current; 0.5 s later, if Sly is alive, sequence 2274 runs, otherwise 2273 stops being
   current. Sequence 2274 opens the vault and waits for the barrel's explosion (signal 17275).
 - The briefing line 1806 says barrels "wont work" on floor lasers.
 

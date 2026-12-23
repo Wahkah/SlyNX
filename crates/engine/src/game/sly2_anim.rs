@@ -13,6 +13,9 @@
 //!   removes the playback. Clip playback options (class 134): 116 the clip, 117 the target, 118 the time, 119 the
 //!   speed; method 123 seeks (mode 0 set, 1 add, 2 from the end; time; speed); method 124 removes it. Other options
 //!   are stored like any option. (Script ID 236 is 123 on clip playbacks and 379 on machine playbacks.)
+//! - **A machine's clips** (class 109 members with a module of their own: the second clip of the TNT barrel's fuse,
+//!   98049, sets it off) have a clip playback while a step plays them: event 2 when the step begins, 3 when it ends;
+//!   a state that repeats itself keeps one for all its rounds [I]. Clips without a script get none.
 //! - **Events** (scripts.md 6): a playback runs its clip's or machine's module. It gets event 2 when applied and 3
 //!   when removed; a machine playback gets event 8 (from, to) on every state change, its first state (from −1)
 //!   included.
@@ -49,6 +52,8 @@ pub mod opt {
     pub const FIND_CLIP: u16 = 73;
     /// Target: find a machine's playback by the machine's ID.
     pub const FIND_MACHINE: u16 = 74;
+    /// Machine: the target it is on from the load.
+    pub const ON_AT_LOAD: u16 = 370;
     /// Clip: apply to (target, start time, speed, flags).
     pub const APPLY_CLIP: u16 = 106;
     /// Machine: apply to (target, goal, flags).
@@ -103,6 +108,8 @@ pub enum Wrap {
     Loop,
     PingPong,
     Hold,
+    /// Driven by the machine whose step plays the clip.
+    Machine,
 }
 
 impl Wrap {
@@ -130,6 +137,8 @@ pub struct MachinePlayback {
     pub target: Handle,
     /// The run.
     pub run: MachineRun,
+    /// The playback of the step's clip, when the clip has a script.
+    pub clip: Option<Handle>,
 }
 
 /// A clip playback.
@@ -167,6 +176,8 @@ pub struct Sly2Anim {
     pub entered: Vec<(Handle, i32, i32)>,
     /// Playbacks removed: destroyed on the next step, after their event 3 has run.
     doomed: Vec<Handle>,
+    /// What ended playbacks played, on what: their event 3 still asks for the target (script ID 251).
+    ended: BTreeMap<u32, (Handle, Handle)>,
     rng: u32,
 }
 
@@ -218,7 +229,7 @@ impl Sly2Anim {
         let module = world.module(machine);
         let object = new_object(world, MACHINE_PLAYBACK_CLASS, module)?;
         let first = run.state;
-        self.machines.insert(object.index(), MachinePlayback { object, machine, target, run });
+        self.machines.insert(object.index(), MachinePlayback { object, machine, target, run, clip: None });
         world.raise(object, event::APPLIED, Vec::new());
         entered(world, &mut self.entered, object, -1, first);
         Some(object)
@@ -249,6 +260,18 @@ impl Sly2Anim {
             .filter(|&h| world.class(h) == Some(MACHINE_CLASS))
             .min_by_key(|&h| !below(world, h, target))?;
         self.machine_playback(world, machine, target)
+    }
+
+    /// What a script finds (method 74): the playback, or none for a machine that is not on the target yet and that
+    /// does not go on one by itself (option 370, its target at load). A TNT barrel's fuse, 27600, is applied only
+    /// when this gives none.
+    pub fn found_machine(&mut self, world: &mut World, target: Handle, id: i32) -> Option<Handle> {
+        let machines = world.slots_with_sly2_id(id);
+        let on = self.machines.values().any(|p| p.target == target && machines.contains(&p.machine.index()));
+        let own = |s: u32| {
+            world.sly2.as_deref().is_some_and(|l| l.actions.iter().any(|a| a.0 == s && a.1 == opt::ON_AT_LOAD))
+        };
+        (on || machines.iter().any(|&s| own(s))).then(|| self.find_machine(world, target, id))?
     }
 
     /// Sets a goal on machine `id` of `target`.
@@ -325,7 +348,15 @@ impl Sly2Anim {
 
     /// Removes a playback (either kind): event 3 now, the object destroyed on the next step.
     pub fn remove(&mut self, world: &mut World, playback: Handle) {
-        if self.machines.remove(&playback.index()).is_some() || self.clips.remove(&playback.index()).is_some() {
+        let machine = self.machines.remove(&playback.index());
+        if let Some(c) = machine.as_ref().and_then(|p| p.clip) {
+            self.remove(world, c);
+        }
+        let clip = self.clips.remove(&playback.index());
+        if let Some(e) = clip.as_ref().map(|c| (c.clip, c.target)).or(machine.as_ref().map(|p| (p.machine, p.target))) {
+            self.ended.insert(playback.index(), e);
+        }
+        if machine.is_some() || clip.is_some() {
             world.raise(playback, event::REMOVED, Vec::new());
             self.doomed.push(playback);
         }
@@ -334,12 +365,17 @@ impl Sly2Anim {
     /// Advances every playback by `dt` game seconds.
     pub fn step(&mut self, world: &mut World, dt: f32) {
         for h in core::mem::take(&mut self.doomed) {
+            self.ended.remove(&h.index());
             world.destroy(h);
         }
         let keys: Vec<u32> = self.machines.keys().copied().collect();
         for k in keys {
             let Some(mut p) = self.machines.remove(&k) else { continue };
             if !world.contains(p.target) || !world.contains(p.machine) {
+                if let Some(c) = p.clip {
+                    self.clips.remove(&c.index());
+                    world.destroy(c);
+                }
                 world.destroy(p.object);
                 continue;
             }
@@ -355,8 +391,52 @@ impl Sly2Anim {
             let rng = &mut self.rng;
             let mut random = || next_random(rng);
             p.run.update(def, dt, &mut lengths, &mut random, &mut ev);
-            let obj = p.object;
+            let (obj, target) = (p.object, p.target);
+            let clip_of = |t: usize| def.transitions.get(t).map(|t| t.object);
+            let mut begun: Vec<Option<i32>> = ev
+                .iter()
+                .filter_map(|e| match e {
+                    RunEvent::Began { transition, .. } => Some(clip_of(*transition)),
+                    _ => None,
+                })
+                .collect();
+            let now = p.run.step.map(|s| (clip_of(s.transition), s));
+            // A state's transition to itself begins without an event: one playback for all its rounds.
+            let playing = p.clip.and_then(|c| self.clips.get(&c.index())).and_then(|c| world.sly2_id(c.clip));
+            if begun.is_empty()
+                && let Some((clip, _)) = now
+                && clip != playing
+            {
+                begun.push(clip);
+            }
+            let old = p.clip.take_if(|_| !begun.is_empty() || now.is_none());
+            let mut held = p.clip;
             self.machines.insert(k, p);
+            if let Some(c) = old {
+                self.remove(world, c);
+            }
+            let last = begun.len();
+            for (i, id) in begun.into_iter().enumerate() {
+                let Some(clip) = id.and_then(|id| Self::member(world, machine, id)) else { continue };
+                if world.module(clip) < 0 {
+                    continue;
+                }
+                let made = self.apply_clip(world, clip, target, 0.0, 1.0, 0);
+                if i + 1 == last && now.is_some() {
+                    held = made;
+                } else if let Some(c) = made {
+                    self.remove(world, c);
+                }
+            }
+            if let Some(c) = held.and_then(|c| self.clips.get_mut(&c.index())) {
+                c.wrap = Wrap::Machine;
+                if let Some((_, s)) = now {
+                    c.time = if s.reverse { (s.length - s.time).max(0.0) } else { s.time };
+                }
+            }
+            if let Some(p) = self.machines.get_mut(&k) {
+                p.clip = held;
+            }
             for e in ev {
                 if let RunEvent::Entered { from, to } = e {
                     entered(world, &mut self.entered, obj, from, to);
@@ -369,6 +449,9 @@ impl Sly2Anim {
         }
         let mut done = Vec::new();
         for c in self.clips.values_mut() {
+            if c.wrap == Wrap::Machine {
+                continue;
+            }
             c.time += dt * c.speed;
             let (end, start) = (c.time >= c.length, c.time < 0.0);
             match c.wrap {
@@ -401,7 +484,7 @@ impl Sly2Anim {
                 out.push((p.target, c, t));
             }
         }
-        out.extend(self.clips.values().map(|c| (c.target, c.clip, c.time)));
+        out.extend(self.clips.values().filter(|c| c.wrap != Wrap::Machine).map(|c| (c.target, c.clip, c.time)));
         out
     }
 
@@ -413,11 +496,14 @@ impl Sly2Anim {
         }
         let (clip, target) = match self.clips.get(&playback.index()) {
             Some(c) => (c.clip, c.target),
-            None => self.machine_clips.iter().find(|m| m.0 == playback).map(|m| (m.1, m.2))?,
+            None => match self.machine_clips.iter().find(|m| m.0 == playback) {
+                Some(m) => (m.1, m.2),
+                None => *self.ended.get(&playback.index())?,
+            },
         };
         match option {
             opt::CLIP => Some(clip),
-            opt::CLIP_TARGET => Some(target),
+            opt::CLIP_TARGET | opt::TARGET => Some(target),
             _ => None,
         }
     }

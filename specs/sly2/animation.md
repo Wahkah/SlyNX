@@ -69,8 +69,14 @@ sources:
   - kind: reference-project
     what: sly2-decomp @ 33e2bab9 (sequence start and stop, sequence record start)
     used_for: what record kind 6 does (section 2) [R]
+  - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b…6a73), the state-machine loader 0x001EFAC0 and the clip event dispatch 0x00131290 (jump table 0x002A4720) (2026-12-23)
+    used_for: a state's second value and type-12 events of a machine's clips (section 8) [X]
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/smrun.cpp (2026-12-23)
+    used_for: when a machine goes on to the next state (section 8) [R]
 reviewed_by: pending
-date: 2026-11-26
+date: 2026-12-23
 ---
 
 # Sly 2 animation
@@ -381,7 +387,7 @@ curves (vector kind 5, scalar kind 2) do not occur on the disc [D].
 A character's clips are nested objects of its own solid body (class 109 records in its nested object list,
 [classes/solid-object.md](classes/solid-object.md)) and of the **state machines** nested there (class 111) [D].
 A state machine's body is: a nested object list (where most clips sit), a `u8` count of states (`s32`, `s32`
-object ID each), a `u8` count of transitions (`s32`, `s32`, `s32`, `s32`, `f32`, `s32` each) and an option list
+object ID each: the state's ID and its **next state**, below), a `u8` count of transitions (`s32`, `s32`, `s32`, `s32`, `f32`, `s32` each) and an option list
 [D]. No clip carries a name; clips are identified by object ID [D].
 
 **Transition flags and the mask** (2026-11-19) [D for the values, R for the rules]. The third `s32` of a transition
@@ -392,6 +398,27 @@ set by gameplay when the machine is applied and may be changed while it runs; th
 [characters.md](characters.md) 9.2. Values seen in the idle machines: `0xFFFC` (any mask), `0xFFFD` (any mask, two
 ways), `0x8`, `0x10`–`0x80`, `0xF0`, `0xF00`, `0xFF0`, `0x1000`, `0x1FF0` [D]. The fourth `s32` is 0 in those
 machines, the `f32` is the probability weight and the last `s32` the transition's clip (−1 none) [D].
+
+**A state's second value is its next state, not a clip** (added 2026-12-23) [X: the loader `0x001EFAC0` turns it into a state of
+the same machine; R for the run-time rule]. Clips belong to transitions only.
+
+| Value | Meaning | States on the disc [D] |
+|---:|---|---:|
+| −1 | none: the machine stays there until it is given another goal | 11,639 |
+| 32 | a random one: when it gets there, one of the transitions leaving the state is drawn by the weights | 600 |
+| a state ID | go on to that state by itself | 3,888, every one a state of the same machine |
+
+- The machine looks at it when it is **at its goal**. It makes the next state the new goal and takes the transition there,
+  whose clip plays. So a chain runs without any script: machine 27600 goes 30756 → 30757 (clip 98048) → 30758 (clip 98049)
+  and stops there.
+- A transition without a clip takes no time.
+- Script event 8 is raised on the machine's playback at every change ([scripts.md](scripts.md) 6). A state is reached at the
+  **end** of the transition's clip.
+
+**Clip events of a machine's clips** (added 2026-12-23) [X: `0x00131530`]. A clip that a machine plays fires its events like any
+other. A **type-12** event therefore raises script event 4 there too, with no test of who started the clip: in the
+**clip's** module, with the **clip's** playback (class 134) and the value, as in section 2. It is not raised on the machine
+or in the machine's module; the machine gets only its own events 2, 3 and 8.
 
 ## 9. How the game finds a character's clips
 

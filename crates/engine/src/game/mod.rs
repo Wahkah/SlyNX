@@ -198,9 +198,9 @@ impl Game {
                     }
                 }
             }
-            // Sly 3 hook (classes/placement.md 1): a proxy override's module sees its outer module's event 1 too
+            // Sly 2 and Sly 3 (classes/placement.md 1): a proxy override's module sees its outer module's event 1 too
             // (v_canal's boat: override 335 over 330), so the table is read again now that the outer modules are set.
-            if g.world.sly3.is_some() {
+            if g.world.sly2.is_some() || g.world.sly3.is_some() {
                 let event1: Vec<bool> = (0..modules as u32)
                     .map(|m| interp.lookup(m, script::event::UPDATE).is_some_and(|v| v.is_callable()))
                     .collect();

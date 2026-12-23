@@ -329,7 +329,7 @@ fn world_start_takes_the_remembered_task_and_job_and_1273_wins() {
     j.request(0, state::DONE, false);
     j.request(1, state::DONE, false);
     j.request(2, state::AVAILABLE, false);
-    let carry = Carry { job: 2001, task: 1002, checkpoint: 1002, timer: 4.0, help: 0.3 };
+    let carry = Carry { job: 2001, task: 1002, checkpoint: 1002, timer: 4.0, help: 0.3, treasures: [0; 3] };
     let saved = j.progress.clone();
     let mut k = jobs();
     k.progress = saved.clone();

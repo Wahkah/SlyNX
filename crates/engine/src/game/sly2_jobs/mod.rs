@@ -165,7 +165,12 @@ pub struct Carry {
     pub checkpoint: i32,
     pub timer: f32,
     pub help: f32,
+    /// The treasures Sly, Bentley and Murray carry (identifiers, 0 none; `behavior::sly2_treasure`).
+    pub treasures: [i32; 3],
 }
+
+/// The playable characters' classes and save groups, in `Carry::treasures`' order.
+const CARRIERS: [(i16, &str); 3] = [(53, "sly"), (55, "bentley"), (54, "murray")];
 
 /// Seconds without controller input after which the job timer stops (missions.md 5).
 pub const IDLE_LIMIT: f32 = 10.0;
@@ -190,6 +195,8 @@ pub enum Effect {
     Broadcast { event: u32, object: Option<u32> },
     /// Fire an exit.
     FireExit(i32),
+    /// The characters put back the treasures they carry (a job begins).
+    DropTreasures,
 }
 
 /// What the game shows or does for the job system, for the session and the UI.
@@ -401,6 +408,7 @@ impl Jobs {
             checkpoint: self.checkpoint.map_or(0, |t| self.graph.tasks[t].id),
             timer: self.timer,
             help: self.help,
+            treasures: [0; 3],
         }
     }
 
@@ -418,8 +426,11 @@ impl Jobs {
     /// checkpoint task: carried over a world change, or after a load the task with option 1273 restored as
     /// available. `queued` is a task to request afterwards (a new game's first task).
     pub fn restore(&mut self, queued: Option<i32>, carry: Option<Carry>) {
-        // Change mode 1 at a world start, 3 after a level change (a carry from the world before).
-        self.mode = if carry.is_some() { 3 } else { 1 };
+        // Change mode 1 at every world start (missions.md 3.3 and 7.1). Entering a world by a door is one too: 1815's
+        // event-21 handler puts Dimitri's own painting on its stand in row 4 only when the mode is not 0, and 2189's
+        // unlocks the water bug's stand in row 13, both reached by a door [D for the handlers]. (Sly 3 keeps mode 3
+        // after a level change.)
+        self.mode = if carry.is_some() && self.sly3_rules { 3 } else { 1 };
         self.restoring = true;
         self.in_restore = true;
         let p = &mut self.progress;
@@ -472,7 +483,7 @@ impl Jobs {
         }
         // Sly 2 (missions.md 4, change modes): a world-start restore (mode 1) is a live change, so every task's "after
         // state change" event (21) runs, reading 1082 as 1 (1895's state-0 handler seals prop 123934 at a load).
-        // After a level change (mode 3) it is not live. Not for a new game (its queued task, above).
+        // Not for a new game (its queued task, above).
         if !self.sly3_rules && self.mode == 1 && queued.is_none() {
             for &t in &order {
                 let slot = self.graph.tasks[t].slot;
@@ -994,6 +1005,11 @@ impl Jobs {
         self.timer = get(&self.progress, &def.keys.time).map_or(0.0, SaveValue::as_f32);
         self.help = get(&self.progress, &def.keys.help).map_or(self.history_mean(), SaveValue::as_f32);
         self.effects.push(Effect::Broadcast { event: event::DROP_LOOT, object: None });
+        // Not when the job only begins again after a world load: the character and what he carries come back after
+        // the tasks (saving.md 3), or m3_waterbug's bug could never reach the other world its stand is in.
+        if !self.sly3_rules && !self.in_restore {
+            self.effects.push(Effect::DropTreasures);
+        }
         self.effects.push(Effect::Script { slot: def.slot, event: script_event::BEGIN, task_event: None });
         self.effects.push(Effect::Broadcast { event: event::JOB_BEGAN, object: None });
     }
@@ -1253,6 +1269,9 @@ pub fn attach(world: &mut World, progress: Progress, carry: Option<Carry>, queue
         return false;
     }
     let mut j = Jobs::new(world, progress);
+    // What the characters carried goes on with them; after a card load there is no job to carry it for.
+    let kept: Vec<(i16, i32)> = CARRIERS.iter().map(|x| x.0).zip(carry.unwrap_or_default().treasures).collect();
+    crate::behavior::sly2_treasure::restore(world, &kept);
     j.restore(queued, carry);
     j.apply(world);
     j.sync(world);
@@ -1265,7 +1284,12 @@ pub fn attach(world: &mut World, progress: Progress, carry: Option<Carry>, queue
 pub fn detach(world: &mut World) -> Option<(Progress, Carry)> {
     let mut j = world.sly2.as_deref_mut()?.jobs.take()?;
     j.store_current();
-    let c = j.carry();
+    let mut c = j.carry();
+    for (class, ident) in crate::behavior::sly2_treasure::carried_all(world) {
+        if let Some(i) = CARRIERS.iter().position(|x| x.0 == class) {
+            c.treasures[i] = ident;
+        }
+    }
     Some((j.progress, c))
 }
 
@@ -1387,6 +1411,19 @@ impl Jobs {
                     }
                 }
                 Effect::FireExit(id) => self.want_exit(world, id),
+                Effect::DropTreasures => {
+                    if let Some(p) = world.player {
+                        crate::behavior::sly2_treasure::put_back(world, p);
+                    }
+                }
+            }
+        }
+        // The save's carried loot (saving.md 2, `oidBooty`).
+        if world.sly3.is_none() {
+            let carried = crate::behavior::sly2_treasure::carried_all(world);
+            for (class, name) in CARRIERS {
+                let v = carried.iter().find(|c| c.0 == class).map_or(0, |c| c.1);
+                self.progress.set_named(&[name, "oidBooty"], None, SaveValue::Int(v));
             }
         }
     }

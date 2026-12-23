@@ -1848,6 +1848,76 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
   already done by play, or a reminder outside jobs that leads nowhere, only has the next task made current (the walk
   to its marker). Over 900 s from a new game it plays `m0_intro` and `m1_sat` with one task finished by request
   (below), 9 played for and 8 advanced.
+- **Sly 2 from episode 3 on** (`SLYNX_SLY2_EPISODE=3` to `8` with the job route; add `SLYNX_SLY2_JOBS=10` for all of
+  episode 3, since the route stops after two jobs without it):
+  - *Result, episode 3*: all 10 jobs finish, with four tasks forced (2292, 2308, 2331 and 2339).
+  - *Result, episodes 4 to 8*: each enters its hub and finishes its first job, with 0, 3, 1, 7 and 2 tasks forced
+    there. Nothing after the first job is claimed.
+  - *Starting at an episode* (`save::sly2::Progress::finish_episodes`, level-flow.md 4.2, missions.md 7): the save's
+    own values are set as they are when the episodes before it have been played: their tasks closed and complete,
+    their jobs complete, their end markers (`t<n>_complete`) available and no more (nothing completes them), the
+    episodes at 100 %, the last one current and best. The route then enters the world the way the episode's first
+    start does. No task of the chosen episode is touched. *Not set*: coins, bought gadgets and loot stay as in a new
+    game. The route buys the gadget a job waits for (2745 the Paraglide, 3190 the Alarm Clock) by the shop's rules;
+    *stand-in*: it does not collect coins, so the purse is filled up to the price first.
+  - *Reading the route's result*: each job gets a `tally` line. `played for` counts the tasks the route played;
+    `forced` are tasks finished by request; `started` are tasks the route made current itself although no marker or
+    exit led there. A task that finishes as soon as it is current can hide behind `started`: it is not real play.
+    A task left three times as a reminder that leads nowhere is forced, and a follow of one task counts as a stall
+    after 600 s: both used to go on for ever and hid what came after.
+    After a done task the route also takes the current job's other available tasks. A turret's target may take
+    hundreds of shots; the route goes on while they land.
+  - *Carried treasures and their stands* (`behavior::sly2_treasure`): taken with the interact button, carried, put on
+    their stand, and lost by the rules of their options; those flagged for a job are in the world only while it runs.
+  - *Barrels* (class 88, `gang.rs`, `sly2_world`): the character gets in and out with the interact button, carries it
+    and leaves it standing; the TNT barrel's fuse, blast and new barrel come from its scripts.
+    *Stand-in* [I]: a volume counts a barrel by its body's middle. The specs have the object's origin
+    (interactables.md 4, episode-3.md 7), but here 95742's box starts above the floor the barrel is left on, so its
+    origin is never inside. Open: the barrel's resting height, or the volume's box.
+    *Stand-in* [I]: the barrel leaves the world with its charge. In the game it is hidden, without collision, from the
+    explosion on, and a type-8 event of its clip removes it 1.0 s later (episode-3.md 7). Option 832 at −5000 only
+    stops Sly getting back in.
+  - *Fresh and copy placements* (classes/placement.md 2.1, scripts.md 5): a script that searches for a fresh placement's
+    ID, or asks a leased object for its placement (script ID 31), gets the placement itself, an object of class 6; only
+    a copy placement stands for its copy's root. Before, both gave the root, so the boardroom's wave script (2031) never
+    counted a creature out (it compares the placement's ID) and stopped after its limit of 4.
+  - *Operation 112's third argument* (scripts.md 4.3): it names the object whose package copy is searched; 31 calls in
+    seven modules give one, all with a null context. The barrel's lease event finds its own charge with it.
+    *Stand-in* [I]: the engine uses it as the search's context, which misses objects of that copy that are not below it.
+  - *Placements' leases*: a copy that was detached from its placement (a TNT barrel, by its own lease event) still
+    takes the placement's lease methods, since its dispenser keeps the copy's root.
+  - *Bound modules* (scripts.md 1): a module a placement binds continues in the object's own copy's frame of the
+    module it had, as in Sly 3. Before, all copies shared copy 0's frame, and m3_tntbarrel's two dispensers had one
+    barrel between them. The table of modules with an event 1 is read again once those frames are set.
+  - *Machines*: a state's second value is the state that follows by itself (animation.md 8; 3,888 states on the disc
+    have one, each a state of the same machine). *Not done*: the value 32 (600 states) draws one of the transitions leaving
+    the state by their weights; the engine treats it as none, so the machine stays there. A machine's clip with a script
+    gets a clip playback: event 2 at its start, 3 at its end; one playback for all the rounds of a state that follows
+    itself [I]. An ended playback keeps its target until its event 3 has run (337 different clip-end handlers on the
+    disc ask for it, script ID 251; before, they failed). Method 74 finds no machine that is not on the target,
+    unless it is on at load (option 370).
+  - *Hits a script stops* (interactables.md 3.2): a prop with a script takes one waiting hit a frame. Event 16 runs
+    first; the hit's items and count follow a frame later, unless the script set bit 1 of 935. m3_turret's dam 97628
+    stops all but four of its 400 hits, and the ruby's mount 97818 all of them until its task is on.
+  - *Trigger volumes* answer scripts for their state (script ID 528) and a tracking one's members (533)
+    (interactables.md 4). Over 200 comparisons on the disc read 528; m8_tntbarrel failed as its barrel blew up in the
+    right place, because 17273 did not read as occupied.
+  - *Shots* hit a Sly 2 prop on its collision body, not its origin (the dam's origin is the world's). A machine is
+    driven while its option 884 ("played") is true; the guess "the first driveable machine that became active" stays
+    for machines that never set it.
+  - *Collision parts* of a solid are placed through their own transforms (the dam's and the barrel's bodies stand
+    away from their objects' origins).
+  - *Command lists* (guards): a curve is joined at its nearest point, movement along a rail keeps the rail's height,
+    and an arrival counts once.
+  - *Open*:
+    - the cane can break the laser fences of tasks 2266 to 2269, which only the exploding barrel should: a hit is not
+      checked against the prop's trigger classes (option 1025; episode-3.md 7), and the response bytes a
+      prop's record sets at load (option 53) are not applied; either alone would keep the cane out;
+    - guards do not take turns attacking;
+    - a clip playback's `seek` (method 123) in mode 2 sets the clip's length minus the given time; the specs say plus
+      (options-by-class.md);
+    - ended clip playbacks give `NoClass` script errors once their event 3 has run;
+    - one `OutOfSteps` script error in `m2_recon`, around object 1981 as its world starts.
 - **Trigger volumes' task requests** (option 440) are action entries on the disc (typed argument lists); they are
   read with the stored values (`sly2_props::volume_requests`).
 - **Characters' parts removed at load** (characters.md 9.3.1, `sly2::remove_flagged_parts`): the objects the

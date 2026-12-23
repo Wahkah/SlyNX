@@ -54,6 +54,12 @@ sources:
   - kind: reference-project
     what: sly2-decomp @ 33e2bab9 (prompt screen show and update, screen-busy test, sequence record start)
     used_for: the fields those routines test (section 2.1) [R]
+  - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b…6a73), routines 0x00212E40, 0x00217FB8 and 0x00217FE0 (2026-12-23)
+    used_for: section 2.2 [X]
+  - kind: disc
+    what: every call of script IDs 979 to 983 in the 43 worlds' script modules (2026-12-23)
+    used_for: the labels of section 2.2 [D]
 reviewed_by: pending
 date: 2026-11-21
 ---
@@ -176,6 +182,19 @@ prompt, not a yes/no question** [D unless marked]:
     restart [I].
 - Before failing a job (script ID 1067), a job sets the reason shown on 1748 through its option 986. For example
   string 826, "In this training job, you must avoid being seen by the flashlight guards!" [D].
+
+### 2.2 Bars drawn by scripts (added 2026-12-23)
+
+A bar or counter such as a turret's strength is an ordinary screen movie with a label whose animation runs from empty to
+full or the other way. The script shows the screen (script ID 979) with string arguments, selects the label once (981),
+and then sets the **fraction** of that label each time the value changes (982: fraction, label ID) [D].
+
+- The fraction is limited to 0..1 and multiplied by the length of the label's animation; the result is the time shown
+  [X: `0x00217FE0`]. 983 gives the time itself.
+- The label can be on any sprite of the screen. Every sprite that has a label with that ID is moved [X: `0x00212E40`].
+- Label ID **788** is special: it means the first animation of the screen's root sprite, whatever its ID [X].
+- A screen that is not loaded or not shown yet takes no fraction [R], so set it after showing the screen.
+- Labels used on the disc: **847** for nearly all bars, 789 (the second bar of a turret), 60261 and 33583 [D].
 
 ## 3. Drawing
 

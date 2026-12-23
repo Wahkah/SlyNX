@@ -80,6 +80,12 @@ sources:
   - kind: executable
     what: "SCUS_973.16, option table at 0x2AC880, entries 402 to 412 (field of each) (2026-12-23)"
     used_for: the missile options [X]
+  - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b…6a73), op112's handler 0x00124150, op114's 0x001242B8, the search 0x0015E678 and its match test 0x0015E3E8 (2026-12-23)
+    used_for: the third argument of op112 (section 4.3) [X]
+  - kind: disc
+    what: every op112 call of all 43 worlds, by argument count (2026-12-23)
+    used_for: the uses of the three-argument form (section 4.3) [D]
 reviewed_by: pending
 date: 2026-12-23
 ---
@@ -306,7 +312,7 @@ direction, subtract the matrix's own position afterwards. Test: a matrix that tu
 | 109 | 3 | 156 | ensure a custom property | 100 |
 | 110 | 3 | 11,789 | set an option | 101 |
 | 111 | 2 | 52,334 | get an option | 102 |
-| 112 | 2+ | 17,969 | find an object by OID | 103 |
+| 112 | 2+ | 17,969 | find an object by OID; a third argument names the copy to look in (4.3) | 103 |
 | 113 | 2+ | 27 | find all objects with an OID | 104 |
 | 114 | 2+ | 565 | find several objects at once: a list of OIDs and a context object; gives a list with one entry per OID, in order (null where nothing is found), searching below the context object, or the whole world when the context is the null object (4.3) [R] | |
 | 115 | 2+ | 916 | find the nearest object with an OID | 105 |
@@ -335,6 +341,27 @@ Argument forms counted on the disc [D]; behaviour [R] from the reference sources
   or op 38 in the rest; the second argument is the null object in 551 calls (search the whole world) and a symbol
   bound to a context object in 14 (search only below it, as op 112 does with a context) [R].
   An empty list gives the empty list [R].
+- **112, the third argument** (added 2026-12-23) [X: `0x00124150`, `0x0015E678`, `0x0015E3E8`]. Arguments: ID, context, and
+  optionally an object "from". The two objects answer different questions.
+  - **Context (second).** With an object, only that object and what is below it can be found. With the null object there is
+    no such limit.
+  - **From (third)** says **whose surroundings the search sees**. Each placed or leased copy of a package has its own name
+    space; an object in it is normally seen only from the same copy or from a copy nested inside it, and the world's own
+    objects are seen from everywhere. Without a third argument the search uses the context's copy, or the
+    world's top level when the context is null.
+  - So `null` with a third argument means: search the whole of what that object can see, **not only below it**. It is not a
+    context, and it must not be ignored. A search with the third object as the context would miss an object that belongs
+    to the same copy but hangs elsewhere, or nowhere.
+  - The first match is returned, in both cases.
+  - **TNT barrel 95845:** its release handler looks for charge 18407 with context null and from = the barrel. Every barrel
+    copy has its own 18407, and the handler hangs it on the barrel only after finding it. The third argument
+    gives each barrel the charge of its own copy [D for the form, R for a leased copy having its own name space]. That is
+    why ignoring it gives the second barrel the first one's charge.
+  - On the disc 31 of the 17,969 calls have three arguments, in seven modules of six packages [D]: `i_tnt_barrel` and
+    `a_tnt_barrel` (above); `i_temple_macro` (two) and `i_temple_ext` (67257 and 97630, both inside the package that
+    placement 97629 puts in the world, looked for from 97629); `i_turret_ext` (28536 and 28538, from the object that
+    script ID 32 gives); `f_nightclub_macro` (123951, from object 123952). The second argument is null in all of them.
+  - 114 takes the same optional third argument.
 - **121, objects in a box**: two points, the box's opposite corners; the result lists the distinct solid objects
   whose collision geometry meets the box [R]. Its one call passes an object's option 34 (its position) and a vector [D].
 - **123 / 124, segment hit tests**: arguments (list of objects, start point, end point). Every collision part of

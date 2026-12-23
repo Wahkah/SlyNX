@@ -6,6 +6,11 @@ use alloc::vec::Vec;
 
 use super::tree::{BLOCK_SIZE, Kind, Var, VarTree};
 
+/// An available task's saved state (missions.md 4).
+const TASK_AVAILABLE: i32 = 1;
+/// A closed task's saved state.
+const TASK_CLOSED: i32 = 3;
+
 /// A value read from or written to the block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SaveValue {
@@ -180,6 +185,47 @@ impl Progress {
         for (at, b) in kept {
             self.block[at..at + b.len()].copy_from_slice(&b);
         }
+    }
+
+    /// Writes the progress of a player who has finished every episode up to `last` (0 the intro, to 8), as the job
+    /// system saves it when their last jobs close (missions.md 4 and 7, saving.md 2): each of their tasks (the
+    /// top-level groups `t<episode>_...`) closed and complete, played and done once; each of their jobs
+    /// (`m<episode>_...`) complete and played once; the episode's end marker `t<episode>_complete` available; the
+    /// episodes at 100 % with some play time; the last one current and best. Coins, items and loot stay as they are.
+    pub fn finish_episodes(&mut self, last: u8) {
+        let tree = self.tree.clone();
+        let mut put = |path: &[&str], v: SaveValue| self.set_named(path, None, v);
+        for top in tree.children(0) {
+            let Some(name) = tree.name(tree.records()[top].name as u16) else { continue };
+            let b = name.as_bytes();
+            let (Some(&kind @ (b't' | b'm')), Some(&digit), Some(b'_')) = (b.first(), b.get(1), b.get(2)) else {
+                continue;
+            };
+            if !digit.is_ascii_digit() || digit - b'0' > last {
+                continue;
+            }
+            // The episode's end marker is only available: nothing completes it (level-flow.md 4.2).
+            if &b[3..] == b"complete" {
+                put(&[name, "state"], SaveValue::Int(TASK_AVAILABLE));
+                continue;
+            }
+            put(&[name, "focus_count"], SaveValue::Int(1));
+            put(&[name, "is_complete"], SaveValue::Flag(true));
+            if kind == b't' {
+                put(&[name, "complete_count"], SaveValue::Int(1));
+                put(&[name, "state"], SaveValue::Int(TASK_CLOSED));
+            }
+        }
+        if let Some(g) = tree.top("episode") {
+            for c in tree.children(g).take(last as usize + 1) {
+                let Some(name) = tree.name(tree.records()[c].name as u16) else { continue };
+                put(&["episode", name, "dt"], SaveValue::Float(1.0));
+                put(&["episode", name, "percent_complete"], SaveValue::Int(100));
+            }
+        }
+        put(&["dt"], SaveValue::Float(last as f32 + 1.0));
+        put(&["episodeCurrent"], SaveValue::Int(last as i32));
+        put(&["episodeBest"], SaveValue::Int(last as i32));
     }
 
     /// Sets every task's `from_memcard` flag (the single flag of that name below each top-level group), as writing

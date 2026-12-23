@@ -16,7 +16,7 @@ sources:
     what: SafeHouse @ c70803ce (2026-11-12), Sly2-Release/task.cpp, actorai.cpp, guard.cpp, spliceglue.cpp
     used_for: what the task events and script methods mean, Murray's rage; marked [R]
 reviewed_by: pending
-date: 2026-12-22
+date: 2026-12-23
 ---
 
 # Sly 2 episode 4 (prison), job by job
@@ -137,6 +137,10 @@ Bentley bombs seven guards on the wall with the RC chopper; then Sly escapes.
   `p_vulture_guard_bullet_hs` (class 82: value −2, speed 2,000; a homing one [I, from its class]), in place of the ordinary one.
 - **Missiles.** From 5 s after the start, every 5 s, a homing missile (77181) is launched at the chopper unless two are
   already in the air.
+- **The bomb** (added 2026-12-23) is this job's own: placement 50733, package `rc_chopper_bomb_p_prison`. It takes −20 from everything
+  but the playable characters within 400 units, and from those within 160 [D for the values]. A vulture guard has 40 hit points (option 254)
+  [D], so two bombs kill one [I]. Only the chopper can do this job: a guard killed while the chopper is not in the world does not
+  finish a task.
 - **Chopper lost:** string 847, "Your chopper got destroyed." When all are dead (2438) the chopper's own camera 1516 is let go
   and its property 187 is multiplied by 0.35 (meaning not established; slowing down fits [I]).
 - Volume 77417 holds the chopper to the area. Controls: [vehicles-and-minigames.md](vehicles-and-minigames.md).
@@ -296,6 +300,19 @@ Four times: steal a guard's key, set off his security station, photograph the co
   current has its key task put back by force (script ID 1111), so the key must be stolen again.
 - **Failure:** a guard is knocked out (task event 23 or 24) while his **picture task** is not done: 1 s later string 849,
   "You killed a guard before taking a picture of his code!" After the picture he may be knocked out freely.
+- **Everything that can bring up sequence 1749 here** (added 2026-12-23):
+  - Only the job's own event-17 handler starts it, on task event **29**. It does not look at which job the event names.
+  - Event 29 is raised by a job's fail call (script ID 1067, [missions.md](missions.md) 3.1). In this job the only fail call
+    is the one above.
+  - The rule covers all four guards from the start of the job. In round 0, knocking out the guard of round 1, 2 or 3
+    fails it too. The pairs are 77301 with 2489, 77304 with 2494, 77307 with 2499 and 77310 with 2504; a guard who came
+    from any other placement does not count.
+  - It makes no difference who did it: event 23 (someone or something else) counts like 24 (the current player).
+  - The other fail calls of the row belong to other jobs (2390, 2474, 2510, 2534) and to the helicopter (package
+    `rc_chopper`), which fails the job it was given to when it is destroyed.
+- **What looks like a failure but is not:** being seen, a late or wrong picture, and the end of the 8 s. The guard's list
+  then asks for 2489 (or that round's task) as 5: it stops being current, without the fail screen, and the station can be
+  used again. The player's defeat (event 16) restarts the job from its checkpoint, also without 1749.
 - The crawl car 77316, hide barrel 77315, three wolf statues and one spawner are removed for the job.
 
 ## 9. `m4_pickpocket` (2510): Close to Contessa

@@ -10,6 +10,7 @@ use engine::game::progress::Progress;
 use engine::game::sly2_jobs::{self, flow, shop, state};
 use engine::game::systems::{FrameInput, Systems};
 use engine::game::{Game, GameConfig};
+use engine::object::Handle;
 use engine::world::sly2::Sly2Options;
 use engine::world::{World, WorldInfo};
 use formats_sly2::Disc;
@@ -34,7 +35,7 @@ fn disc(test: &str) -> Option<&'static DiscData> {
     let path = require_disc(Title::Sly2, test)?;
     Some(DATA.get_or_init(|| {
         let mut d = Disc::open_path(&path).expect("open disc");
-        let worlds = [0usize, 1, 2, 3]
+        let worlds = [0usize, 1, 2, 3, 12, 13]
             .into_iter()
             .map(|row| (row, (d.rows[row].world_id(), d.read_world(row).expect("read world"))))
             .collect();
@@ -276,4 +277,93 @@ fn new_game_job_task_save_load_and_hub() {
         let host: Vec<_> = g.script_error_kinds.iter().filter(|k| matches!(k.0, ScriptError::Host(_))).collect();
         assert!(host.is_empty(), "host errors {host:?}");
     }
+}
+
+fn copies(g: &Game, id: i32, class: i16) -> Vec<Handle> {
+    g.world.handles().filter(|&h| g.world.sly2_id(h) == Some(id) && g.world.class(h) == Some(class)).collect()
+}
+
+/// m3_tntbarrel's two dispensers (row 13): each leases its own barrel, though both run the same module (a bound
+/// module continues in its copy's own frame, scripts.md 1), and a barrel that blew up is leased again: its charge's
+/// event 5 starts a clip whose end asks the dispenser, through the copy the lease detached from its placement.
+#[test]
+fn tnt_barrels_come_back_after_their_blast() {
+    let Some(d) = disc("tnt_barrels_come_back_after_their_blast") else { return };
+    use engine::behavior::Behavior;
+    let mut g = game(d, 13);
+    run(&mut g, 30);
+    let out: Vec<_> = copies(&g, 95845, 88).into_iter().filter(|&h| g.world.in_world(h)).collect();
+    assert_eq!(out.len(), 2, "both dispensers leased a barrel");
+    for &b in &out {
+        let below = |g: &Game, h| std::iter::successors(Some(h), |&h| g.world.parent(h)).any(|p| p == b);
+        let charge = copies(&g, 18407, 79).into_iter().find(|&h| below(&g, h)).expect("the barrel's charge");
+        // The fuse adds the charge to the world, then ends its flight.
+        g.world.set_in_world(charge, true);
+        match g.world.behavior_mut(charge) {
+            Some(Behavior::Sly2Thrown(t)) => t.end_now = true,
+            _ => panic!("the charge is a thrown object"),
+        }
+        run(&mut g, 5);
+        assert!(!g.world.in_world(b), "the blast takes the barrel away");
+        run(&mut g, 200);
+        assert!(g.world.in_world(b), "a new barrel comes a little over two seconds later");
+    }
+}
+
+/// m3_turret's dam (row 12, 97628): its hit script stops every hit's items (script ID 935, bit 1; interactables.md
+/// 3.2) but those at 300, 200, 100 and 0 of its 400 left, so it breaks in four stages of 100 hits.
+#[test]
+fn the_dam_takes_four_hundred_hits() {
+    let Some(d) = disc("the_dam_takes_four_hundred_hits") else { return };
+    use engine::behavior::{Behavior, sly2_props::contact};
+    use engine::world::Notice;
+    let mut g = game(d, 12);
+    run(&mut g, 5);
+    let dam = copies(&g, 97628, 98)[0];
+    let with = g.world.handles().find(|&h| g.world.class(h) == Some(6)).expect("some other object");
+    match g.world.behavior_mut(dam) {
+        Some(Behavior::Sly2Prop(p)) => p.set_response(contact::THROWN, 8),
+        _ => panic!("the dam is a prop"),
+    }
+    let mut stages = Vec::new();
+    let mut last = 0;
+    for hit in 1..=400u32 {
+        g.world.notify(dam, Notice::Attack { by: with, kind: contact::THROWN });
+        run(&mut g, 2);
+        let Some(Behavior::Sly2Prop(p)) = g.world.behavior(dam) else { panic!() };
+        assert_eq!(p.hits_taken, hit);
+        if p.current != last {
+            last = p.current;
+            stages.push(hit);
+        }
+    }
+    assert_eq!(stages, [100, 200, 300, 400]);
+}
+
+/// Starting at episode 3 (level-flow.md 4.2): the episodes before it are closed, but for their end markers, which
+/// nothing completes.
+#[test]
+fn finished_episodes_close_their_tasks() {
+    let Some(d) = disc("finished_episodes_close_their_tasks") else { return };
+    let tree = sly2_jobs::tree_of(&game(d, 0).world).expect("save-variable section");
+    let mut p = Block::new(tree.clone());
+    p.reset_keeping_options();
+    p.finish_episodes(2);
+    let names: Vec<String> = tree
+        .children(0)
+        .filter_map(|c| tree.name(tree.records()[c].name as u16).map(str::to_string))
+        .filter(|n| n.starts_with('t') && n[1..].starts_with(|c: char| c.is_ascii_digit()) && &n[2..3] == "_")
+        .collect();
+    let mut seen = [0; 2];
+    for n in &names {
+        let done = n[1..2].parse::<u8>().unwrap() <= 2;
+        let want = match (done, &n[3..]) {
+            (true, "complete") => state::AVAILABLE,
+            (true, _) => state::CLOSED,
+            (false, _) => state::LOCKED,
+        };
+        assert_eq!(p.int(&[n, "state"]), i32::from(want), "{n}");
+        seen[usize::from(done)] += 1;
+    }
+    assert!(seen[0] > 300 && seen[1] > 100, "{seen:?}");
 }

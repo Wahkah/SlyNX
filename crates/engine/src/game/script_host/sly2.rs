@@ -226,7 +226,7 @@ impl WorldHost<'_> {
             // The parent field (script ID 32, option 19) and the placement leasing the object's copy (script ID 31,
             // option 18), as missions.md 4.3 reads them for the water main: a copy root's parent is the placement's
             // parent (the tank root's parent is the rig 123922, not placement 124106) [I], and the placement is
-            // given as a search for its ID finds it, its copy's root (scripts.md 5).
+            // given as a search for its ID finds it (`stands_for`; scripts.md 5).
             if option == OBJECT_PARENT
                 && let Some(h) = self.obj(object)
             {
@@ -239,9 +239,8 @@ impl WorldHost<'_> {
                 && let Some(h) = self.obj(object)
             {
                 let at = flight::placement_of(self.world, h);
-                let given = at.map(|p| {
-                    self.world.slot(p).and_then(|s| self.copy_root(s)).and_then(|r| self.world.handle(r)).unwrap_or(p)
-                });
+                let given =
+                    at.map(|p| self.world.slot(p).and_then(|s| self.world.handle(self.stands_for(s))).unwrap_or(p));
                 return Value::Object(given.map(Handle::to_script));
             }
             // The object's own ID (script ID 28, option 15; scripts.md 5), and its alias (script ID 29, option 16): the
@@ -262,6 +261,32 @@ impl WorldHost<'_> {
                 && let Some(id) = self.world.sly2_id(h)
             {
                 return Value::Int(id);
+            }
+            // Who is in a hiding barrel (script ID 787).
+            if option == crate::behavior::sly2_world::BARREL_HOLDER
+                && let Some(h) = self.obj(object)
+                && let Some(crate::behavior::Behavior::Sly2Barrel(b)) = self.world.behavior(h)
+            {
+                return Value::Object(b.holder.map(Handle::to_script));
+            }
+            // Carried treasures and their stands (`behavior::sly2_treasure`).
+            if let Some(h) = self.obj(object) {
+                use crate::behavior::sly2_treasure;
+                if let Some(t) = sly2_treasure::get(self.world, h, option) {
+                    return Value::Object(t.map(Handle::to_script));
+                }
+                if option == sly2_treasure::opt::IDENT
+                    && let Some(i) = sly2_treasure::ident(self.world, h)
+                {
+                    return Value::Int(i);
+                }
+            }
+            // A trigger volume's state (script ID 528: 0 empty, 1 occupied, 2 holding; interactables.md 4).
+            if option == VOLUME_STATE
+                && let Some(h) = self.obj(object)
+                && let Some(crate::behavior::Behavior::Sly2Volume(t)) = self.world.behavior(h)
+            {
+                return Value::Int(t.state.into());
             }
             // A trigger volume's first counting object found inside (script ID 534, option 447; interactables.md 4).
             if option == VOLUME_FIRST
@@ -384,6 +409,14 @@ impl WorldHost<'_> {
             return Ok(());
         }
         let v = self.sly2_to_option(self.entry(option), value).ok_or(ScriptError::Host(option as u32))?;
+        // A prop's hit flags (script ID 935), by which its event-16 script stops the hit's items.
+        if option == PROP_HIT_FLAGS
+            && let Some(h) = self.obj(object)
+            && let Some(crate::behavior::Behavior::Sly2Prop(p)) = self.world.behavior_mut(h)
+        {
+            p.hit_flags = v.as_i32().unwrap_or(0);
+            return Ok(());
+        }
         if object == WORLD_SCRIPT_ID {
             self.world.world_options.set(option, v);
             return Ok(());
@@ -567,6 +600,14 @@ impl WorldHost<'_> {
         }
     }
 
+    /// The placement whose leased copy's root is `h`, a root no longer below it (a TNT barrel, detached by its own
+    /// lease event): its dispenser keeps the root and leases through it.
+    pub(super) fn lease_of_detached(&self, h: Handle) -> Option<Handle> {
+        let l = self.world.sly2.as_deref()?;
+        let of = |p: &&u32| l.placed.get(*p).is_some_and(|c| c.0 == h.index());
+        self.world.shared.leased.iter().find(of).and_then(|&p| self.world.handle(p))
+    }
+
     /// The root of the copy placement `slot` made: the first object of that copy, below the placement.
     fn copy_root(&self, slot: u32) -> Option<u32> {
         let l = self.world.sly2.as_deref()?;
@@ -586,11 +627,19 @@ impl WorldHost<'_> {
             .min()
     }
 
-    /// Every object with Sly 2 ID `id`, in the search order of the module documentation (placements stand for
+    /// What a script gets for the placement in `slot`: a fresh placement is an object of its own (class 6), a copy
+    /// placement makes none and its copy's root answers to its ID (classes/placement.md 2.1, scripts.md 5). The
+    /// boardroom's waves (row 10, 2031) count a creature out by its placement's ID (script IDs 31 and 28).
+    fn stands_for(&self, slot: u32) -> u32 {
+        let record = self.world.handle(slot).and_then(|h| self.world.sly2_record(h));
+        let fresh = matches!(record.map(|r| &r.body), Some(formats_sly2::stream::Body::Placement(p)) if p.fresh);
+        if fresh { slot } else { self.copy_root(slot).unwrap_or(slot) }
+    }
+
+    /// Every object with Sly 2 ID `id`, in the search order of the module documentation (copy placements stand for
     /// their copies' roots).
     fn sly2_search(&self, id: i32, context: Option<ObjectId>) -> Vec<Handle> {
-        let mut slots: Vec<u32> =
-            self.world.slots_with_sly2_id(id).into_iter().map(|s| self.copy_root(s).unwrap_or(s)).collect();
+        let mut slots: Vec<u32> = self.world.slots_with_sly2_id(id).into_iter().map(|s| self.stands_for(s)).collect();
         slots.sort_unstable();
         slots.dedup();
         let ctx = self.ctx(context);
@@ -773,6 +822,8 @@ impl WorldHost<'_> {
                             .then(|| flight::placement_of(self.world, h))
                             .flatten()
                     })
+                    // So does a leased copy whose own script took it out (a TNT barrel).
+                    .or_else(|| self.lease_of_detached(h).filter(|_| (LEASE_CAN..=LEASE_UNLOCK).contains(&option)))
             }
         });
         if (LEASE_CAN..=LEASE_UNLOCK).contains(&option)
@@ -880,13 +931,22 @@ impl WorldHost<'_> {
                     }
                     stack.extend(self.world.children(o));
                 }
-                self.world.raise(h, LEASE_EVENT, Vec::new());
-                self.world.raise(r, LEASE_EVENT, Vec::new());
+                // Each is told the other (interactables.md: the placement and the copy; a TNT barrel's copy finds its
+                // dispenser, its placement's parent, that way).
+                self.world.raise(h, LEASE_EVENT, alloc::vec![Value::Object(Some(r.to_script()))]);
+                self.world.raise(r, LEASE_EVENT, alloc::vec![Value::Object(Some(h.to_script()))]);
             }
             return Some(match option {
                 LEASE_CAN => Value::Bool(root.is_some()),
                 _ => Value::Object(root.map(Handle::to_script)),
             });
+        }
+        // Carried treasures and their stands (`behavior::sly2_treasure`).
+        if self.world.sly3.is_none()
+            && let Some(h) = self.obj(object)
+            && crate::behavior::sly2_treasure::call(self.world, h, option, args.first().and_then(|a| a.as_i32()))
+        {
+            return Some(Value::Void);
         }
         // Object-model hook: script ID 235 (option 1071) on an interaction spot (class 35) runs its "used by" routine
         // with the character given (dialogue-and-voice.md 2.1; row 0: 1674 has Sly use 80398, whose sequence 1675,
@@ -1146,7 +1206,7 @@ impl WorldHost<'_> {
         .or((option == opt::APPLY_CLIP).then_some(h));
         let out = sly2_anim::with(self.world, |a, w| -> Option<Option<Handle>> {
             Some(match (option, class) {
-                (opt::FIND_MACHINE, _) => a.find_machine(w, h, int(0)?),
+                (opt::FIND_MACHINE, _) => a.found_machine(w, h, int(0)?),
                 (opt::FIND_CLIP, _) => a.find_clip(w, h, int(0)?),
                 (opt::APPLY_MACHINE, sly2_anim::MACHINE_CLASS) => {
                     let p = a.machine_playback(w, h, target?)?;
@@ -1370,7 +1430,9 @@ const OBJECT_PARENT: u16 = 19;
 const OBJECT_PLACEMENT: u16 = 18;
 /// A trigger volume's first counting object inside (script ID 534).
 const VOLUME_FIRST: u16 = 447;
-/// A tracking volume's members (script ID 533).
+/// A trigger volume's state (script ID 528).
+const VOLUME_STATE: u16 = 442;
+/// A tracking trigger volume's members inside (script ID 533).
 const VOLUME_MEMBERS: u16 = 444;
 /// Put the object in the world (script ID 39).
 const ADD_TO_WORLD: u16 = 25;
@@ -1400,6 +1462,73 @@ mod tests {
 
     fn entry(value_type: u32, flags: u32, arg_count: i32) -> OptionEntry {
         OptionEntry { value_type, flags, arg_count }
+    }
+
+    /// A fresh placement is an object of its own, to a search for its ID and to its copy's script ID 31; a copy
+    /// placement stands for its copy's root in both (classes/placement.md 2.1, scripts.md 5).
+    #[test]
+    fn only_a_copy_placement_stands_for_its_root() {
+        use crate::math::Affine;
+        use crate::world::tests::fixture::{Fixture, at};
+        use formats_sly2::stream::{Body, Placement, Record};
+        const FRESH: i32 = 106722;
+        const COPY: i32 = 124106;
+        let mut f = Fixture::new();
+        for oid in [1, 3] {
+            let p = f.top(6, oid, at(0.0, 0.0, 0.0));
+            f.child(p, 2, oid + 1, at(0.0, 0.0, 0.0));
+        }
+        let mut w = f.world(crate::world::WorldInfo::default());
+        let [fresh, fresh_root, copy, copy_root] = [1, 2, 3, 4].map(|oid| w.find_oid(oid, None).unwrap());
+        let mut ids = [0; 4];
+        for (h, id) in [(fresh, FRESH), (fresh_root, 44949), (copy, COPY), (copy_root, 500)] {
+            ids[h.index() as usize] = id;
+        }
+        crate::world::tests::as_sly2(&mut w, &ids);
+        let placement = |id, fresh| Record {
+            kind: 0,
+            conditions: Vec::new(),
+            class: 6,
+            id,
+            script: -1,
+            header_offset: 0,
+            body_offset: 0,
+            body_size: 0,
+            body: Body::Placement(alloc::boxed::Box::new(Placement {
+                set_id: 0,
+                kind: 0,
+                parent: -1,
+                matrix: Affine::IDENTITY,
+                zone_mask: 0,
+                fresh,
+                remove_at_start: false,
+                extra: Vec::new(),
+                blocks: Vec::new(),
+                patches: Vec::new(),
+            })),
+        };
+        let mut records = alloc::vec![placement(0, false); 4];
+        records[w.record(fresh).unwrap() as usize] = placement(FRESH, true);
+        records[w.record(copy).unwrap() as usize] = placement(COPY, false);
+        let level = w.sly2.as_deref_mut().unwrap();
+        level.set_records(records);
+        level.placed.insert(fresh.index(), (fresh_root.index(), 1, Affine::IDENTITY));
+        level.placed.insert(copy.index(), (copy_root.index(), 1, Affine::IDENTITY));
+
+        let mut rng = crate::game::rng::Rng::new(1);
+        let mut host = WorldHost {
+            world: &mut w,
+            rng: &mut rng,
+            time: 0.0,
+            collision: &crate::game::systems::NoCollision,
+            errors: 0,
+            kinds: Vec::new(),
+        };
+        assert_eq!(host.sly2_find(FRESH, None), Some(fresh.to_script()));
+        assert_eq!(host.sly2_find(COPY, None), Some(copy_root.to_script()));
+        let mut of = |root: Handle| host.sly2_get_option(root.to_script(), OBJECT_PLACEMENT);
+        assert!(matches!(of(fresh_root), Value::Object(Some(o)) if o == fresh.to_script()));
+        assert!(matches!(of(copy_root), Value::Object(Some(o)) if o == copy_root.to_script()));
     }
 
     #[test]
