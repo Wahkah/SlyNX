@@ -217,7 +217,7 @@ given, Sly 2 section 4.2 and 4.3 apply unchanged [R]; otherwise the meaning is o
 | 42 | 0+ | 275 | append lists | 42 |
 | 43, 44, 45 | 2 | 363, 796, 3,625 | map, filter, for each | 43, 44, 45 |
 | 46 | 2 | 39 | sort a list with a comparison procedure [R] | new |
-| 47 | 1 | 153 | evaluate a value as an expression [R] | 46 |
+| 47 | 1 | 153 | evaluate a value as an expression, **in the environment of the call** [X] (below) | 46 |
 | 48 | 0+ | 2,577 | make a vector (forms of Sly 2 4.3: 0, 1 or 3 numbers; on the disc 1,098 / 78 / 1,401) | 47 |
 | 49 | 0+ | 72 | make a matrix (Sly 2 4.3; on the disc 0, 9 or 16 numbers) | 48 |
 | 50, 51 | 3, 2 | 173, 4,709 | make three coefficients, make a range | 49, 50 |
@@ -261,6 +261,34 @@ given, Sly 2 section 4.2 and 4.3 apply unchanged [R]; otherwise the meaning is o
 | 141 | 1 | 225 | symbol value in the running procedure's defining environment | 133 |
 | 145 | 0 | 237 | a fixed game object (its options 1149 and 1150 are read, the class-158 screen objects' options) [D] | 137 |
 | 146, 147 | 1, 2 | 122, 66 | is a pickpocket item collected; mark it collected | 138, 139 |
+
+**47: evaluate in the caller's environment** [X]. The value of the argument is evaluated as an expression **in the
+environment of the call to 47 itself** (`0x00123AE8`). It is not the world's environment, not the module's, and not
+the one the quoted list was written in.
+
+- Every form and every built-in gets the current environment from its caller (`0x001296F0`, `0x00129208`). 47 hands
+  it on unchanged. A symbol is then looked up from there outwards (`0x001283D0`, `0x00129B58`): the innermost
+  procedure's variables, the variables of the procedures around it in the source, the module's, and so on.
+- **Quoted code has no environment of its own.** `quote` returns the list as it is (`0x0012983C`). Only a `lambda`
+  keeps the environment it was made in.
+- The usual case on the disc is `(foreach (lambda (s1316) (op47 s1316)) list)` inside a handler or helper whose
+  parameter is `s1240` [D]. The quoted code names `s1240`, for example `((op117 s1240 394) (quote (49 2)) 8880 8)`. It
+  is found because the inner `lambda` was made while the helper was running, so the helper's variables surround it.
+  Evaluated in the world's environment the same code gives "unbound 1240".
+- For each (45), map (43) and filter (44) call the procedure with each element **quoted** (`0x001230A0`). So an
+  element that is itself code reaches the parameter unevaluated, and 47 is what runs it.
+- A `define` inside the evaluated code would bind in the caller's innermost environment [I from the same rule].
+
+**The nearest place on a path: stream method 1330** (script ID 1243, path classes 9 to 13) [X]. It takes a position and
+returns a new object of class **188**, the place on the path nearest to it (`0x0022F2E0`). That object holds the
+place's position (script ID 36), its direction (+0x30), its **distance along the path** (script ID 1249, +0x40), the
+curve parameter (+0x44) and the path (+0x48). The disc uses it to see who is ahead on a route: two positions, two
+calls, and the 1249 values compared.
+
+**A script's own state** (class 135) [X]. Script ID **734** is "**is it running**": read only, bit 0 of +0x60
+(`0x00226190`). Starting a script (733 or 247, which do nothing if it runs already; `0x00225EE8`) sets the bit before the start
+event. Stopping it (583, `0x00226050`), or its last runner ending, clears it before the end event. So inside a
+script's own end handler it already reads false.
 
 **The world object.** The objects returned by 123, 124 and 125 are recognised by which options scripts read from
 them [D]: the script option IDs read from 123's object (1002, 984, 983, 1000, 989, …) occur only in the option map
@@ -432,8 +460,8 @@ in section 9.
 | `0x1D` | 1,127 | a time-scale ramp |
 | `0x1E` | 3,679 | set a task's state as at a checkpoint |
 | `0x1F` | 4,387 | pause or resume the run |
-| `0x20` | 564 | (a block marker) |
-| `0x21` | 315 | (meaning not established) |
+| `0x20` | 564 | a **label**; does nothing when reached (7.3) [X] |
+| `0x21` | 315 | go to a label of this script (7.3) [X] |
 | `0x22` | 5,950 | place the target on an object, or start an interaction |
 | `0x26`, `0x28` | 46, 15 | move a character along its path |
 | `0x29` | 1,114 | set the target character's interaction object |
@@ -463,7 +491,8 @@ in section 9.
 | `0x62`, `0x63` | 2,441, 353 | give a guard commands |
 | `0x68` | 472 | fire an exit |
 | `0x69` | 360 | put the player back at the nearest mission waypoint (7.3) [X, partly I] |
-| `0x6A` to `0x6C` | 79, 95, 172 | (meaning not established) |
+| `0x6A`, `0x6B` | 79, 95 | (meaning not established) |
+| `0x6C` | 172 | show a menu of dialogue choices and go to the label of the one chosen (7.3) [X] |
 | `0x6E` | 41 | close the target character's binocucom |
 | `0x6F`, `0x70` | 955, 878 | take, release an instance of a placement |
 | `0x75`, `0x76`, `0x77` | 378, 1,331, 1,476 | (meaning not established); (meaning not established); turn a character to face an object |
@@ -481,6 +510,17 @@ OIDs, `0x18` picks the copy. With −1 the scope goes back to the runner's defau
 a placement (class 8), its current instance is used (`0x001FBEC0`). Example [D]: the m1_disguise puzzle scripts
 2363 / 2377 / 2395 each run `0x18` with their apartment's safe placement (93391 / 93417 / 140048) before
 `0x12` 15342 (missions.md 4.1a).
+
+**`0x20`, `0x21`: label and go to** [X]. `0x20` shares the switch's do-nothing entry (`0x002293DC`). `0x21`
+(`0x002277A4` → `0x0022BF08`) searches the script's command tree, children included, for the `0x20` whose argument
+equals its own (`0x00226828`) and makes that the runner's next command.
+
+**`0x6C`: dialogue menu** [X] (`0x00228DE0`; its wait and its result from `0x0022A200`). Arguments: a menu line, a
+list of choice lines and a list of labels of the same length. The choice lines this script run has already used are
+skipped, and the first three left are shown, with the button masks at `0x00326600`: 0x80, 0x10, 0x20. The command
+does nothing if no dialogue object is active (word at `0x0036BB80`; the class-72 object that `0x13` gives control
+to [I]). When one is chosen, the line is added to the run's list of used lines (+0x15C) and the runner goes to the label
+in the same place of the second list, as `0x21` does. Examples [D]: missions.md 10.12.
 
 **`0x12`, one argument `w`: an object ID, not a class** [X]. The handler finds the object and tests its class in
 this order, using the first match:

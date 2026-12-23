@@ -128,6 +128,21 @@ options: 683 entries of option 243 on the 28 guard templates]. Animations move t
 
 A guard's **home** object (option 327) bounds how far it wanders when investigating (section 4.2) [R].
 
+### 2.1 State numbers a script sees (added 2026-12-22)
+
+A guard's script gets event 7 with the state added and the state removed [D]. Only the numbers used by the episode specs are listed; the
+meanings are [R].
+
+| State | Meaning |
+|---:|---|
+| 18 | being grabbed |
+| 19 | carried |
+| 20 | let go |
+| 21 | thrown |
+| 22 | held: covers 18 to 21, until he is on the floor again |
+| 29 | pursuing a target |
+| 30 | calm: walking a patrol or waiting |
+
 ## 3. Sight: the detector
 
 Each guard owns a **detector** that watches up to 8 objects (the players are added when the guard resets) and keeps
@@ -161,6 +176,7 @@ for each one a state: **0 unseen, 1 seen, 2 lost** [R].
 object, while performing two particular hidden moves; and for wall-hugging and cover, hidden when the player faces
 away from the detector (the side flag of the interaction can flip this). Interactions on paths flagged "visible"
 and on surfaces flagged "visible" never hide. Exact interaction kinds belong to [characters.md](characters.md).
+On a class-38 pose spot (Sly as a statue) he is hidden whatever the facing: [episode-4.md](episode-4.md) 7.
 
 ## 4. Hearing and alarms: noises
 

@@ -54,6 +54,7 @@ differences.
 | 30 | [physics.md](physics.md) | Gravity (−2,275 for the gang), constraints, physics options, polygon collision surfaces |
 | 31 | [clock-and-loop.md](clock-and-loop.md) | The clock block and what is known of Sly 3's frame loop |
 | 32 | [conditions.md](conditions.md) | Option sets and conditions per world, the selection tables |
+| 33 | [task-completion.md](task-completion.md) | What completes every task, one table per episode, and the 25 tasks that nothing completes |
 
 ## Conventions
 

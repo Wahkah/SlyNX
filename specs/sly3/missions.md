@@ -11,7 +11,12 @@ sources:
       ce817858306efd711f08bbc14f393455280119cb00b894bdc9fb1fa47bcbb338
     used_for: >-
       option counts and values; the option table at 0x32CA80 (value types, fields, setters); the "task becomes
-      current" routine at 0x188658; the player-control routine at 0x1F4B00 [X]
+      current" routine at 0x188658; the player-control routine at 0x1F4B00; the guard hit routine at 0x251C08, the hit
+      record code at 0x240A28 and 0x240C78, the look-at controller at 0x12F6B8 and operation 85 at 0x1250A0 [X]; the tasks, scripts, script
+      modules and placements of worlds 8 to 14 (section 9), 15 to
+      22 (section 10), 23 to 30 (section 11), 31 to 34 (section 12), 35 to 39 (sections 13 and 14) and 2 (section 15);
+      the menu command 0x6C and the fuse's update
+      at 0x183FA8 [X]
   - kind: reference-project
     what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/game/task3.cpp, scptrun3.cpp, game/gen (class and option correspondence tables)
     used_for: the Sly 2 to Sly 3 correspondence (rows scored 80 or more) and the statement that Sly 3 runs Sly 2's task rules; marked [R]
@@ -701,7 +706,7 @@ I where marked]:
   15890 while it is available.
 - **2175** (2173's successor) is made current by its own module (v_macro module 39). On task event 94, if the
   job's **2679** is true, it requests 2175 → 4. 2679 is "launched recently": less than 0.25 s since the last
-  launch, or Murray's object 565 in the world. *Interpretation:* code 94 is a ball impact [I].
+  launch, or Murray's object 565 in the world. Code 94 is a powered bounce of the ball (9.3) [X].
 - **Tanks:** the job's table pairs tanks with tasks: (139371 2178), (139372 2179), (139373 2180),
   (139374 2181), (139375 2182) and (139376 2183). Method **2678 (tank)** destroys one:
   1. it sets the tank's state machine 113916 to 139402 (destroyed);
@@ -990,8 +995,14 @@ where marked]:
     - State 1 gives control back to the user, hides the screen (slot 54), and clears its fields.
     - So **1189 is set when the player leaves with button `0x10`** (*Triangle* [I], back out: retry). Leaving
       with `0x20` (*Circle* [I]) leaves it 0, which counts as done.
-    - *Interpretation:* the screen shows a clue, presumably the safe's combination (479 / 968 / 113 for apartments 1 / 2 / 3), which
-      Bentley then dials in stage 2 [I]. Group `h_hangar_b_roster` uses the same class for a roster screen.
+    - **What it shows: a painting under a magnifying glass** [X]. The left stick moves the point looked at, from
+      the centre (0, 0) up to −1 and 1 on both axes, at stick × |stick| per second. **Cross** zooms, by how hard it
+      is pressed: not pressed, no zoom; pressure up to 0.75, half; above that, full. The zoom eases (record
+      `0x00324BD0`: 2.5, 0, 0.7) and enlarges the painting 1 + 2.5 × zoom times about that point, so 3.5 times at
+      most. The on-screen help (string 1231) reads zoom, enter code, exit [D].
+    - **Nothing is tested on this screen**: Circle always goes on to the dial. The number to find in the painting
+      is the safe's combination (479 / 968 / 113 for apartments 1 / 2 / 3) [I]. Group `h_hangar_b_roster` (10.2)
+      uses the same class.
     - Hooks 93405 / 93406 start and stop Bentley's effect 7295 around it.
 - **Back from the apartment: Bentley leaves through the door, and the arrival point's script makes 2368 current**
   [D; X for the arrival step]. Script 2366 (2365's) plays a camera the first time and line 1168, then requests
@@ -1135,7 +1146,7 @@ where marked]:
 | 2462 `opera` | 3 | 1399; its 1417 drives state machine 140256 on 140252 (140877 / 140878) | **2464**: player 0 is given **2463** (class 70) for the sequence, then Sly again, **→ 2** |
 | 2466 `opera_complete` | 3, Bentley | 1399 | **2467**: Carmelita 140386 and the boss (lists 2470 to 2475), activates 2468, **→ 2, exit 2047 to v_canal at 424** |
 | 2477 `canal_intro` | 4, Bentley | 1399 (checkpoint 424) | 2478: starts 2481 (player 0 given 2003, the boat), 2482 and 2483, → 2 |
-| **2485 `canal_boss`** | 4 | — (only available) | placement **140401** (`v_boat_lion_boss`) binds **override module 11 of `v_canal_heist`**: on script event 5 (the boat defeated, as the canal-chase enemies) it requests **2485 → 2**. Its update starts line script 2479 when the boat's health falls below 10 %. **What moves the boss:** script **2482** (started by 2478) loops every **0.2 s**. Its module (v_macro 128) plays clip **140454** on rig **140453** (class 47, the boss's parent) when it starts. On each pass it sets the clip's rate (267) from the distance d between the player's boat owner **139840** and the rig: t = clamp(d − **2,200**, −800, 800) / 800, rate = the quadratic (1.0, −0.75, 0.25) at t (operation 85 [R]): 1.0 at 2,200, 0.5 at 3,000 or more, 2.0 at 1,400 or less [D; I for the coefficient order]. On stopping it stops the clip and hides the boss |
+| **2485 `canal_boss`** | 4 | — (only available) | placement **140401** (`v_boat_lion_boss`) binds **override module 11 of `v_canal_heist`**: on script event 5 (the boat defeated, as the canal-chase enemies) it requests **2485 → 2**. Its update starts line script 2479 when the boat's health falls below 10 %. **What moves the boss:** script **2482** (started by 2478) loops every **0.2 s**. Its module (v_macro 128) plays clip **140454** on rig **140453** (class 47, the boss's parent) when it starts. On each pass it sets the clip's rate (267) from the distance d between the player's boat owner **139840** and the rig: t = clamp(d − **2,200**, −800, 800) / 800, rate = the quadratic (1.0, −0.75, 0.25) at t (operation 85: 1.0 − 0.75·t + 0.25·t²; the coefficients are stored constant first, `0x001250A0` [X]): 1.0 at 2,200, 0.5 at 3,000 or more, 2.0 at 1,400 or less [D]. On stopping it stops the clip and hides the boss |
 | 2486 `canal_complete` | 4 | 1399 | 2487: → 2, **exit 2045 to v_ext at 51592** |
 | 2488 `boss_intro` | 3, Murray | 1399 (checkpoint 140892) | 2489: **player 0 Murray**, starts 2420 and 2499, → 2. Its module's event 24 tells Murray (1851) whether the task is at 0 or 1 |
 | 2500 `boss_stage_1` | 3 | 1399 | module 135: on becoming current, the job's 2713 and script 2501; on **task event 15** from the boss's instance (140133) with its **940 below 500**, **→ 2** |
@@ -1163,29 +1174,62 @@ where marked]:
   - **The boss** is placement 140133's instance of **`v_lion_boss`**: class 62, one of the guard classes. Its health is **940** (+0x16C); **max 1000** (stream
     option 937 = 1000 on the template). The player is Murray (2489 gives player 0 Murray); Sly and Bentley are
     added and run by scripts.
-  - **Task events 15 and 16** [X]: the guard hit routine `0x00251C08` takes the hit's amount from health (940).
-    Every accepted hit that leaves health above 0 gives one **15** (damaged), after the health is lowered; the hit
-    that leaves 0 or less gives **16** (defeated). So **stage 1 ends on the first damaging hit that leaves 940 below
-    500**, and **stage 2 ends on the hit that takes it to 0**.
-  - **Damage per hit** [X for the routine, D for the amounts] (corrected 2026-12-22):
-    - The amount is subtracted as it arrives. There is no factor and no minimum: the routine `0x00207AE0`, with
-      amount × (1 − f) and at least 5 % of the maximum, belongs to class 85 only.
-    - Murray's attacks, by contact kind: `0x2` (Square punch) 20; `0x200000` (Triangle punch) 20; `0x4` (Thunder
-      Flop, the body) 5; `0x1000` (a flop's shock wave [I]) 10; `0x40` (Berserker Charge) 10; `0x1000000` (not
-      identified) 10. Kind `0x400` has no effect on him. The attack names are [I], from Sly 2's Murray.
-    - From 1,000 health, stage 1 needs 26 punches of 20 and stage 2 another 24.
-    - While he is reacting, a hit passes only if its kind is in the state's mask, once per reaction: ordinary
-      reaction (state 5, +0x370) `0x20F800`; big reaction (6, +0x374) `0x229FF7E`; defeated (7, +0x378) `0xF800`.
-    - Read from the disc and the executable; not checked in play.
+  - **Task events 15 and 16** [X]: the guard hit routine `0x00251C08` takes the hit's amount from health (940), then
+    - broadcasts **15** (damaged) itself for a **small hit** that leaves health above 0;
+    - for a hit that leaves 0 or less, starts the defeat reaction, whose code (`0x00232C38`) broadcasts **16**;
+    - for the ordinary and the big reaction (states 5 and 6) hands over to the guard's reaction job, and **that job
+      broadcasts 15 as it starts** (`0x0016D058` for state 5, `0x0016D0E0` for state 6). Falling asleep does the
+      same (`0x0016D3C4`).
+
+    So **every accepted hit that does not defeat gives exactly one 15**, always after the health has been lowered.
+    **Stage 1** ends when 2499's module sees 15 from the boss with 940 below 500; **stage 2** ends on the hit that
+    takes 940 to 0 or less.
+  - **Correction: the boss does not use `0x00207AE0`** [X]. That routine (amount × (1 − f), at least 5 % of the
+    maximum) is in the table of class **85** only. Class 62 and all of the guard family (58 to 67) use `0x00251C08`,
+    which subtracts the amount as it arrives: no factor f, no minimum. The earlier "50 per hit" and "at most 11
+    hits" were wrong.
+  - **Murray's attacks against the boss** [D: contact kind and amount are fields of the contact parts of object 26,
+    group `murray` (the `u32` and `s16` after the collision tree, [classes/solid-object.md](classes/solid-object.md)
+    2); clip events 15 and 16 switch a part on and off]:
+
+    | Part | Kind | Amount | Clips (seconds on) | Attack |
+    |---:|---|---:|---|---|
+    | 547 | `0x2` | **20** | 457, 458 (0.10 to 0.20 of 0.67); 244 (0.33 to 0.50 of 0.92) | the Square punches |
+    | 548 | `0x200000` | **20** | 467, 468 (0.17 to 0.25 of 0.67) | the Triangle punch (uppercut) |
+    | 549 | `0x4` | **5** | 556 (0.25 to 1.00 of 1.67), 450 (0.25 to 1.20 of 1.67) | Thunder Flop, the body |
+    | 6189 (object 6188) | `0x1000` | **10** | the object is shown by 556 at 1.17 | a flop's shock wave [I] |
+    | 546 | `0x40` | **10** | 474 (whole clip), 475 (until 0.62 of 1.00) | Berserker Charge |
+    | 6308 | `0x400` | 15 | 498 (0.37 to 0.40 of 1.00) | not identified; **no effect on the boss** |
+    | 6158 | `0x1000000` | 10 | — | not identified (the ball form [I]) |
+
+    The attack names come from Sly 2's Murray, whose kinds and amounts for the same four moves are identical [I].
+    The amount is scaled when the hit record is made (`0x00240C78`) only if the target is a character a player
+    controls, so against the boss the table's numbers are the damage [X].
+  - **Which kinds he accepts** [D]: his template's option **53** gives every kind the reaction bit **4** (small hit),
+    kind `0x2000` bit 8 and kind `0x400` none. So every attack above except `0x400` counts, and in the tar each one
+    takes its full amount. From 1,000 health, stage 1 (below 500) needs **26** punches of 20 and stage 2 another
+    **24** if nothing refills him in between (no script was seen to); charges and flops are weaker.
+  - **Every fifth hit staggers him** [D: `v_lion_boss` module 0, event 12]: the script clears the hit's kill flag
+    (125); in the tar, for a hit that is not his own and whose reaction (1495) is 4, it lowers his counter 2730 from
+    5, and at 0 sets it back to 5 and makes the reaction **8** (the full reaction). In mode 14059 the reaction is
+    always made 4. Event 12 is raised before the hit is delivered (`0x00240A28`), so the change takes effect [X].
+    The small hit only plays clip 8891 (option 277) and does not interrupt him; the full reaction does.
+  - **While he is reacting** the state masks of [guards.md](guards.md) 4c apply. He keeps the defaults: during a
+    full reaction only kinds in `0x20F800` pass (the Triangle punch and the shock wave, not the Square punch), and a
+    second such hit in the same reaction does not [X for the masks and defaults].
   - **The boss's modes** (`v_lion_boss` module 0, custom method **1819** (mode, target)):
-    - each mode shows objects, sets animation overrides (394 / 395) and his dodge weights (499);
-    - **in the tar** (modes **140525** and 140570): 389 (+0x2C4) is false and 499 gets (1, 0);
+    - each mode shows objects, sets animation overrides (394 / 395), his dodge decks (499) and his no-damage flag
+      (389);
+    - **in the tar** (modes **140525** and 140570): 389 is false and 499 gets (1, 0);
     - **out of the tar** (**92484**, 140571, 14059): 389 is true and 499 gets (0, 1); 92484 also sets chase
       distances (436 / 437 = 1,500 / 2,000).
-
-    The boss loses health only while stuck in the tar: while 389 is true the hit routine sets the amount to 0,
-    though he still flinches [X]. 499 is not a hit filter; it weights his dodging, (1, 0) never and (0, 1) always
-    [I for "dodge"].
+    - modes 147881 and 147882 also have 389 false; 147881 has the (0, 1) decks.
+  - **Being stuck in the tar is what makes him vulnerable** [D for the values; X for the effect]:
+    - **389** (+0x2C4): while true, the hit routine sets the amount to **0**. Out of the tar he can be hit and he
+      flinches, but loses no health.
+    - **499** (stream option 372) is **not a hit filter**. It fills the **dodge deck** of an attack: the weights of
+      "do nothing" and "dodge" ([guards.md](guards.md) 4c). (1, 0) = never dodges, in the tar; (0, 1) = dodges every
+      warned attack, out of it.
   - **140522 / 140523 are tar-pool triggers, not thrown objects** [D]:
     - Placements 140136 and 140137 copy group **`v_tar_pool`** (a tar surface, class 101, a pool state machine
       140530 of class 132, and two class-21 triggers).
@@ -1590,3 +1634,2139 @@ Each job and task is saved under its own name in the save tree, with the keys of
 2. The fifth argument of 1416 and the seventh of 1417 (always 0 on the commonest values).
 3. Whether Sly 3 has a resume-after-loading rule at all.
 4. Every [R] rule needs checking in play.
+
+## 8. Jobs by episode [D]
+
+Display names are option 1370's strings, as stored. "First / last" are the first and last task (1364, 1365). "Opened by"
+names the prerequisites of the first task: a task without a job by name, otherwise the job it ends. "Counts" marks the
+jobs of the executable's completion lists ([saving.md](saving.md) 3) [X]. Jobs are in the order the game opens them; jobs with
+the same prerequisite open together. The episode number is the game's own (1 the menus, 2 training, 3 Venice, …).
+
+**Episode 8, Kaine Island, with the prologue**
+
+| Job | Internal name | Display name | Worlds | First / last | Opened by | Counts |
+|---:|---|---|---|---|---|---|
+| 1797 | `m0_jbintro` | The Cooper Vault | 35 | 1798 / 1817 | 4266 `t0_attract_mode` | yes |
+| 4327 | `m6_freesly` | Carmelita to the Rescue | 35 | 1841 / 4367 | 4326 `t6_intro` | yes |
+| 4369 | `m6_shark` | A Deadly Bite | 35 | 1842 / 4393 | `m6_freesly` | yes |
+| 4396 | `m6_dive` | The Dark Current | 35, 36 | 1843 / 4411 | `m6_shark` | yes |
+| 4412 | `m6_car` | Bump-Charge-Jump | 35 | 1844 / 4434 | `m6_dive` | yes |
+| 4436 | `m6_biplane` | Danger in the Skies | 35 | 1845 / 4475 | `m6_car` | yes |
+| 4479 | `m6_gauntlet` | The Ancestors' Gauntlet | 38 | 1846 / 4504 | `m6_biplane` | yes |
+| 4505 | `m6_vault` | Stand Your Ground | 37 | 1847 / 4538 | `m6_gauntlet` | yes |
+| 4544 | `m6_boss` | Final Legacy | 39 | 1848 / 1824 | `m6_vault` | yes |
+
+**Episode 2, training**
+
+| Job | Internal name | Display name | Worlds | First / last | Opened by | Counts |
+|---:|---|---|---|---|---|---|
+| 4577 | `m0_navigate` | (none) | 2 | 4579 / 4594 | 4573 `t0_trainer_intro` | yes |
+| 4596 | `m0_climb` | (none) | 2 | 4598 / 4605 | 4573 `t0_trainer_intro` | yes |
+| 4607 | `m0_ascend` | (none) | 2 | 4609 / 4619 | 4575 `t0_trainer_second_group_available` |  |
+| 4622 | `m0_npc` | (none) | 2 | 4624 / 4666 | 4575 `t0_trainer_second_group_available` |  |
+| 4669 | `m0_spycam` | (none) | 2 | 4671 / 4683 | 4575 `t0_trainer_second_group_available` |  |
+| 4685 | `m0_bentley_npc` | (none) | 2 | 4687 / 4710 | 4575 `t0_trainer_second_group_available` |  |
+| 4712 | `m0_murray` | (none) | 2 | 4714 / 4743 | 4576 `t0_trainer_murray_available` |  |
+
+**Episode 3, Venice**
+
+| Job | Internal name | Display name | Worlds | First / last | Opened by | Counts |
+|---:|---|---|---|---|---|---|
+| 2085 | `m1_recon` | Police HQ | 3, 7 | 2086 / 2134 | 2083 `t1_intro_outside_safehouse` | yes |
+| 2409 | `m1_cops_robbers` | (none) | 3 | 1811 / 2415 | 2408 `t1_cops_robbers_sentinel` |  |
+| 2230 | `m1_follow` | Octavio Snap | 3 | 2237 / 2274 | 2136 `t1_post_chalktalk1` | yes |
+| 2283 | `m1_gauntlet` | Into the Depths | 3, 6 | 2284 / 2327 | 2136 `t1_post_chalktalk1` | yes |
+| 2329 | `m1_canal_chase` | Canal Chase | 3, 4 | 2331 / 2350 | 2136 `t1_post_chalktalk1` | yes |
+| 2139 | `m1_turf_war` | Turf War! | 3 | 2141 / 2166 | 1826 `t1_chalktalk2` | yes |
+| 2168 | `m1_ball` | Tar Ball | 3 | 2171 / 2184 | 1826 `t1_chalktalk2` | yes |
+| 2187 | `m1_run` | Run 'n Bomb | 3 | 2192 / 2221 | 1826 `t1_chalktalk2` | yes |
+| 2352 | `m1_disguise` | Guard Duty | 3, 5 | 2353 / 2405 | 1826 `t1_chalktalk2` | yes |
+| 2419 | `m1_heist` | OP: Tar Be Gone! | 3, 4, 6 | 2422 / 1819 | 1827 `t1_chalktalk3` | yes |
+| 2511 | `m1_map` | (none) | 8 | 2512 / 2514 | `m1_heist` |  |
+
+**Episode 4, the Outback**
+
+| Job | Internal name | Display name | Worlds | First / last | Opened by | Counts |
+|---:|---|---|---|---|---|---|
+| 2577 | `m2_recon` | Search for the Guru | 8 | 2578 / 2591 | 2576 `t2_intro_outside_safehouse` | yes |
+| 2596 | `m2_bridge` | Spelunking | 8, 14 | 2597 / 2621 | 1828 `t2_chalktalk_1` | yes |
+| 2805 | `m2_cave` | Dark Caves | 8, 11, 12 | 2809 / 2838 | 1828 `t2_chalktalk_1` | yes |
+| 2695 | `m2_dumptruck` | Big Truck | 8, 9 | 2704 / 2721 | `m2_bridge` | yes |
+| 2663 | `m2_shaman` | Unleash the Guru | 8 | 1806 / 2693 | `m2_dumptruck`, `m2_cave` | yes |
+| 2623 | `m2_claw` | The Claw | 8, 10 | 2627 / 2661 | 1829 `t2_chalktalk_2` | yes |
+| 2730 | `m2_bar_brawl` | Lemon Rage | 8, 13 | 2731 / 2773 | 1829 `t2_chalktalk_2` | yes |
+| 2780 | `m2_feed_croc` | Hungry Croc | 8 | 2786 / 2796 | 1829 `t2_chalktalk_2` | yes |
+| 2839 | `m2_shaman_wayback` | (none) | 8 | 2840 / 2840 | 1829 `t2_chalktalk_2` |  |
+| 2843 | `m2_heist` | OP: Moon Crash | 8, 9 | 2845 / 1820 | 1830 `t2_chalktalk_3` | yes |
+| 2929 | `m2_map` | (none) | 8 | 2930 / 2932 | `m2_heist` |  |
+
+**Episode 5, Holland**
+
+| Job | Internal name | Display name | Worlds | First / last | Opened by | Counts |
+|---:|---|---|---|---|---|---|
+| 2983 | `m3_roster` | Hidden Flight Roster | 15, 16, 18 | 2985 / 3016 | 2976 `t3_intro` | yes |
+| 3323 | `m3_biplane_multi` | (none) | 21 | 1814 / 3331 | 3322 `t3_biplane_multi_sentinel` |  |
+| 3334 | `m3_hack_multi` | (none) | 22 | 1815 / 3339 | 3333 `t3_hack_multi_sentinel` |  |
+| 3025 | `m3_frame_b` | Frame Team Belgium | 15, 16 | 3027 / 3059 | 1831 `t3_chalktalk_1` | yes |
+| 3061 | `m3_frame_a` | Frame Team Iceland | 15, 16, 17, 20 | 3062 / 3099 | 1831 `t3_chalktalk_1` | yes |
+| 3101 | `m3_hangar_defense` | Cooper Hangar Defense | 15, 19 | 3102 / 3135 | 1831 `t3_chalktalk_1` | yes |
+| 3140 | `m3_semifinals` | ACES Semifinals | 15, 21 | 3141 / 3152 | 3138 `t3_semifinals_intro` | yes |
+| 3202 | `m3_wolf` | Giant Wolf Massacre | 15 | 3204 / 3221 | 1832 `t3_chalktalk_2` | yes |
+| 3225 | `m3_muggshot` | Beauty and the Beast | 15, 16 | 3226 / 3248 | 1832 `t3_chalktalk_2` | yes |
+| 3160 | `m3_hoverpack_purchase` | (none) | 15 | 3161 / 3161 | 3158 `t3_hoverpack_purchase_query` |  |
+| 3164 | `m3_windmill_hack` | Windmill Firewall | 15 | 3170 / 3200 | `m3_hoverpack_purchase` | yes |
+| 3255 | `m3_paraglide_purchase` | (none) | 15 | 3256 / 3256 | 3253 `t3_paraglide_purchase_query` |  |
+| 3259 | `m3_heist` | OP: Turbo Dominant Eagle | 15, 21 | 3261 / 1821 | `m3_paraglide_purchase` | yes |
+| 3341 | `m3_map` | (none) | 15 | 3342 / 3344 | `m3_heist` |  |
+
+**Episode 6, China**
+
+| Job | Internal name | Display name | Worlds | First / last | Opened by | Counts |
+|---:|---|---|---|---|---|---|
+| 3381 | `m4_recon` | King of Fire | 24, 25 | 3383 / 3438 | 3380 `t4_intro` | yes |
+| 3442 | `m4_murray_bounce` | (none) | 23 | 3444 / 3448 | 1834 `t4_chalktalk_1` |  |
+| 3449 | `m4_get_job` | Get a Job | 23, 29 | 3451 / 3506 | 1834 `t4_chalktalk_1` | yes |
+| 3509 | `m4_van` | Tearful Reunion | 23 | 3514 / 3532 | 1834 `t4_chalktalk_1` | yes |
+| 3536 | `m4_webcam_purchase` | (none) | 23 | 3537 / 3537 | 3534 `t3_webcam_purchase_query` |  |
+| 3540 | `m4_webcam` | Grapple-Cam Break-in | 23, 28 | 3543 / 3581 | `m4_webcam_purchase` | yes |
+| 3584 | `m4_stealing_thiefnet` | Laptop Retrieval | 23, 26 | 3585 / 3622 | 1835 `t4_chalktalk_2` | yes |
+| 3629 | `m4_zombies` | Vampiric Demise | 23 | 3632 / 3670 | 1836 `t4_chalktalk_3` | yes |
+| 3672 | `m4_rccar` | Down the Line | 23 | 3673 / 3683 | 1836 `t4_chalktalk_3` | yes |
+| 3684 | `m4_battery` | A Battery of Peril | 23 | 3685 / 3708 | 1836 `t4_chalktalk_3` | yes |
+| 3712 | `m4_heist` | OP: Wedding Crasher | 23, 29, 30 | 3713 / 1822 | 1837 `t4_chalktalk_4` | yes |
+| 3806 | `m4_map` | (none) | 23 | 3807 / 3809 | `m4_heist` |  |
+
+**Episode 7, the pirates**
+
+| Job | Internal name | Display name | Worlds | First / last | Opened by | Counts |
+|---:|---|---|---|---|---|---|
+| 4034 | `m5_map` | (none) | 31 | 4035 / 4037 | 3844 `t5_intro` |  |
+| 3848 | `m5_recon` | The Talk of Pirates | 31 | 3852 / 3904 | 3846 `t5_prerecon_lipflap` | yes |
+| 4209 | `m5_battle_multi` | (none) | 32 | 1816 / 4217 | 4208 `t5_battle_multi_sentinel` |  |
+| 3907 | `m5_love` | Dynamic Duo | 31 | 3908 / 3983 | 1838 `t5_chalktalk_1` | yes |
+| 4038 | `m5_jollyboat` | Jollyboat of Destruction | 31 | 4039 / 4066 | 1838 `t5_chalktalk_1` | yes |
+| 3987 | `m5_quiet_kill_purchase` | (none) | 31 | 3988 / 3988 | 3985 `t3_quiet_kill_purchase_query` |  |
+| 3991 | `m5_treasure` | X Marks the Spot | 31, 32, 34 | 3993 / 4029 | `m5_quiet_kill_purchase` | yes |
+| 4071 | `m5_squid` | Crusher from the Depths | 32 | 4074 / 4096 | 1839 `t5_chalktalk_2` | yes |
+| 4101 | `m5_dive` | Deep Sea Danger | 31, 32, 33 | 4102 / 4118 | 1839 `t5_chalktalk_2` | yes |
+| 4120 | `m5_battle` | Battle on the High Seas | 32 | 4121 / 4141 | 1839 `t5_chalktalk_2` | yes |
+| 4219 | `m5_boat_hunt` | (none) | 32 | 4220 / 4221 | 1839 `t5_chalktalk_2` |  |
+| 4145 | `m5_heist` | OP: Reverse Double-Cross | 31 | 4146 / 1823 | 1840 `t5_chalktalk_3` | yes |
+
+*Interpretation:* the display names are string IDs 4693 to 4799, two per job (the odd one the name, the even one the job
+description, option 1371) [D for the values].
+
+## 9. Episode 4, the Outback, task by task [D]
+
+The game's second player-facing episode. Read from the dumped tasks, scripts and script modules of worlds 8 to 14.
+Positions are in world units. "Trigger" is class 21, "use point" class 33, "script" class 135. "d" is the adaptive
+difficulty value, 0 to 1, that rises with failures ([saving.md](saving.md) 3); a larger d makes the job easier. What
+a task's own scripts say is summarised, not quoted. A task's script (option 1408) starts when the task becomes
+current, and unless stated otherwise it ends by requesting "done" for its task.
+
+### 9.1 Order
+
+| Step | Task or job | Opened by |
+|---|---|---|
+| 1 | `t2_intro` 2555, safe house 2574, `m2_recon` 2577 | episode start ([level-flow.md](level-flow.md) 3a) |
+| 2 | safe-house talk 1 (1828) | 2591 |
+| 3 | `m2_bridge` 2596 and `m2_cave` 2805, in any order | 1828 |
+| 4 | `m2_dumptruck` 2695 | `m2_bridge` (2621) |
+| 5 | `m2_shaman` 2663 | both `m2_dumptruck` (2721) and `m2_cave` (2838) |
+| 6 | safe-house talk 2 (1829) | 2693 |
+| 7 | `m2_claw` 2623, `m2_bar_brawl` 2730, `m2_feed_croc` 2780, in any order; also `m2_shaman_wayback` 2839 | 1829 |
+| 8 | safe-house talk 3 (1830) | all of 2661, 2773, 2796 |
+| 9 | `m2_heist` 2843 | 1830 |
+| 10 | `m2_map` 2929 and `t2_complete` 2933 | 1820 |
+
+- The three talks are tasks with option 1406: exits 2594, 2728, 2841 (movies 0x136, 0x137, 0x138, back to world 8).
+  Their modules request "current" as soon as the talk is available with no other task current, and "closed" when it
+  begins. After each talk a follow-up task (2595, 2729, 2842) sets the next title text and starts script 2082.
+- `m2_shaman_wayback` has one task, 2840, that is both first and last, has no script and no successor, and puts the
+  Guru (character 29) at 121117. While the job runs, the gyrocopter 120232 is switched off by its flag (property
+  2515); on ending it is switched on again. *Interpretation:* a way to walk about as the Guru; nothing depends on it
+  [I].
+- Jobs that end inside another world return through their option-1381 exit.
+
+### 9.2 `m2_recon` 2577, Sly, world 8
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 2578 | watches the binocular briefing (script 2087, waypoint 121540, checkpoint 120237) | its script |
+| 2579 | reaches the first height | trigger 121541 at (−1579, −8948, 1855), half size 200 × 200 × 444 |
+| 2580 | goes to the cave | trigger 121543 at (3154, −7310, 1798), half size 200 |
+| 2582 | talk at the cave (2583, checkpoint 120244) | its script |
+| 2584 | crosses the wall hooks | trigger 121544 at (−7225, −5998, 1851) |
+| 2586 | goes to the Guru's hut | trigger 120246 at (−8534, 3683, 2951), half size 556 |
+| 2587 | talk (2588) | its script |
+| 2589 | climbs tree 120247 and wire 120248 to the miners' camp | trigger 121545 at (−1002, 8137, 2604) |
+| 2591 | speaks to the Guru in the stockade | trigger 120251 at (5595, 5855, 4188) starts script 2592; the Guru (29) appears |
+
+All five triggers count only Sly (480 = 24) and request "done" through option 489.
+
+### 9.3 `m2_bridge` 2596, Murray, worlds 8 and 14
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 2597 | briefing (2598) | its script |
+| 2599 | enters the mine | use point 121548 at (3206, 7249, 1466), script 2600, exit 2546 to world 14 |
+| 2602 | arrives; is told to throw rocks at stalagmites (2603) | its script |
+| 2605 | clears the way | trigger 119434 (counts class 53, Murray), script 2606, which hints at the ball bounce |
+| 2607 | pounds one piston down, 119432 (group `o_pillar_pound_single`) | script 2608, which opens door 119424 |
+| 2609 | goes on | trigger 119418, script 2610 |
+| 2611 | pounds three pistons down, 119416, 119414, 119394 (`o_pillar_pound`), so that all are down **at once** | the task's module, script 2612, door 119420 |
+| 2613 | goes on | trigger 119375, script 2614: the masked guard appears |
+| 2615 | beats the masked guard, 119369 | see below |
+| 2618 | closing talk | its script |
+| 2619 | leaves | use point 119194 (class 53), script 2620, exit 2536 to 120308 in world 8 |
+| 2621 | talk with the Guru at the stockade, door 120313 | its script |
+
+- **The bounce, event 94** [X]. Murray's ball update broadcasts it (`0x001E3AB0`, routine `0x001854C8`) with the code
+  94 and **the object the ball touched** (+0x1B0C). There are no other values.
+  - **When:** 0.15 s after the ball has touched down, **just after** the new upward speed has been set.
+  - **Only for a powered bounce:** Cross pressed within the last 0.4 s [I for "within"; the time is an argument of the
+    button test]. An ordinary bounce broadcasts nothing.
+  - **Height:** h is the height that the impact speed v stands for, v² / (2g). The new height is 200 + 1.35·h with
+    Cross, −100 + 0.5·h without, and −100 + 0.2·h with Circle held. It is limited by the ball's ceiling (+0x1B1C) less
+    his present height. Nothing happens at 0 or less. The new speed is √(2g × height).
+- **What a piston wants** [D]. The listener 119399 (module 2 of the piston groups) is in the world only while the task
+  is available. It takes event 94 if the object is the piston's own moving part (**119401**) and **Murray's vertical
+  speed is above 1,200**. A port that sends 94 before it sets the new speed fails this test.
+- **One pound** [D]:
+  1. Take the piston's running playback of clip **119397**. If there is none, start the clip on the piston at the
+     time in the piston's property 2519, with speed 0.
+  2. Move it forward by **0.3 × the clip's length** and let it run **backwards** at speed 1. So the piston drops at
+     once and then rises.
+  3. Play sound 760.
+  4. If the time has reached the clip's length, complete the piston (method 12: its script event 5, task event 29).
+
+  From the top that is four pounds. When the clip runs back past its mark (0.83 of its length), the piston is undone
+  again (method 13, task event 30).
+- **How fast it rises** (the clip's 116 and 117) [D]: a factor of 0.12 − 0.04·d on the single piston and 0.04 − 0.02·d
+  on each of the three, never below 0.08 and 0.02. The clip is 1 s long, so the full way up takes about 8 to 12 s and
+  25 to 50 s.
+- **2607** [D]: when piston 119432 completes, module 4 makes 2607 current and ends the playback, so the piston stays
+  down. Script 2608 opens the door and completes the task.
+- **2611** [D] (o_macro module 17): the task keeps a set of the pistons that are down, adding on event 29 and taking
+  off on 30. When all three are in it, script 2612 starts, and each playback is set to its end and ended there.
+  - *The help* (method 2518, called at the marks 0.17, 0.33 and 0.5): t is the piston's place, 0 to 1. The task keeps
+    one shared level. If t is above the level, below d/2 + 0.05, and no piston is higher up than t, the level becomes
+    t. If t is then below the level + 0.05, the piston stores t in 2519 and stops there. So with help on, no piston
+    rises above the level that all of them have reached.
+- When the listener leaves the world the piston goes back to time 0, its playback ends, and 2519 becomes 0 [D].
+- The methods of clips and playbacks used here are in [animation.md](animation.md) 4a.
+- **The masked guard** is not worn down by punches. The module counts "object broken" events (13) of the three drill
+  machines 119277, 119266 and 119236. The first two give a line, the third applies the hit that defeats him; his
+  "defeated" event (16) then lets the task finish. The hint script 2617 (after 15 s) tells the player to uppercut
+  him, grab him and throw him into the drills (119200).
+
+### 9.4 `m2_cave` 2805, Sly, worlds 8, 11 and 12
+
+| Task | World | What the player does | Completed by |
+|---|---:|---|---|
+| 2809 | 8 | briefing at 121671 (2810) | its script |
+| 2815 | 8, 11 | enters the first mine (never completed, [task-completion.md](task-completion.md)) | use point 121673 at (3099, 349, 801), script 2811, exit 2544; the arrival script 2813 makes 2816 current |
+| 2816 | 11 | told to reach the far end (2817) | its script |
+| 2818 | 11 | (a remark only, no successor) | trigger 121674, half size 5921 × 9581 × 4737, option 489 state 4 |
+| 2820 | 11 | opens lock 121003 at (6665, −78, 1176) | use point 121479; script 2821 gives the Moon Stone 121034 |
+| 2822 | 11 | talk (2823): the stone is trapped | its script |
+| 2824 | 11 | escapes before the time is up (never completed, [task-completion.md](task-completion.md)) | trigger 121005 at the entrance, script 2814, which makes 2825 current and takes exit 2536 |
+| 2825 | 8 | arrives outside | the arrival script 2812 |
+| 2826 | 8 | is sent to the second mine (2827) | its script |
+| 2828 | 8, 12 | enters the second mine | use point 121680 at (5871, 4399, 2351), script 2829, exit 2545 |
+| 2831 | 12 | told that the stone lights the way (2832) | its script |
+| 2833 | 12 | opens lock 121003 at (140, −5042, −570) | use point 121681; script 2834 gives the staff 121056 |
+| 2835 | 12 | talk (2836) | its script |
+| 2837 | 12 | escapes before the time is up | trigger 121005, script 2830 |
+| 2838 | 12 | — | at once (1405); the job's exit 2547 leads out |
+
+- **Lock 121003** is a class **79** object, "o_lock" (options 1602, 1603 its two parts, 1604 a sound), placed once
+  in each cave. The use point only calls its "begin" method with the user. When the lock reports itself opened (task
+  event 29 naming 121003), the job makes 2820 or 2833 current with state 4, and that task's script does the rest.
+  The lock's own play is in the executable and was not read here.
+- **The countdown**: 55 + 25·d seconds in the first cave, 80 + 40·d in the second. Script 2806 takes off 0.5 s every
+  half second and shows the rest as a fraction on screen 2807. At zero, if the player is alive, the job fails with
+  script 2808, unless the player is out. The countdown starts when 2824 or 2837 becomes current and stops when it
+  ends.
+- Taking the stone changes the first cave: grinders 121029 to 121033 are off until 2820 is done, then start one
+  after another, at intervals of about 0.15 s plus a random part. Objects 121676 (cave light) and 119443 (a warning
+  to turn back, class 47) are swapped by option 1416 while the escape runs.
+- Object 121004 is the light the stone gives in the second cave, present from the start of that visit.
+
+### 9.5 `m2_dumptruck` 2695, Murray drives and Sly climbs, world 9
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 2704 | talk at the truck 120586 (2705), exit 2539 | its script |
+| 2707 | watches the truck 120533 jump in and arrives as Sly (2708). Triggers 121589 and 121590 count the truck and set alarms of the script | its script |
+| 2709 | as Sly, defeats the guards 120610, 120611, 120612 on the platform | trigger 121591 (0, 508, 401), counts class 58: when no guard is left inside and Sly has health |
+| 2710 | sees drill 120587 start, is taught the controls (2711) | its script |
+| 2712 | as Murray, one red scorpion | 1 collected |
+| 2713 | red scorpions | 8 collected in total |
+| 2715 | as Sly, sent up the tower (2716); wall hooks 20489, 20478, 20467, 20447 are present from here on | its script |
+| 2717 | climbs to the top | use point 121595 at (281, 59, 2221), class 52 |
+| 2718 | the water drains (2719; puddle 120644 goes away) | its script |
+| 2720 | red scorpions | 20 collected in total |
+| 2721 | the truck is backed up to the mine and releases them (2722, trigger 121597, clip 120648) | its script |
+
+**The scorpion hunt** (module of the job):
+
+| Stage | Starts at | Ends at | Most alive | Red ones among those released |
+|---|---:|---:|---:|---|
+| 2712 | 0 | 1 | 1 | all; from a fixed point near the truck, chosen by where the truck is |
+| 2713 | 1 | 8 | 10 | half |
+| 2720 | 8 | 20 | 16 | one in five |
+
+- Every 1.5 s, if fewer scorpions than the limit are alive, one more is released. Restarting a stage from its
+  checkpoint puts 8 out at once, at points drawn from the 20 listed (120513 to 120532).
+- A scorpion defeated while it carries the clip 120559 was scooped up. A red one (template group 120560) then
+  counts; another colour gives a spoken "wrong kind" line and counts nothing. *Interpretation:* the clip plays when
+  the truck's flip throws it into the bed [I].
+- A scorpion defeated without it, while the truck is upright, was run over: it cools the tyres by 32 (red) or 16.
+- **Tyres**: a value that starts at the truck's full health. Each 0.1 s, on its wheels, it falls by 0.7 − 0.25·d, or
+  rises by 3 while the truck stands in water. Below 15 % a warning is spoken (2697). At 0 the tyres burst, the
+  truck's top speed drops from 3500 and 2500 to 300 and 100, and the job fails (script 2699) with a message for the
+  stage.
+- **The e-brake flip** works at most every 0.75 s and only on the wheels; the sideways and upward speed it gives is
+  0.4 and 0.35 of the forward speed, taken as at least 200. Off its wheels, the same button only plays a clip.
+- **Class 81** is the vehicle; its driving rules are in [vehicles-and-minigames.md](vehicles-and-minigames.md) 7.1.1. Class 160
+  (2698) is the counter on screen, with 20 marks; the load shown in the bed 120534 changes at 5, 10 and 15.
+
+### 9.6 `m2_shaman` 2663, the Guru, world 8
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 1806 | delivers the staff and the Moon Stone as Bentley (waypoint 121566, script 2664); learns to transform | its script |
+| 2667 | transforms | task event 89 from object kind 34973 |
+| 2669 | gets on the guard's back (hint: jump, then the action button), rides him through the gate 120492 | the gate, 121573, breaking (script 2670) |
+| 2673 to 2676 | (spoken hints only, a side chain) | the job module, when the Guru's mounted guard hits something: at most one line every 2 s |
+| 2671 | heads for the drills | trigger 121576 at (5387, −4869, 1353), counts 29 |
+| 2677 | briefing (2678) | its script |
+| 2682 to 2685 | destroys four drills, in any order | drill broken (below) |
+| 2686 | goes to the refinery | trigger 121586 at (−6474, 3077, 1820), half size 251 |
+| 2688 | briefing (2689) | its script |
+| 2690 | rams the refinery generator 120500 three times | the module counts its hits; scripts 2691 and 2692 play after the first two |
+| 2693 | the rock crusher 120509 collapses (2694) | its script; exit 2540 |
+
+- **Drills** 120495 to 120498 (template `o_thumper`, class 111, machine 121580) stand at (3597, −5746), (3212,
+  −7062), (2040, −6084) and (1593, −7444), with waypoints 121579, 121581, 121582, 121583. A drill breaks only for a
+  guard (class 58) whose state test 65 holds, that is, one the Guru rides or has just left. Any other hit is
+  refused. The guard is defeated by the same blow. If the drill names a second object, that object must also have
+  health.
+- After the first, second and third drill a line tells how many are left.
+- During the job the ordinary guard groups 46466, 15726 and 46839 are removed and the job's own groups (120460,
+  120461) are put in; in game modes 1 and 2, groups 15152 and 51011 are removed too.
+
+### 9.7 `m2_claw` 2623, Sly works the claw and Murray pumps, world 10
+
+The controlled object is the claw 120352's driver (object 2004 of group `o_claw_machine`). The stick turns and
+extends the arm, one button drops, closes and opens the claw, another throws. Murray is moved by scripts only.
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 2627 | (world 8) talk at the cave (2628), exit 2543 | its script |
+| 2629 | tutorial (2630): drop a rock on trap 120384, throw one at trap 120386 | alarms 120385 and 120387, set when those traps break |
+| 2632, 2634 | keeps the guards away while Murray pumps the first and second well | **30 s** each |
+| 2636 | the third well | 30 s, then alarm 120353: the section's guards are beaten |
+| 2638 | — | its script |
+| 2641 | carries Murray to the second section, then guards him | alarms (below), then 30 s |
+| 2644, 2646 | as 2634 and 2636 | 30 s; 30 s and alarm 120353 |
+| 2648 | — | its script |
+| 2651, 2656 to 2660 | carries Murray to the third section, puts flint rocks on the catapult 128435 so that they land in the six wells | the flint rock 120359 entering the well's trigger |
+| 2661 | Murray is soaked in the oil (2662) | its script; exit 2541 |
+
+- **Moving Murray**: the task waits for alarm 120354 (the claw has picked him up), 120432 (he has entered the next
+  section's trigger, 121555 at (−8000, 0, 0) or 121558 at (4243, −4243, 0)) and 120358 (the claw has let him go).
+  Triggers 121554 and 121557 start the script that walks him to the pick-up place when he is put down short. He
+  walks to a pump by himself (triggers with option 491; pumps 120417 and 120438).
+- **Wells**: placements of `o_oil_pipe` 120446, 120447, 120423 (section 1) and 120448, 120449, 120439 (section 2);
+  machine 120424 has states 1763 to 1766, of which 1765 is flowing and 1766 burning. The six tasks of the third
+  section each have a trigger, 121559 to 121564, half size 250, counting class 111. Any thrown object is destroyed
+  on entering; only the flint rock completes the task.
+- **Guards**: one generator per section (120343, 120344, 120345), releasing `npc_dingo`. Most alive 6, 8 and 8;
+  interval 6, 4 and 7 s. With d the number goes down to 0.6 of that and the interval up to 1.5 times. The first
+  group comes with no wait. A section's guards are "beaten" when its generator has none left alive and the number
+  defeated has reached the generator's total (option 1960).
+- **Power stations**: two per section (120346 to 120351, group `o_power_module`), each with as many hits as its
+  property 2363; they look worse at 60 % and at 30 %. Guards aim at a station that still stands, chosen at random.
+  The sum of both is shown on screen 2626. When it reaches 0 the job fails (1961). It also fails if Murray is hurt
+  (1942).
+- **Reach of the claw**, in degrees: −60 to 60, 200 to 320, 570 to 690 for the three sections (rest angle 35, 260,
+  630); while Murray is being carried, from the start of the old range to the end of the new one. In the tutorial
+  −30 to 45.
+- If the player has thrown nothing at a guard after 60 s of section 1, hint 1991 is shown for 30 s.
+
+### 9.8 `m2_bar_brawl` 2730, all three, world 13
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 2731 | goes in as Sly (door 120676, script 2732, exit 2538) | its script |
+| 2733 | the three miners 120673 to 120675 are met (2741) | its script |
+| 2744 | the contest is set up (2748) | its script |
+| 1805 | wins the lemonade contest | script 2753, below |
+| 2754 | the miners start a fight (2755) | its script |
+| 2756 | wins the brawl | script 2761, below |
+| 2763 | beats the Masked Miner 120836 | his "defeated" event (16) |
+| 2773 | the mask escapes (2777) | its script |
+
+- **The contest.** The four action buttons are shown in changing order on a controlled object of class 49, 2752.
+  Each correct press counts one. Sly, Murray and Bentley drink in turn; their glasses hold 19, 14 and 37. Every 1.5
+  s the presses per second since the last count, limited to 0.5 to 3, are taken off the glass. The drinking clip has
+  three speeds: above 1, and above 2 per second if it was already at least at the middle one. Meanwhile the miners
+  drink one after the other, about 15 s each plus their clips, shown as a bar that runs down in 13.5 steps of one
+  second. If the last miner finishes first, the job fails (message 1805). Once Bentley is done the task is won.
+- **The brawl** is played as Bentley, then Sly, then Murray. Each must defeat 4, 10 and 17 miners (4, 5 and 6 in
+  game mode 2). A miner counts only if the hit that beat him came from the current fighter: for Bentley classes 54
+  and 114, for Sly 52, for Murray 53. The other two fighters cannot be hurt and cannot be controlled. Each change
+  refills the new fighter's health and slows time to 0.2 for a moment. After Murray's share the generator 120817
+  stops, and the task ends when no guard is inside trigger 120818.
+  - Miners choose a target: Murray three times in six, Sly twice, Bentley once.
+  - Every 2 s object 2757 looks at three areas (triggers 120805, 120806, 120807). If one holds more than one of the
+    gang, one of those not controlled is moved to a place in the emptier of the other two.
+- **The Masked Miner.** Hint 1737: let Bentley and Murray stun him first. Murray fetches a barrel, and Bentley sets
+  a bomb, at alternating places and in a loop; the player leads the miner to them. Bentley's bomb goes off when
+  alarm 120896 is set. The mask flees at the end; the stage starts again at checkpoint 121624.
+  - He is a dingo of kind 49856 (script ID 1823). That kind gives him **health 300**, and these rules for hits [D]
+    (reaction bits as in [guards.md](guards.md) 4c):
+
+    | His state | Kinds `0x100` (bomb, option 438 = 256 [D]) and `0x10000` (barrel [I]) | Kinds of mask `0x02221EBE` (ordinary attacks) |
+    |---|---|---|
+    | not dazed | the big reaction, state 6: he is **dazed** | small reaction; **damage counts as 0** (script ID 389) |
+    | dazed, hits 1 to 5 | ignored | small reaction, full damage |
+    | dazed, after the fifth hit | ignored | the ordinary reaction (state 5), full damage: it knocks him out of the daze |
+
+  - So he can be hurt only while dazed, and takes **at most six hits per daze**. Leaving state 6 for any reason
+    restores the first row and the count. That the bomb and the barrel carry those two kinds follows from the
+    script's hint; their contact records were not read [I].
+  - His target is always Sly (the script sets it at the start of the fight). His health bar is screen object 2770.
+### 9.9 `m2_feed_croc` 2780, Murray, world 8
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 2786 | briefing (2789) | its script |
+| 2790 | throws four guards of each of two kinds to the crocodile 120938 at (−7137, −10430, 1007) | two counters of the script, both at 4 |
+| 2793 | knocks out the flashlight guard 120979 and carries him to it | the crocodile swallowing him (script 2785) |
+| 2796 | the masked guard is chased and eaten (2804) | its script |
+
+- Trigger 121653 at (−6250, −9199, 1045), half size 228 × 322 × 291, counts class 58. Its module takes the guard
+  away and adds one to the counter for his kind (script ID 1823): the **first** counter, screen part 120797, counts
+  **kangaroos** (kind 120954), the second, 120798, **dingoes** (kind 49854). Both stop at 4. A guard of any other kind
+  is not taken and counts nothing.
+- The generator 120977 keeps at most 5 − 2.5·d guards alive, one every 2 + 2·d s.
+- For the job the hub's guard spawners 46466 and 15726 are taken out of the world, which frees their guards for the
+  generator ([guards.md](guards.md) 4e). The marker 120980 rides on the flashlight guard. When Murray
+  picks him up (task event 24) the marker moves to the crocodile; when he drops him (25) it goes back. If he is
+  defeated (16) a new one is released. Trigger 121656 at (5351, −6359, 1582) gives the hint to sneak up.
+
+### 9.10 `m2_heist` 2843, "OP: Moon Crash", worlds 8 and 9
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 2845 | Sly | starts at waypoint 121684 | script 2423 |
+| 2846 | Guru | briefing (2847) | its script |
+| 2848 | Guru | (a hint only, no successor) | a guard ridden by the Guru in trigger 121120 |
+| 2850 | Guru | runs guards into the gyrocopter 120232 | the gyrocopter destroyed |
+| 2852, 2854 | — | the gyrocopter falls; the plan starts, and Carmelita arrives (2853, 2864) | their scripts |
+| 2867 | Bentley | told to shoot sleep darts (2868) | its script |
+| 2890 to 2894 | Bentley | hits Carmelita 121093 five times | below |
+| 2895 | — | she grows to a giant; escape to the truck (2896) | its script |
+| 2901 | Bentley | on the truck's claw, world 9 (2902) | its script |
+| 2905, 2906, 2907 | Bentley | throws her explosives back | script 2904, below |
+| 2908 | — | she falls (2909) | its script |
+| 2910 | Sly | talk: the mask must come off (2911) | its script |
+| 2918, 2920 | Sly | pulls the left ring 121428 and the right ring 121434, in any order | Sly's hook (class 38) hitting the ring (task event 29) |
+| 2922 | Sly | pulls the mask 121712 off | scripts 2927 and 2928 |
+| 1820 | — | — | at once; job done, exit 2548 |
+
+- **Gyrocopter.** A guard hurts it only if state test 65 holds and test 3 does not: he was ridden and has been left.
+  The Guru must jump off first, because trigger 121687 (half size 1200) turns its searching state on when the Guru
+  is near. A guard who reaches the rig within 0.4 rad of the right direction is turned to face it. Lines are spoken
+  after the first and the second hit; that the third destroys it is [I]. The rig's property 2595 starts at 2 and
+  falls towards 0.5 with each guard that came near (trigger 121688) without a hit, faster with a large d.
+  *Interpretation:* a clip rate, so the target gets slower [I].
+- **Carmelita, first stage.** She chases Sly, who runs by script round a course of four places (each time one of two
+  neighbours is chosen). A dart counts when she takes damage (task event 15) with state test 35 true [I: asleep]
+  while Sly has health; each one completes the current hit task. Then she shoots at Bentley until she is seen again.
+  Sly's defeat fails the job (2120), as does her entering trigger 121068 (2121). She stops 0 to 4 extra times before
+  shooting, 4·d rounded [I].
+- **Second stage.** The truck has 10 points. An explosive (group `o_carm_bomb`, class 89) that enters box 121065
+  costs 1 if the claw was holding that one, otherwise 2. At 0 the job fails (2122). Each explosive that reaches
+  trigger 121345 on Carmelita counts one of 15, 5 for each part. Thrown explosives turn a little towards her, at
+  most 0.04 rad. Part 2 ends after 5 hits or after 60 s. She throws after pauses of 2.5, 2 and 4 s, two at a time in
+  part 3. Part 3 ends when all 15 are used up, so a part 2 ended by time leaves more to do.
+- **Third stage.** Sly climbs her by rings, hooks and ropes that belong to group `npc_giant_carmelita`. When one
+  ring is gone, a line says that one is left. If Sly is hurt the claw-hand guards' cycle starts again (alarm
+  121067).
+
+### 9.11 `m2_map` 2929, Sly, world 8
+
+2930 completes at once, 2931 puts up the treasure map 121713 (class **153**: options 1904 list its eight points,
+1905 its spoken clues) and 2932 completes at once. The job depends on nothing after it, so it is optional. 2933
+`t2_complete` ends the episode ([level-flow.md](level-flow.md) 3a).
+
+### 9.12 Not determined
+
+- State tests 35 and 3 of a guard are read from their use only [I]. (65 is "ridden", [guards.md](guards.md) 4d.)
+
+## 10. Episode 5, Holland, task by task [D]
+
+Read the same way as section 9, from worlds 15 to 22; the same conventions apply.
+
+### 10.1 Order
+
+| Step | Task or job | Opened by |
+|---|---|---|
+| 1 | `t3_intro` 2976 (script 2982), then `m3_roster` 2983. It also opens the two two-player jobs (10.13) | episode start |
+| 2 | safe-house talk 1 (1831, exit 3023) | 3016 |
+| 3 | `m3_frame_b` 3025, `m3_frame_a` 3061, `m3_hangar_defense` 3101, in any order | 1831 |
+| 4 | `t3_semifinals_intro` 3138 (script 3139), then `m3_semifinals` 3140 | all of 3059, 3099, 3135 |
+| 5 | safe-house talk 2 (1832, exit 3156) | 3152 |
+| 6 | `m3_wolf` 3202 and `m3_muggshot` 3225, in any order | 1832 |
+| 7 | `m3_hoverpack_purchase` 3160, then `m3_windmill_hack` 3164 | `m3_wolf` (3221), through 3158 |
+| 8 | safe-house talk 3 (1833, exit 3251) | both 3200 and 3248 |
+| 9 | `m3_paraglide_purchase` 3255, then `m3_heist` 3259 | 1833, through 3253 |
+| 10 | `m3_map` 3341 and `t3_complete` 3321 | 1821 |
+
+- The talks work as in episode 4; the follow-up tasks are 3024, 3157, 3252.
+- **The two purchases.** A "query" task (3158, 3253) starts a script that closes it again, reads whether the item is
+  owned (11 hover pack, 27 paraglider) and, if not, opens the safe-house screen 9904 on page 4 or 5. The job itself
+  is one task (3161, 3256). It is done at once if the item is owned; otherwise object 3162 or 3257 (class 147) does
+  it on task event 76, "item acquired". The waypoint script (3163, 3258) makes the next job's first task current if
+  the item is owned, and otherwise only gives a hint. Both next jobs also **grant the item** each time they begin.
+
+### 10.2 `m3_roster` 2983, Sly then Bentley, worlds 16, 15, 18
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 2985 | briefing in the hotel (2986, checkpoint 93177 in world 16) | its script |
+| 2987 | talks Dimitri round | trigger 94492 at (1710, 1558, 198), half size 200, starts script 2993 (10.12) |
+| 2994 | leaves the hotel (2995) | its script |
+| 2996 | goes to the castle | trigger 94497 at (−5207, 5716, 1564) |
+| 2998 | starts the climb | trigger 94499 at (−5887, 9165, 1592) |
+| 2999 | reaches the catapult | trigger 94501 at (−5792, 7766, 3182); script 3006: the catapult 93341 is knocked down as a bridge (93342 while it falls) |
+| 3007 | (as Bentley) | at once |
+| 3008 | crosses and enters the hangar | trigger 94512 at (−7542, 8390, 3081), counts 25; script 3009, exit 2955 |
+| 3010 | world 18, briefing (3011) | its script |
+| 3012, 3014 | opens **either** of two wall safes, 93391 at (1069, −1729, 183) or 93417 at (−1765, −1725, 174) | use points 93389, 93415; scripts 3013, 3015 |
+| 3016 | takes the roster | script 3017 (current as soon as one safe is open) |
+
+- **Safes** (template `h_wall_safe`, machine 93392: 13758 closed, 93402 picture off, 93409 open). Each has two
+  steps, each an object of its own that the script starts with command 0x12: first the picture puzzle (93396 or
+  93420, class **71**, "painting_puzzle_1" and "_2", screen 93397), then the safe dial 15342 inside the template
+  (class **80**, "dial_lock"). The rules are in 4.1a (class 71) and
+  [pickpocket-and-pickups.md](pickpocket-and-pickups.md) 6.1 (class 80); the combinations are 510 and 223. Giving
+  up either puts it back. The roster 93262 lies at 93264 if 3014 was done, else
+  at 93265.
+- Triggers 94502 and 94503 only start guard conversations (3000, 3004). Script 3004 also sets a guard that watches
+  for the player; being seen is handled by script 3005.
+
+### 10.3 `m3_frame_b` 3025, "Frame Team Belgium", worlds 15 and 16
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3027 | Murray | briefing (3028); enters the hotel | its script, which starts door script 2974 |
+| 3029 | Murray | (3030) | its script |
+| 3032 | Murray | makes the pilot laugh | use point 94516 at (−350, 17, 25), script 3033 (10.12) |
+| 3034 | Bentley | briefing (3035); item 7, the fishing pole, is granted | its script |
+| 3041 | Bentley | picks the pilot's pocket while he laughs | the stolen object taken (below) |
+| 3042 | Bentley | — | script 3043, exit 2952 |
+| 3044, 3048, 3049, 3050 | Guru | runs guards into the back of the moving truck 93456, four times | the hit itself, one task each |
+| 3051 | Sly | lands on the truck (3052) | its script |
+| 3054 | — | (a remark, no successor) | its script |
+| 3056 | Sly | opens the hatch, swaps the handkerchief for the sculpture | trigger 94522 rides on the truck; safe 93462's trigger event makes the task current with state 4, script 3058 |
+| 3059 | — | — | script 3060 |
+
+- **The pocket.** Script 3040 alternates laughing and calm phases of the pilot 93458. While he laughs, and for 0.7 s
+  after, taking is safe. Task event 17 (item taken) outside that time fails the job with script 3031; the pilot
+  being hurt (15) or hit by something of class 89 fails it too (2391).
+- **The truck.** Its back door is object 24143 (class 111). It never breaks from a hit by itself; each accepted hit
+  is passed to script 3047, which completes the current one of the four tasks, and the door shows damage states
+  93538, 93539, 93540. Screen 3026 shows how many hits are left. From the second hit on, the truck drops bear traps
+  behind it (placement 93535, template `h_beartrap`). Which clip is used depends on the truck's place on its route:
+  three triggers set the value 38611, 8084 or 8089.
+- While Bentley or the Guru act, the ordinary guards and the gunships 93450 to 93453 are removed.
+
+### 10.4 `m3_frame_a` 3061, "Frame Team Iceland", worlds 15, 20, 16, 17
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 3062 | briefing (3063); Sly and Murray enter the sewer | its script |
+| 3064 | steers the raft 93589 through the sewer | trigger 94524 at (16996, 7490, 125) |
+| 3066 | Sly lands and goes on | trigger 94527 at (7107, 9827, 125) |
+| 3068 | — | script 3069, exit 2957 |
+| 3070 | world 16, takes the helmet 93607 without waking anybody | the helmet (class 35, option 1170: task 3070 done) |
+| 3074 | goes back | trigger 94530 at (−4083, 2695, 465) |
+| 3076 | — | script 3077, exit 2958 |
+| 3078 | back to the raft | trigger 94531 at (16684, 7220, 125) |
+| 3080 | steers out by another way | trigger 94533 at (7717, −12216, 125) |
+| 3082 | — | script 3083, exit 2952 |
+| 3084 | Sly hands Murray over to the hangar (3085: Sly climbs on Murray and off again) | use point 94536 at (−5000, −10000, −40), usable by kind 4 |
+| 3086 | — | script 3087, exit 2954 |
+| 3088 | world 17, Murray's briefing (3089): roll under the lasers, use the charged ball | its script |
+| 3091 to 3094 | destroys the four anchors 93574 to 93577, any order | each anchor broken |
+| 3095 | the plane 93666 has fallen (3096) | its script |
+| 3097 | puts the helmet in place | object 93673 (class 35) at (−621, −515, 167), script 3098 |
+| 3099 | leaves (3100) | its script; job exit 2953 |
+
+- In world 16 any of the task events 15, 16, 18 or 22 (a guard hurt, defeated, alarmed, or awake) fails the job with
+  script 3072 (message 2358).
+- The anchors stand at (−1447, −1051), (734, −1016), (734, 249) and (−1440, 272).
+- **Class 83** is the raft, "h_raft": the stick steers, one button rows forward, another back. **Class 35** is an
+  object that is carried or put down, with a task on it (option 1277 names its carrying clip).
+
+### 10.5 `m3_hangar_defense` 3101, worlds 15 and 19
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3102, 3104 | Murray | goes in (exit 2956); Bentley and Muggshot talk | their scripts 3103, 3105 |
+| 3108 | Murray | hits Muggshot 93683, who holds the door open, **5 times** with what is at hand | the fifth hit |
+| 3112, 3116 | — | he withdraws; Bentley starts the traps (3113, 3117) | their scripts |
+| 3121 | Bentley | defends with the traps: training | every guard gone after the list has run out |
+| 3122 | — | (3123) | its script |
+| 3124 | Bentley | defends against guards with explosives | the same |
+| 3127, 3129 | — | (3128, 3130) Penelope is asked for help | their scripts |
+| 3131 | Penelope | flies the RC chopper 68717 (class 49) and defends the hangar outside | script 3132 to its end |
+| 3135 | — | (3136) | its script |
+
+- **3108**: a guard thrown against the door 93694 hurts Muggshot through it; a hit clip of his then takes one from
+  the counter, if Murray has health. Door 93694 accepts hits only from guards (class 58), except him. Guards come
+  from generator 25351. He cannot be defeated.
+- **The traps** are played on a controlled object of class 49, 93738 "h_security_player", with switches 93746 to
+  93748 and screens 93752 to 93755. Script 3120 releases guards from a fixed list, each with a pause: 9 in training,
+  pauses 1 to 6 s, and 65 in the main part, pauses 1 to 4 s, with a spoken line in between; three kinds of route
+  (93770, 93769, and either). When the list has run out, trigger 93773 is switched on, and once no guard is inside,
+  it completes the task.
+- **Failure in training**: more than 5 guards get through (2495). **In the main part** the plane's stand 93777 takes
+  6 + 4·d hits (rounded); at 0 it explodes and the job fails (2493).
+- **3131**: hangar health is 200 + 200·d, shown on screen 3133; at 0 script 3134 runs and the job fails. Foes come
+  in this order: 2 guards on foot, all of them must go; 2 of a second, heavier kind, the same; 1 tank, the same;
+  then a mixed stream with a tank every 15 s or so, each tank waited for, first until no guards remain at a time,
+  later while two are still left. The last wait is for no guards. Foes come from the side of the hangar where the
+  chopper is not (boxes 93818 and 93819).
+  - Cross lowers the cable and grabs, R1 boosts. Alarm 68733 = something is grabbed, 68740 = something has been
+    pulled off. Guards need 1 pull, heavy ones 3, tanks (93811, 93815) 10, where a harder boost counts for up to 4.
+    The full rule is in [vehicles-and-minigames.md](vehicles-and-minigames.md) 7.2.4.
+### 10.6 `m3_semifinals` 3140, Sly's plane, worlds 15 and 21
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 3141, 3144 | goes to the hangar (3142), takes off (3145, exit 2959) | their scripts |
+| 1807 | shoots down **25** planes | script 3147, alarm 93851 |
+| 3152 | (3153) | its script |
+
+- The plane 93166 (template `h_biplane_hero_multi`; planes are class **82**) is the controlled object. The 25
+  opponents are placements 93852 to 93876, all in the air from the start. Their health is scaled from 100 % down to
+  62.5 % with d.
+- Task event **83** = a plane was shot down. It counts only if the shooter is the player's plane or nobody, and only
+  while the player's plane has health. After every such event, object 3146 sends the next plane in from a place that
+  is away from the player and free of planes within 750 units. Event **84** is a near miss or a similar remark [I].
+  Lines come at 10, 3 and 1 left.
+- Ammunition (crates 16011) lies under the bridges; running out sets alarm 1922. Trigger 93836 is the barn, only a
+  remark.
+- Task 1807 has option 1403 (900, 1800), the only task of this episode to have it (section 3).
+
+### 10.7 `m3_wolf` 3202, Bentley then the Guru, world 15
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 3204 | briefing (3205) | its script |
+| 3208 to 3211 | hits the wolf 93960 with four sleep darts | a dart hit while the wolf has not noticed Bentley and he is close enough |
+| 3212 | the Guru gets on the wolf (3216; script 3217 keeps him asleep meanwhile) | task event 26 for class **61**, the wolf |
+| 3218 | rides him against the Baron's pilots | **15** defeated (event 16) |
+| 3221 | (3222) | its script |
+
+- The job keeps a stalking state, looked at every 0.1 s and shown on screen 3203: too far (3), in range and
+  unnoticed (2), noticed (0), hunted (1). "In range" is the box 93961 that rides on the wolf. A dart counts only in
+  state 2, and every dart hit makes him notice. In state 0 he turns to state 1 after 5 s, if he is still after
+  Bentley, or back to 2 or 3 if not.
+- **The wolf** (template `npc_wolf`, class 61) has two kinds [D]. Asleep and hunted he is kind 117912: health
+  10,000, and the only hit that counts is the sleep dart (kind `0x80000`, at most one every 0.2 s). For the ride he
+  is kind 117913: health 100. While the Guru rides him (guard state 65) a contact part on his front (36983) is
+  switched on, so he hurts whatever he runs into (his contact parts of kind `0x8` do **20** and 10); no button
+  press is needed for that. The Guru's controls are those of any ridden guard ([guards.md](guards.md) 4d), but the
+  wolf cannot be left, never stops, and Square makes his bite 96535 (reach 550). Riding him rumbles the pad when he
+  is hit.
+- The wolf being defeated fails the job (2826). His health is on screen 3220 during the ride.
+- The four gunship and patrol groups are away during the job, and doors 93244 and 93454 are taken away for the ride.
+
+### 10.8 `m3_muggshot` 3225, Bentley, Sly, then Carmelita, worlds 15 and 16
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3226 | Bentley | briefing (3227), enters the hotel | its script |
+| 3228 | Bentley | (3230) | its script |
+| 3231 | Bentley | insults Muggshot until he agrees to fight | trigger 94574 at (−1367, 2063, 19), script 3232 (10.12), exit 2952 |
+| 3233 | Sly | (3234) | its script |
+| 3235 | Sly | finds Carmelita 93987 | she notices Sly (task event 18, class 60, with Sly as target) |
+| 3238 | Sly | leads her to the square | trigger 94575 at (4351, 3489, 474), half size 1000, counts Sly |
+| 1808 | — | (3246) | its script |
+| 3247 | Carmelita | defeats Muggshot 93989 | his "defeated" event for group 93683 |
+| 3248 | — | (3249) | its script |
+
+For the last fight Carmelita (93988, class **60**) is made the controlled character.
+
+### 10.9 `m3_windmill_hack` 3164, Bentley, world 15
+
+| Step | Fly there (task) | Station | Intro | Hack | Lock group |
+|---|---|---|---|---|---|
+| 1 | 3172 | 93889 at (3193, −8899, 1413) | 3173 | 3176 | 70227 |
+| 2 | 3178, 3180 | 93903 at (−6691, −4775, 2035) | 3181 | 3184 | 93902 |
+| 3 | 3186, 3188 | 93910 at (1115, −4373, 1873) | 3189 | 3191 | 93909 |
+| 4 | 3193, 3195 | 93924 at (−2959, −10736, 1490), the control tower | 3196 | 3198 | 93923 |
+
+- 3170 is the briefing (3171), 3200 the finish (3201: the windmill 93239 breaks, the dyke 93929 bursts).
+- A station (template `hack_station`, machine 70225: 1763 unused, 1764 ready, 1765 hacking, 1766 done) names its
+  "fly there" task in its option 1990 and completes it when Bentley uses it from the front (use point 68928, script
+  74138) [D].
+- **The hack** is played in the same world, 25,000 units up. The ship 68931 is a controlled object of class **74**,
+  "hack_ship", with full health at each start. The right stick fires, the left moves. Each maze is one of four
+  groups that are switched on only for its task. It ends when its lock, class **77** (template `hack_lock` 74219),
+  is reached: each lock's own method starts the closing script (3177, 3185, 3192, 3199). If the ship is lost the
+  task is tried again from its checkpoint [I]. The rules of ship, keys, gates and lock are in
+  [vehicles-and-minigames.md](vehicles-and-minigames.md) 3.1. The ship starts at (5326, 0, 25000); the lock is at
+  the other end, (−797, −46).
+
+  | Maze | What stands in the way |
+  |---|---|
+  | 1 (70227) | a gate that needs two colour locks; slow enemies |
+  | 2 (93902) | a gate that needs four (two of colour 76125, two of 76124); four keys, a gravity well, seven turrets |
+  | 3 (93909) | gate 115557 needs two; the keys lie behind a gravity well; a dreadnought |
+  | 4 (93923) | gate 115514 needs two; two carriers hold the keys; a dreadnought |
+### 10.10 `m3_heist` 3259, "OP: Turbo Dominant Eagle", worlds 15 and 21
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 3261 | briefing, checkpoint 51592. Option 1417 puts the four gunships in flight | its script |
+| 3265, 3268, 3271, 3274 | Sly glides to four gunships 93450 to 93453, any order, and places a tracker on each | use points 94585, 94587, 94589, 94591 riding on them; scripts 3266, 3269, 3272, 3275 |
+| 3267, 3270, 3273, 3276 | (one checkpoint after each) | at once |
+| 3277 | all four done (3278) | its script |
+| 3281 | Murray rows the raft 93589 with a rope tied to the antenna 94140 | see below |
+| 3285, 3287 | the second and the third beam, with obstacles in the way | see below |
+| 3289 | Sly goes to the hangar | trigger 94605 at (−198, −8104, 11) |
+| 3292 | takes off (3293, exit 2959) | its script |
+| 3295 | shoots down the Black Baron among 25 planes | the Baron's plane shot down while the player's has health |
+| 3298, 3303 | the gunships explode; the fight on the wing begins (3300, 3305) | their scripts |
+| 3314 to 3318 | beats the Baron | below |
+| 1821 | (2509) | its script; exit 2960 |
+
+- **The gunships.** Until 3277 is done, falling into trigger 94105 fails the job (2508: too close to the ground, the
+  trackers break). Trigger 94106, which covers nearly the whole stage, sets one of Sly's values (property 381) to
+  4.2 while he is inside; *interpretation:* it makes the glider carry further [I].
+- **The antenna.** Each phase needs the raft to cross three triggers in order, at (−1445, −1008), (−785, −236) and
+  (218, 626), half size 500 × 1135. Each crossing bends the beam one step further; the third breaks it. Meanwhile
+  boats fire at the raft every 2 to 5 s each (script 3283), from the second phase on. The rope runs from the raft to
+  a point on the antenna that changes with each phase.
+- **The final dogfight** uses 25 placements 94246 to 94270, with health scaled as in 10.6. Planes shot down by
+  others are replaced. The Baron's plane is told apart by a flag (property 1584)
+  and has health 2,000 (vehicles-and-minigames.md 7.2.3).
+- **The Baron** 94130 (`npc_baron`), health **750** (set by his script; the template's 200 is not used):
+
+| Phase (task) | Ends when |
+|---|---|
+| 1 (3314) | his health falls below 500 |
+| 2 (3315) | he stands aside, safe from harm; the pilots sent in are beaten: at most 3 at a time, 9 in all |
+| 3 (3316) | his health falls below 250 |
+| 4 (3317) | as phase 2 |
+| 5 (3318) | he is defeated |
+
+- Outside phases 2 and 4 the generator keeps one pilot at a time, without a limit. A pilot beaten outside box 94136
+  is thrown off sideways at 4,000. Sly's defeat runs script 3312, a taunt that depends on the phase, and restarts.
+
+### 10.11 `m3_map` 3341
+
+As in episode 4: 3342 at once, 3343 treasure map 94611 (class 153), 3344 at once. Optional.
+
+### 10.12 Talking games
+
+Tasks 2987, 3032 and 3231 are conversations with choices. The script gives control to object 2962 (class **72**,
+"cdp_hotel") and puts up a menu with command **0x6C**: a menu line, then pairs of a choice's line and the label the
+script goes to when it is chosen (labels are command 0x20). The branches end with 0x21, "go to a label"
+([scripts.md](scripts.md) 7.3) [X].
+
+- A menu shows **at most three** choices: the first three of its list that have not been chosen yet in this run of
+  the script. They take the buttons with masks 0x80, 0x10 and 0x20, in that order [X] (Square, Triangle and Circle
+  by the pad table). So in the two lists of five, where the right one stands last, it appears only after two wrong
+  ones.
+
+A wrong choice plays its two or three lines and goes back to the same menu, so a conversation cannot be failed. The
+right one leads on:
+
+| Task | Menu | Choices | Leads on |
+|---|---|---|---|
+| 2987 | 2645 | threat of violence 2651, threat to expose him 2654, logical argument 2657 | **2657** |
+| | 2647 | promise to protect him 2659, swear secrecy 2662, compliment 2665 | **2665** |
+| | 2649 | refuse 2669, bribe 2672, agree to the favour 2675 | **2675** |
+| 3032 | 2373 | intellectual 2377, an impression 2380, political 2382, historical 2384, physical humour 2387 | **2387** |
+| 3231 | 2556 | his record 2558, breath 2561, mind 2564, looks 2567, his mother 2574 | **2574** |
+
+A menu with no pairs (2644, 2646, 2648, 2372, 2555) comes just before each first showing; it only sets the menu
+line, with no choice to make [X]; what the player sees is open.
+
+### 10.13 The two-player jobs
+
+Both are opened at once by `t3_intro` through 3322 and 3333, have option 1362 (the player's defeat is ignored) and
+completion mode 2 (they can be played again), and count for nothing in the story.
+
+- `m3_biplane_multi` 3323, world 21: 1814 (3328), 3329 (script 3330), 3331. A duel between planes 94392 and 94393.
+- `m3_hack_multi` 3334, world 22: 1815, 3337 (script 3338), 3339. Two ships, 93052 and 92990, against waves; the two
+  share 20 lives or points on screen 3336 [I].
+
+## 11. Episode 6, China, task by task [D]
+
+Read the same way as sections 9 and 10, from worlds 23 (outside), 24 and 25 (Murray's and Sly's parts of the first
+job), 26 (bamboo forest), 27 (the flat), 28 (Tsao's office), 29 (the palace hall) and 30 (the treasure hall).
+
+### 11.1 Order
+
+| Step | Task or job | Opened by |
+|---|---|---|
+| 1 | `t4_intro` 3380, then `m4_recon` 3381 | episode start |
+| 2 | safe-house talk 1 (1834, exit 3440) | 3438 |
+| 3 | `m4_get_job` 3449, `m4_van` 3509, the Grapple-Cam purchase, in any order; also `m4_murray_bounce` 3442 | 1834 |
+| 4 | `m4_webcam` 3540 | the purchase |
+| 5 | safe-house talk 2 (1835, exit 3583) | all of 3506, 3532, 3581 |
+| 6 | `m4_stealing_thiefnet` 3584 | 1835 |
+| 7 | safe-house talk 3 (1836, exit 3627) | 3622 |
+| 8 | `m4_zombies` 3629, `m4_rccar` 3672, `m4_battery` 3684, in any order | 1836 |
+| 9 | safe-house talk 4 (1837, exit 3710) | all of 3670, 3683, 3708 |
+| 10 | `m4_heist` 3712 | 1837 |
+| 11 | `m4_map` 3806 and `t4_complete` 3805 | 1822 |
+
+- The talks work as in episode 4; the follow-up tasks are 3441, 3628 and 3711 (talk 2 has none).
+- The purchase works as in episode 5 (10.1): query 3534, job `m4_webcam_purchase` 3536, object 3538, item 13, page 6.
+  `m4_webcam` also grants the item each time it begins.
+- `m4_murray_bounce` is optional: tasks 3444 to 3448 have no script; three triggers that need no character check,
+  at (−6994, 3014, 6041), (1012, 1813, 4971) and (7358, −8520, 5169), complete 3445, 3446 and 3447.
+
+### 11.2 `m4_recon` 3381, Murray, Penelope, Sly, Bentley, the Guru, worlds 24 and 25
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3383, 3384 | Murray | briefing; is told to bounce up to the Panda King | scripts, the last 3386 |
+| 3387 | Murray | bounces to the upper ledge | trigger 70149 at (−2001, −50422, 1250), counts 26; script 3388 |
+| 3389 | Penelope | takes over the RC car 38546 | script 3390 |
+| 3394 to 3400 | Penelope | shoots down seven bamboo clumps 68305 to 68311, any order | each one broken |
+| 3401, 3403 | Sly | (3402, 3404) | their scripts |
+| 3405 | Sly | reaches Murray, who throws him | trigger 70152 at (−2087, −50338, 1235), counts 24; script 3406 |
+| 3407, 3409 | Sly | breaks the two pinwheels 68420, 68425 loose | scripts 3408, 3410 |
+| 3411 | Bentley | (3412) | its script |
+| 3413, 3415 | Bentley | shoots darts at the fireworks on pinwheels 68436, 68437, any order | scripts 3414, 3416; the second also completes 3418 |
+| 3420 | the Guru | (3421) | its script |
+| 3422, 3424 | the Guru | rides a guard into each of two rockets, any order | use points 68457 at (3656, −51816, 784), 68479 at (3393, −51343, 765); scripts 3423, 3425 |
+| 3426 | the Guru | (3427) | its script |
+| 3429 | the Guru | rides the fallen pinwheel up to Sly | trigger 70163 at (−1595, −50500, 1235), counts 29; script 3430, exit 3367 |
+| 3432 | Sly | world 25 (3435): fights the Panda King of his memory | — |
+| 3437 | Sly | wins | the script's end |
+| 3438 | — | leaves (2592) | its script |
+
+- The clumps accept only damage of kind 0x100 and fall by their machine, 1754 to 1755. A script counts them and
+  speaks when two and when one are left.
+- **The Panda King** 68304 has health **1,000**, shown on screen 3431. Each time his health drops into a lower
+  **fifth** he breaks off and plays a pause. The first pause (below **800**) ends the first round and the second
+  (below **600**) the fight, so he is never beaten down to 0. After each, script 3436 puts both back in their places
+  and a talk follows, the first one with choices. The menus are 3173 and 3174, as in 10.12. In the first talk any
+  of the three choices simply gives a reply
+  and the fight goes on; no choice there is wrong. After the second talk the script requests "done" for 3437.
+  While Sly is outside the inner area (box 68314, 1,016 × 726) the king keeps to one of two actions chosen by which
+  side Sly is on; once Sly is inside, he first changes place and then picks one of three attacks at random, one of
+  them twice as often.
+
+### 11.3 `m4_get_job` 3449, Bentley, then Sly, worlds 23 and 29
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3451 | Bentley | enters the palace in disguise | script 3452, exit 3362 |
+| 3453 | Bentley | finds General Tsao 68584 | trigger 70173 at (410, 1540, 218), half size 425 × 425 × 250 |
+| 3455 | — | talk (3457) | its script, exit 3359 |
+| 3458 | Sly | (3459) | its script |
+| 3460, 3465, 3476 | Sly | photographs three pairs of guards | the picture counted (below) |
+| 3485, 3489 | Sly | enters the hall (3486, exit 3362; 3490) | their scripts |
+| 3491 | Sly | goes into the hall proper | trigger 70191 around (1021, 0, 649), counts 24 |
+| 3492, 3495, 3498 | Sly | photographs Tsao three times | the picture counted |
+| 3501 | Sly | goes back to him | trigger 70194 at (1161, −29, 43) |
+| 3503, 3506 | — | talk (3504), finish | their scripts |
+
+| Photo task | Guards | Picture target (class 43) | Extra condition |
+|---|---|---|---|
+| 3460 | 68589, 68590 near (6732, 11191, 4619) | 68599 at (6921, 11650, 4740) | — |
+| 3465 | 68592, 68593 near (132, 8509, 6523) | 68600 at (599, 9443, 6648) | they hold the pose for 5 s, then rest for 3 s, over and over; the target counts only while they pose |
+| 3476 | 68595, 68596 near (2857, 525, 2545) | 68601 at (2466, −135, 2687) | a third guard, 68597, walks into the picture; while he is in it the target is marked as blocked (property 1226). He has to be taken out of it first |
+
+- Talking to a pair in disguise makes it walk to its places and pose; only when both stand there is the picture
+  target switched on (scripts 3463, 3472, 3483).
+- **Failures.** The job fails when the disguise is lost or taken off (task events 77, 30, 81: messages 2999, 3012,
+  3013) and when one of the posing guards is defeated (3000).
+
+### 11.4 `m4_van` 3509, Penelope's chopper, Murray, the Panda King, world 23
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3514 | Penelope | (3515); flies the chopper 68717 | its script |
+| 3516 | Penelope | drags the van 68698 to the shore at (−8212, 6997, 2398) with the cable | trigger 70198 at (−8414, 7224, 2190), half size 677, counts the van |
+| 3519 | — | (3520) | its script |
+| 3521 | Murray | breaks the ice off the van, then fights the guards | script 3522 |
+| 3523 | — | (3524) | its script |
+| 3526 | Penelope | covers Murray, who tows the van | the van reaches the end of path 68788 (script 3527) |
+| 3528 | — | (3529) | its script |
+| 3530 | the Panda King | from turret 68806 at (−5481, −8160, 2991): destroys the spike traps, covers Murray | script 3531 |
+| 3532 | — | (3533) | its script |
+
+- The chopper's flight and cable are in [vehicles-and-minigames.md](vehicles-and-minigames.md) 7.2.4.
+- **Dragging (3516).** A marker points at the van while it is not held, and at the shore while it is. Homing
+  missiles fly at the chopper: one every **20 s**, never more than two at a time, speed value 1,000. Guards appear at
+  the nearest of nine places 68707 to 68715 within range and out of view, at most **two** groups at a time; a place
+  whose guard was beaten stays empty for 3,600 s, so for good.
+- **Ice (3521).** Four pieces 68759 to 68762 sit on the van. Each change of state counts one, and **eight** are
+  needed. Then generator 68773 at (−6156, 5036, 4658) sends guards until the last piece is gone, and the task is done
+  when no guard is left near the van (trigger 68772, half size 2,677 × 2,803).
+- **Towing (3526).** Murray walks the van's path by himself. A rope pulls only when he is more than **500** from the
+  van and ahead of it; the van's gain is 0.05 per unit of excess, at most 50, less a drag of 13 when it stands and 11
+  when it rolls, and its speed stays between 0 and 20. Murray's own speed is limited to 200. Screen 3508 shows
+  Murray's health; while his "hurt" clip 6434 plays he takes no more damage. Guards come from 68787 at three places
+  that change in random order.
+- **Spikes (3530).** Four pairs, in order: 68793 and 68795; 68818 and 68819; 68822 and 68823; 68826 and 68827, along
+  the path from (−7877, 2) to (−8261, −3724). Murray waits before each pair until both are destroyed, then walks to
+  the next. Guards come from 68831 at four places.
+
+### 11.5 `m4_webcam` 3540, Sly and Bentley, worlds 23 and 28
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3543 | — | binocular briefing (3544) | its script |
+| 3545 | Sly | gets behind the second guard | trigger 70215 at (5538, 5766, 3651), counts any; script 3546 |
+| 3548, 3550 | Bentley | steals the first key from guard 68846 | the item taken |
+| 3553 | Sly | steals the second from 68847 | the item taken |
+| 3554, 3556 | Sly | brings it to Bentley | trigger 70217 at (795, −2506, 2237), counts 24; script 3557 |
+| 3558, 3560 | Bentley | opens both padlocks 68896, 68897 of door 68899 | use point 68893 at (12351, 8138, 4181); script 3561, exit 3360 |
+| 3562 | Bentley | (3563) | its script |
+| 3565 | Bentley | lures a guard onto plate 68915 and puts him to sleep there | trigger 70221 at (1292, 0, 341), a guard on it for **15 s**; script 3567 opens door 68918 |
+| 3568 | Bentley | — | its script |
+| 3570 | Bentley | the same with plate 68920 | trigger 68921 at (1196, 727, 938), 15 s; script 3572 switches lasers 68922, 68923 off |
+| 3573 | Bentley | (3574) | its script |
+| 3576 | Bentley | uses the hack station 68927 at (1371, −1475, 646) | script 3577 |
+| 3578 | the ship | the hack, group 70227 (vehicles-and-minigames.md 3.1) | its lock, script 3580 |
+| 3581 | — | — | its script |
+
+- **The two keys.** The second must follow the first within **6 s**: script 3552 starts the timer as it hands control
+  to Sly, script 3555 (after the second theft) stops it, and when it runs out the job fails with message 3451.
+- **Failures outside**, during 3543, 3550 and 3553: one of the two guards defeated (3420) or alarmed or awake (3419,
+  events 18 and 22); during 3550, one of them hurt by a dart, bomb or blow (3418). After 3418 and 3419 the player
+  whose guard it was is put back. Inside, the guard of the current plate being defeated fails the job (3421).
+
+### 11.6 `m4_stealing_thiefnet` 3584, Bentley, then Sly, worlds 23, 29 and 26
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3585, 3587 | Bentley | enters (3586, exit 3362; 3588) | their scripts |
+| 3589 | Bentley | uses the station 68927 at (−2373, 1661, −3) | script 3590 |
+| 3591 | the ship | hacks; Tsao's likeness 68945 defends the lock | script 3593 |
+| 3594 | — | leaves (exit 3359) | its script |
+| 3596 | the Guru, Sly | the prayer bell (3597) | its script |
+| 3598 | Sly | walks across the air | trigger 70233 at (−9891, −897, 5335), counts 24; script 3600, exit 3361 |
+| 1809 | Sly | world 26, talk (3601) | its script |
+| 3603 | Sly | fights Tsao 68935 on the tree tops | Tsao beaten |
+| 3614, 3617 | — | (3616, 3618) | their scripts |
+| 3620 | Sly | fights him on the ground, 68936 | Tsao beaten |
+| 3622 | — | (3623) | its script |
+
+- **The likeness** (`hack_prince`, class 75) has health **150**; its shields 5 each, its turrets 30. When it hits the
+  ship, one of eleven taunts is played.
+- **The air path** is 24 pieces in a row. Reaching a piece brings up the next, and the piece four back fades away in
+  0.5 s. So the player always has about four behind and one ahead, and cannot wait.
+- **Tsao** (class 65, `npc_prince`) has health **60** on the tree tops and **300** on the ground; a value of 20 and
+  150 exists for a game state that never occurs in the release build. Damage of one kind (record field 1495 = 4)
+  counts half.
+- **Tree tops.** Six poles stand in a ring of radius 1,400 around (0, 0), 60° apart. Only a hit while Sly is
+  not defeated counts. Tsao starts at the pole farthest from Sly. He throws three times there, then repeats: one
+  move, two throws. Each throw
+  sends one missile straight at where Sly is. The
+  move is normally to a pole 2, 3 or 4 places on, with an attack picture for each. Once his health is **below 75 %**,
+  the chance of moving to a neighbouring pole instead is 0.6 − 0.5·d per move. While Sly is hurt or down, Tsao skips
+  his throws. Sly's jump is set to reach 6,000 and lands on poles; leaving the ring means falling.
+- The ground fight follows one plain guard list. Sly's defeat in either fight runs a taunt and restarts.
+
+### 11.7 `m4_zombies` 3629, the Panda King and Sly, worlds 23 and 27
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 3632, 3635, 3637 | the flat (exit 3368): a talk with the mirror (3636), back | their scripts |
+| 3640 | hold L2 to load, let go to fire, at the drum 69221 | the drum hit |
+| 3642 | two vampires, 69233 and 69234 | both beaten |
+| 3644 | the gravestone 69235 with a full pack | it breaks |
+| 3646 | four vampires 69240 to 69243 with one pack | all beaten |
+| 3648, 3650 | goes to the first cache (as 30) | trigger 70251 at (10185, 7361, 4047) |
+| 3651 | Sly brings the fireworks out (3652) | its script |
+| 3653 | goes to the second | trigger 70253 at (−8534, −911, 2507) |
+| 3655 | covers Sly while he picks the lock | script 3656 |
+| 3657, 3659 | (3658); goes to the third | trigger 70255 at (724, −7857, 2082) |
+| 3661 | covers Sly again | script 3662 |
+| 3663, 3665, 3667 | (3664); goes to the graveyard | trigger 70258 at (8072, 8962, 4798) |
+| 3669 | breaks the crypt 69323 at (7400, 8812, 4363) | it breaks |
+| 3670 | (3671) every vampire dies | its script |
+
+- **Vampires** (class 61, health 50) hop towards Sly. Each guard phase draws them from one placement and keeps
+  a limit alive; every interval it fills up to the limit at one group of places picked at random:
+
+  | Phase | Limit | Every | Places |
+  |---|---|---|---|
+  | 3655 | 4 | 6 s | three single places |
+  | 3661 | 6 | 10 s | groups of four; later mixed with, then only, groups of six; then other groups of six |
+
+  When Sly's script has finished the lock the spawning stops, and the task is done once no vampire is left alive.
+- **The barrage grows**: the pack has one firework at first, two after the first cache and three after the second.
+  A firework let go early does **25** damage, one held to full charge **50**, with blast radii 75 and 55 (class 92
+  templates `panda_king_ammo_weak` and `_strong`, and `_2` to `_4` for the larger packs) [D]. The gravestone breaks
+  from nothing less than a full pack [I].
+- While 3669 is current a generator 69322 by the crypt sends vampires without end, and only then can the crypt be
+  damaged.
+- The ordinary guards are away during the covered phases.
+
+### 11.8 `m4_battery` 3684, Bentley, Sly and Carmelita, world 23
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3685 | Bentley | briefing (3686) | its script |
+| 3687 | Bentley | reaches the battery | trigger 70274 at (−5459, 8031, 2886), half size 200 |
+| 3688 | **Carmelita** | shoots Sly, who carries the battery, to charge it (3689 to 3696) | 16 hits |
+| 3697 | Sly | plugs the battery into socket 69500 at (12553, 3827, 3605), waits, takes it out again | script 3701 |
+| 3702 | Sly | plugs it into the van's socket 69501 at (−5645, −7204, 1116) and waits | script 3707 |
+| 3708 | — | (3709) | its script |
+
+- **Charging.** The bar 3691 starts at **16** and falls by one for each hit of Carmelita's shock shot. Sly runs by
+  himself between fixed points, always to a neighbour of the point he is at, picked at random among those that lead
+  away from Carmelita if there is one. When the count is down to **13**, to **6** and to **0** he changes place:
+
+  | Until | Points | Way there |
+  |---|---|---|
+  | 13 left | 10, round (−6149, 5647) to (−6285, 3614) | script 3694 |
+  | 6 left | 13 | script 3695, a long run |
+  | 0 left | 7 | script 3696 |
+
+  Hits while he is on a long run count, but the change waits for the run's end.
+- **Stabilising.** The socket's machine (69633) goes from 70279 (empty) to 42475 (ready). Hints tell the player to
+  wait. Pulling the battery early only gives a hint. Carmelita chases Sly from 3697 on. In 3702 the task is done only
+  if Sly is not defeated at the moment the transfer ends.
+
+### 11.9 `m4_rccar` 3672, Murray, then Penelope's car, world 23
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3673 | Murray | (3674) | its script |
+| 3675 | Murray | opens the phone box 69333 at (−8611, 4893, 2319): gas, he is carried off | script 3676 |
+| 3680 | the RC car | beats the burning fuse to the top | trigger 70266 at (2624, 7068, 5725), before the fuse is there |
+| 3683 | — | — | at once |
+
+- **The fuse** is object 69422 of class **152**, on path 69424, a line of 227 points up the mountain. It is started
+  when the player gets control and draws a line of powder with a spark at the fuse's place on the path.
+- **Its speed adapts.** Let L be the path's length, F the fuse's distance along it, and P the distance along it of
+  the point nearest the car [X] (`0x00183FA8`):
+
+  | Where the car is | The fuse |
+  |---|---|
+  | P < 0.33 L | moves smoothly towards the larger of F + 100 and P + 2,500 |
+  | 0.33 L ≤ P < 0.67 L | moves smoothly towards the larger of F + 8 and P + 350 |
+  | P ≥ 0.67 L | burns at a fixed speed, 900 · (1 − 0.3·d) |
+
+  While the car's player is held (a scene), it burns at 900. So the fuse stays just ahead of a slow player
+  for two thirds of the way; only the last third is a true race. *Interpretation:* the smooth rule's own top speeds
+  are 1,200 and 2,000 [I].
+- When the fuse reaches the end first, a short scene plays and the job fails with message 3148. Penelope calls to
+  hurry whenever the fuse is more than 10,000 ahead of the car.
+- **Guards.** 31 gates stand along the way. Driving through one puts one guard behind it, awake and after the car.
+  Small dragons that have fallen more than 1,700 behind and are out of view are taken away.
+
+### 11.10 `m4_heist` 3712, "OP: Wedding Crasher", worlds 23, 30, 29
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3713 | — | briefing (2423) | its script |
+| 3714 | Sly | world 30: opens the door from the ceiling | use point 70285 at (−6755, −17, 467) |
+| 3716 | the RC car | through the vases without touching a sensor, to the security station 70286 at (2953, −274, −471) | the station destroyed |
+| 3721 | — | (3722) | its script |
+| 3723 to 3752 | the RC car | destroys 30 security vases 69680 to 69709, any order, **in 120 s** | each one broken |
+| 3754 | — | (3755) all done | its script |
+| 3758 | Murray, Penelope | the trap door | script 3759 |
+| 3761, 3763 | Sly | (3762); enters the palace (3764, exit 3362) | their scripts |
+| 3766 | Sly | (3767) | its script |
+| 3768 | Sly | keeps the vases from falling while the tunnel is blasted | script 3773 |
+| 3775 | Bentley | (3776) | its script |
+| 3777 | Bentley | lures Carmelita to the palace door with the Grapple-Cam | trigger 70294 at (1000, 918, 3261), half size 600 × 302, counts her (class 60); script 3778 |
+| 3781 | Sly | Jing King is freed (3782) | its script |
+| 3788 | — | the dragon wakes (3789) | its script |
+| 3797 | Sly | fights the dragon 70103 | its health at 0 |
+| 1822 | — | (2509) | its script |
+
+- **Vases (3716, 3721 on).** In 3716 the RC car touching any vase's sensor field, or breaking a vase or a paper wall,
+  starts script 3719, which fails the job with message 3040. From 3721 on nothing does. The clock 3757 counts down
+  from 120 s in steps of 0.5 s; at 0 the job fails with 3116 unless the player is already down.
+- **Trap door (3758).** The first guards let in must be beaten; Penelope waits at one lever; when Murray stands at
+  the other (trigger 69855 at (1714, 628, −205)) she counts to three, one number a second. The pull must fall in
+  the **1.0 s** that opens 0.75 s after "two" begins, a quarter second before "three"; otherwise she counts again.
+  Two more guards come in, and the second try follows when **both are beaten**.
+- **Tunnel (3768).** The Guru and the Panda King blast **16** times. Each blast makes one of ten vases (69904,
+  69907 to
+  69915) wobble; Sly has to steady it. The order is fixed: 69904, 69907, 69908, 69909, 69910, 69911, 69912,
+  69913, 69914, 69911, 69910, 69908, 69904, 69913, 69914, 69915. A vase that breaks (task event 29) fails the job with
+  message 3101. A small second picture shows the tunnel meanwhile.
+- **The dragon** has **400** points on screen 3799. Only damage recorded while Sly is not defeated counts, and he
+  must be on it. The hit counts on the part 90775 only, and takes the hit's own damage value (124) off the bar,
+  with no scaling. Sly's ordinary cane blows do **10** each [D, his contact parts], so it takes 40 of them. It
+  changes its movement when the bar passes **70 %** and **30 %**. Fireworks carry Sly up to it. It lifts Penelope
+  (script 3796) and squeezes her while Sly is away.
+
+### 11.11 `m4_map` 3806
+
+As in episode 4: 3807 at once, 3808 treasure map 70325 (class 153), 3809 at once. Optional.
+
+### 11.12 Not determined
+
+- What the Panda King's single attacks in 11.2 do.
+- The charging time and target choice of the Panda King's fireworks (L2).
+
+## 12. Episode 7, the pirates, task by task [D]
+
+Read the same way as sections 9 to 11, from worlds 31 (Blood Bath Bay), 32 (the open sea), 33 (the dive) and 34
+(Dagger Island).
+
+### 12.1 Order
+
+| Step | Task or job | Opened by |
+|---|---|---|
+| 1 | `t5_intro` 3844, then 3846 (script 3847), then `m5_recon` 3848 | episode start |
+| 2 | safe-house talk 1 (1838, exit 3905) | 3904 |
+| 3 | `m5_love` 3907, `m5_jollyboat` 4038, in any order | 1838 |
+| 4 | the Silent Obliteration purchase: query 3985, job 3987 | both 3983 and 4066 |
+| 5 | `m5_treasure` 3991 | the purchase |
+| 6 | safe-house talk 2 (1839, exit 4069) | 4029 |
+| 7 | `m5_squid` 4071, `m5_dive` 4101, `m5_battle` 4120, in any order; also `m5_boat_hunt` 4219 | 1839 |
+| 8 | safe-house talk 3 (1840) | all of 4096, 4118, 4141 |
+| 9 | `m5_heist` 4145 | 1840 |
+| 10 | `t5_complete` 4207 | 1823 |
+
+- The talks work as in episode 4; the follow-up tasks are 3906, 4070 and 4144.
+- The purchase works as in episode 5 (10.1): script 3986, object 3989 completed by task event 76, script 3990,
+  item **28**, shop page **7**.
+- `t5_intro` also opens the optional `m5_map` 4034 and the task 4208 that offers the two-player job (12.10).
+- `m5_boat_hunt` has two tasks, 4220 and 4221. Both complete at once, without a script.
+
+### 12.2 `m5_recon` 3848, Sly, world 31
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 3852 | binocular briefing | script 2087, from marker 50198 |
+| 3853 | goes to Black Spot Pete | trigger 51414 at (−5818, 4891, 1535) |
+| 3854, 3856 | hears that he needs a pirate's outfit (3855); briefing (3857) | their scripts |
+| 3858 | lures Stone Jake 50187 under the anchor and drops it | script 3862, which gives the first piece |
+| 3863 | (3864) | its script |
+| 3865 | goes to the peg-leg pirate | trigger 51422 at (−591, 4919, 1713), script 3866 |
+| 3867 | steals the peg leg of 50188 | script 3869 |
+| 3870, 3872 | (3871, 3873) | their scripts |
+| 3874 | climbs to the captain's ship | trigger 51425 at (9233, 4802, 1894), script 3875 |
+| 3876 | climbs the mast | trigger 51428 at (9233, 4802, 5078) |
+| 3877 | chases Captain Ned 50186 over the rigging | he reaches the end of his path 3880, script 3883 |
+| 3885 | catches up with him | trigger 51477 at (−8461, −4729, 171), script 3887 |
+| 3888 | — | at once |
+| 3889 | goes back to Pete | script 3890 |
+| 3892, 3893 | (3894) | at once; its script |
+| 3896 | wins the insult contest | script 3902 |
+| 3904 | leaves (2592) | its script |
+
+- **Stone Jake (3858).** Whacking a palm tree that has a monkey calls him: if the tree is within **4,500** of him
+  and he is not already on his way, he walks to it. The trees near the anchor bring him under it.
+- **Peg leg (3867).** He walks in line with two companions, 50189 and 50190. The first **three** thefts each only
+  unscrew the leg a turn; the **fourth** takes it. The job fails with message 4055 if he is defeated or Sly hurts
+  him.
+- **Chase (3877).** Eight barrels and traps, 50252 to 50259, stand on his way and 14 pulleys, 50235 to 50248, help
+  Sly. The job fails with message 4051 if he gets away (task event 82). Once he has reached the end of the path Sly
+  has **8 s** to reach the last trigger, or it fails with the same message.
+
+**The insult contest (3896)** is played with object 3839 (class 72). Sly and Pete take turns, and every turn is one
+insult of **three phrases**: a beginning, a middle and an end.
+
+- The phrases come from three lists: 13 beginnings, 12 middles and 9 ends. A round draws three of each at random,
+  never one that was drawn earlier in the contest.
+- On his turn Sly is shown the three beginnings, then the three middles, then the three ends, each time in a random
+  order, and picks one. Each pick has its own clock of **9 s**, shown on bar 3895.
+- A phrase used before in the same round, by either side, still shows. Picking it does not fail at once: Sly
+  finishes the insult and then loses, script 3901 (message 4178).
+- When a clock runs out he loses at once, script 3900 (message 4190).
+- Pete picks at random among the round's phrases that nobody has used, so he never makes a mistake.
+- What the phrases are does not matter; there is no strength value.
+- A round has just enough phrases for three insults, so in the third turn of a round only one phrase of each kind is
+  still unused.
+- Order of turns. Round 1: Sly, Pete, Sly. Round 2: Pete, Sly, then Pete. Round 3: Sly, Pete, Sly. So Sly makes
+  **five** insults.
+- After **four** losses the contest is shortened: it ends after Sly's insult in round 2, his **third**. The count of
+  losses goes back to 0 at task event 35.
+
+### 12.3 `m5_love` 3907, Bentley and Penelope, world 31
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 3908 | Bentley | the spectrometer disc is shot to pieces (3909) | its script |
+| 3916 to 3922 | the RC car | collects seven pieces, any order | each piece's box broken (below) |
+| 3924, 3925 | — | (3926) | at once; its script |
+| 3927 | Bentley | goes on | trigger 51494 at (−6886, 1991, 1025), script 3928 |
+| 3931 | Bentley | goes on | trigger 51497 at (−12981, 4051, 294), script 3932 |
+| 3933 | Penelope | reaches the wall | trigger 51499 at (−13454, −63, 378), counts 31; script 3934 |
+| 3935, 3936 | Bentley | bombs the two supports 50446, 50447 of the upper walkway, any order | each support broken; then ramps 51501, 51504 go from 13917 to 13918 |
+| 3937 | — | — | at once |
+| 3938 | Bentley | goes up | trigger 51507 at (−13006, 1811, 2474), script 3949 (LeFwee) |
+| 3950 | Bentley | beats the guards while Penelope works (3951, 3952) | the guards beaten |
+| 3953 | both | press two buttons together | trigger 51520 at (−11614, 557, 2314), script 3954 |
+| 3955, 3958 | — | (3956); Penelope is blinded and falls (3959) | their scripts |
+| 3961 | Bentley | Grapple-Cam to the ring of the bridge | trigger 51524 at (−10167, 1504, 2355), counts class 86 |
+| 3963 | — | (3964) | its script |
+| 3966, 3968 to 3981 | the Grapple-Cam | leads Penelope to safety | below |
+| 3983 | — | (3984) | its script |
+
+- **Pieces.** The boxes 50344 to 50350 stand at (−2689, 4225, 1906), (2325, 4817, 1804), (241, 8272, 920),
+  (−427, 2234, 814), (−704, 3992, 1954), (−2881, 1696, 1442) and (1752, 7324, 1906).
+- **Reminder.** Trigger 51496 at (−7007, −328, 1025) belongs to 3929, which is optional.
+- **Supports (3935, 3936).** They stand at (−13800, 67, 109) and (−13869, 2170, 1065) and accept only damage of kind
+  0x100.
+- **Double button (3953).** On "three" both must press. The two presses may differ by at most a tolerance that starts
+  at **0.25 s** (plus half the difficulty help d) and grows by a factor of **1.25** after each failed try, up to
+  **2.0 s**.
+- **Leading Penelope.** She cannot see. A bird call from the Grapple-Cam makes her walk to the camera's place, if it
+  is within **3,000** of her and she is not down. Six places have to be passed, each a checkpoint and each counting
+  class 57: triggers 51525 (−4748, 580), 51526 (−4578, 4073), 51527 (−2516, 5691), 51528 (1777, 1739), 51529
+  (2407, 6083), 51530 (6598, 3834), all near height 1,000. The end is trigger 50342 at (4539, 1407, 1447), counts 31.
+- In this part Penelope's health is **three times** its usual value and is shown on screen. It is refilled at the
+  start.
+- From the blinding on, the job fails with message 3919 when the Grapple-Cam is destroyed (task event 96).
+
+### 12.4 `m5_jollyboat` 4038, Murray rows and Sly shoots, world 31
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 4039 | (4040) | its script |
+| 4044 to 4047 | shoot off the rudders of four moored ships, any order | each rudder's machine |
+| 4049, 4051 | (4050, 4052) | their scripts |
+| 4053 to 4058 | ram the armour off six patrol boats and sink them, any order | each boat sunk |
+| 4060, 4062 | (4061, 4063) | their scripts |
+| 4064 | brings down the mast of the big patrol boat 50787 | the mast's machine |
+| 4065, 4066 | (4068) | at once; its script |
+
+- The ships of the first part are 50766 at (−524, −2463), 50194 at (9223, 4800), 50767 at (3150, −1789) and 50768 at
+  (8114, −986). A rudder accepts only damage of kind 0x100, the kind of the jolly boat's cannonball (62589).
+- The armoured boats 50779 to 50784 come in two groups of three. The armour takes kind **0x200**, the ram; without it
+  the boat can be sunk with the cannon.
+- Eleven ordinary patrol boats, 50736 to 50746, are about during the first part.
+- The jolly boat 50641 has health **50**. R2 fires; held longer, the ball flies farther. The ball's damage is 10 and
+  its blast value 350 (option 427); a patrol boat's ball (64229) also does 10, with 100.
+
+### 12.5 `m5_treasure` 3991, Sly, then the ship, worlds 31, 32, 34
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 3993 | (3994) | its script |
+| 3995 | goes to the jolly boat | trigger 51534 at (1252, −4309, 0) |
+| 3997 | (3998) | its script |
+| 3999 | rows to the ship unseen | trigger 51537 at (8998, −11624, 302) |
+| 4001 | (4002) | its script |
+| 4003 | removes the three guards on board without a sound | all three defeated |
+| 4005 | takes the helm of ship 44092 (4006) | its script |
+| 4010 | sails out of the bay | trigger 51541 at (7704, −68631, 1801), exit 3826 |
+| 4012, 4014 | world 32 (4013, 4015) | their scripts |
+| 4016 | first ship battle, against 50636 | the battle's end (below), script 4019 |
+| 4020 | sails to Dagger Island | ship marker 51546 at (103255, −56424), script 4021, exit 3828 |
+| 4022 | world 34 (4023): gets the treasure map, item 36 | its script |
+| 4024 | starts following it | trigger 46936 at (12540, 2731, 934), counts 24 |
+| 4027 | digs up the treasure 46836 (class 153) | the right spot, script 4028 |
+| 4029 | LeFwee takes Penelope (4030) | its script |
+
+- **Quiet (3999, 4003).** The guards are 50637 at (9648, −11991, 929), 50638 at (10554, −10303, 780) and 50639 at
+  (12200, −9674, 969). If one of them is alarmed or wakes (task events 18 and 22) the job fails with message 4263.
+  This is what the Silent Obliteration is for.
+- **Fort (4010).** Trigger 51543 near the keep starts script 4009 and the keep fires.
+- **Ship battle (4016).** It is over at task event **93**. The task then reads the enemy ship's result (property
+  1784): **2** (sunk) or **3** (boarded) wins, **1** (got away) fails with message 3794, which scolds Sly for running
+  away. The rules of the battle are in [vehicles-and-minigames.md](vehicles-and-minigames.md) 7.5.3. A ship gets away
+  when it is more than **60,000** from Sly's.
+  - A ship has **two** hull values, one per side. The crew warns when either of Sly's falls below **50 %**, and again,
+    naming the side, below **25 %**. It says itself that a hull cannot be mended in battle, only kept from getting
+    worse.
+  - Holes in the deck are nailed down by swiping at them (hint 3528).
+  - A shot along the enemy ship's length, from in front or behind, does triple damage, on both sides.
+  - Ship state **5** is "mast down": script 4017 says she can be boarded. State **6** is "boarded".
+- **Treasure map (4027).** The general rule is in [gadgets.md](gadgets.md) 6.10.2; the hints follow task events 85
+  to 88.
+
+### 12.6 `m5_squid` 4071, the Panda King, then Sly, world 32
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 4074, 4076 | — | the ship finds Crusher (4075); (4077) | their scripts |
+| 4078 | Panda King | drives off tentacles in the fog | **6** driven off, script 4079 |
+| 4080 | Panda King | (4081) | its script |
+| 4082 | Panda King | fights the head 50805 | **1,250** points of damage, script 4083 |
+| 4084 | Panda King | (4085) | its script |
+| 4086 | Panda King | keeps the ship from rolling over | **40** tentacles driven off, script 4087 |
+| 4088 | Panda King | (4089) | its script |
+| 4090 | Panda King | fights head and tentacles together | **1,250** points of damage, script 4091 |
+| 4092 | Sly | (4093) | its script |
+| 4094 | Sly | cuts the tentacles, then shoots the eye, three times | below, script 4095 |
+| 4096 | — | the Guru takes over Crusher (4097) | its script |
+
+- Scripts 4079, 4083, 4087 and 4091 complete their task only if the Panda King is not down at that moment.
+- **4078.** The first tentacle comes after 12 s, the next ones after a random **8 to 16 s**. Each rises at a random
+  bearing **45° to 135°** to the left or right of the ship's heading, at the king's place. After the second hit he
+  takes, a hint says that one quick firework stops them.
+- **4082.** The first tarball comes after **5 s**, then one every **0.5 to 2.0 s**, thrown at the king.
+- **4086.** The ship has **seven** places on each side, 14 in all. After a start of 2 s, one or two tentacles rise
+  every **2 s**, on free places in random order.
+  - Each tentacle that has hold of the ship pulls its side down by **8°**. The ship leans toward
+    8° × (left count − right count), eased.
+  - A lean beyond **25°** rolls her over: the job fails with message 4219. Three more on one side (24°) can be borne,
+    four cannot. A warning is spoken at every second time the lean passes 13°.
+- **4090.** Tarballs as in 4082, but every **1.5 to 2.5 s**. In between two tentacles take turns, one at 145° to the
+  right and one to the left: the second follows **1 s** after the first, the next pair **12 s** later.
+- **4094.** Tentacles rise at six places, one every **0.1 to 2.0 s**. Three stages, needing **3**, **4** and **5**
+  cut tentacles.
+  - From the second stage on the squid also throws tarballs, every **1.0 to 2.5 s**.
+  - Once the number is reached, the head comes up and Sly has to hit it with a ship's cannon. A hit leads to the next
+    stage, the third hit ends the fight.
+  - If the head goes down again first, the **same stage starts over**, with its count at 0.
+  - The head is up for **6.0 s**: its machine 50833 plays the transition clip 57836 (6.67 s) once the clip that is
+    running has ended, and the hook 57841 in it, at 6.0 s, takes the head away again. A hit in that time counts. The
+    tarballs stop while it is up.
+  - A tarball that strikes a tentacle does not count as a cut: the tentacle drops the hit.
+- **A tarball** (50872, class 89) does **10** damage (the class's default amount, set at `0x0014BFB0`) with kind
+  `0x200` (the tarball's own option 438; the class's default kind is `0x100`),
+  with blast radii of 100 and 50. It flies **1 s for each 2,500** of distance, at least 0.1 s.
+
+### 12.7 `m5_dive` 4101, Dimitri, worlds 32 and 33
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 4102 | (4105; opens the shop at page 1; exit 3829) | its script |
+| 4107 | starts the dive (4108) | its script |
+| 4109 | finds the wreck and brings **6** collars to the basket 50927, one at a time | the sixth in the basket |
+| 4112 | catches **2** yellow dart fish | the second caught |
+| 4116 | kills **5** hammerhead sharks, 50932 to 50936 | the fifth killed |
+| 4118 | (4119) | its script |
+
+- The wreck's trigger 51563 is at (17052, 5592, 1012). **14** collars lie about, 51564 to 51577, so any six will do.
+  The first eight or so lie near depth −3,000 to −3,900, three of them near −7,000 to −7,300 and two near −700 and
+  −1,650.
+- Dimitri carries one collar at a time; the collar is let go when the task ends.
+- **Three** fish swim about, 51579 to 51581. Fish and sharks are counted on screen.
+- A current at the border (zone 54363) starts script 4106, "turn back".
+- Dimitri (27666, class 87) swims as in [vehicles-and-minigames.md](vehicles-and-minigames.md) 7.4.
+
+### 12.8 `m5_battle` 4120, Sly's ship, world 32
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 4121 | (4122) | its script |
+| 4123 | beats one ship **by boarding** | the battle's end, task event 93 |
+| 4125 | (4126) | its script |
+| 4128 | sails to the second group | ship marker 51586 (class 120) at (170698, 209084) |
+| 4129, 4131 | (4130); beats **three** ships | the script; event 93 |
+| 4133, 4136 | (4134); sails to the third group | the script; ship marker 51589 at (307678, 160298) |
+| 4137, 4139 | (4138); beats **four** ships | the script; event 93 |
+| 4141 | (4142) | its script |
+
+- **4123** is a lesson in boarding: if the enemy sinks (task event 16 with result 2) the job fails with message 3586,
+  which says that he has to be boarded. The later battles accept sinking and boarding alike.
+- The three ships of the second group come from bearings 90°, 230° and 180°, the four of the third from 90°, 230°,
+  180° and 135°, each number being added to the ship's heading.
+- The ships of a group appear with its briefing, 4122, 4130 and 4138.
+- Scripts 4124, 4132 and 4140 speak when a ship's mast comes down, that is, when she can be boarded (ship state 5).
+  This
+  happens only to the **last** ship of a group; the others sink. She sinks too if she is hit again, 3 s later or more.
+- These ships never get away, however far Sly sails (vehicles-and-minigames.md 7.5.3).
+
+### 12.9 `m5_heist` 4145, "OP: Reverse Double-Cross", world 31
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 4146 | — | briefing (2423) | its script |
+| 4147 | Sly's ship | beats LeFwee's ship 51028 (4148) | the ship's mast down (ship state 5) |
+| 4150 | Sly | boards her; talks on the plank (4152) | the end of the talk |
+| 4164 | Murray | (4165) | its script |
+| 4167 | Murray | rows to the dock | trigger 51605 at (−4225, −3192, 633), counts the jolly boat; script 4168 |
+| 4169 | Sly | (4170) | its script |
+| 4171 | Sly | climbs Skull Keep | trigger 51608 at (−10533, −1722, 2290), counts 24 |
+| 4172 | — | LeFwee springs his trap (4173) | its script |
+| 4176 | — | Crusher takes the ship (4180) | its script |
+| 4182 | the Guru, in Crusher | keeps pirates off Bentley | **80** pirates beaten |
+| 4184, 4186 | — | (4185); (4187) | their scripts |
+| 4200 | Penelope | drives LeFwee back | trigger 51319 at (−1665, −976, 4778), script 4201 |
+| 4202 | Penelope | drives him back again | trigger 51320 at (−1665, −1320, 3539), script 4203 |
+| 4204 | Penelope | and off the ship | trigger 51321 at (−1763, −1466, 2256) |
+| 4205, 1823 | — | (4206), the end of the episode | their scripts |
+
+- **Ship battle (4147).** If the player's ship is beaten, the job runs script 4149 and restarts from the checkpoint.
+- **The plank (4150).** The menus work as in 10.12, with three choices each. As there, the talk cannot be failed:
+  two of
+  the choices lead back to the menu and one goes on.
+
+  | Menu | Choices | Leads on |
+  |---|---|---|
+  | 3752 | his creativity 3759, his ship 3762, his crew 3769 | **3759** |
+  | 3754 | play it cool 3772, show him up 3775, make fun of his pirate talk 3778 | **3778** |
+  | 3756 | skill at hiding her 3781, ability to keep her prisoner 3786, his attractiveness to women 3789 | **3786** |
+
+  The choices 3759, 3775 and 3789 also set alarms 51148, 51165 and 51183. The script holds tests for "all three" and
+  "none of the three" and a failure with message 4801, but no step uses them: a leftover.
+- **The climb (4171).** The player's place on the way up selects one of nine lists of two to four aiming points; the
+  gunners fire at one of the list at random.
+- **Crusher (4182).** The two sticks move the two tentacles, L2 and R2 whack. Bentley works on four locks one after
+  the other: a lock opens at **20, 40, 60 and 80** beaten pirates. New pirates come faster each time: the
+  generator 51033's value 1983, taken as the seconds between two pirates [I], is **2.0**, then **1.6**, **1.4** and
+  **1.25**. The part 51040 picks how each
+  newcomer comes aboard, one of two ways per side at even odds. At 40 its lists are swapped for lists that hold each
+  way twice, so the odds stay even and the player sees no difference [D]. A hit on Bentley (task event 10) stops
+  his work until he recovers.
+- **Sword fight (4200 to 4204).** The moves are below. Penelope has a high and a low attack; the left stick makes
+  her jump and duck (hint 3807). LeFwee is **not** beaten by health: each stage is won when he is pushed back into
+  its trigger, which counts a guard (class 58 family). Then both are put in their places for the next stage. His
+  class (66) has health 1,000 and nothing in these tasks reads it.
+  - **Penelope's moves** [D] (combo definitions 35017 to 35035, script module of `penelope`):
+
+    | Input | Move | Kind | Hurts during |
+    |---|---|---|---|
+    | Square (`0x80`) | attack, taken as the low one [I] | `0x200` | 0.12 to 0.25 of 0.67 |
+    | Triangle (`0x10`) | attack, taken as the high one [I] | `0x4` | the same |
+    | Cross (`0x40`), or stick up beyond 0.8 | jump, clip 35150 (the stick's sign is [I]) | dodges kind `0x200` | — |
+    | Circle (`0x20`), or stick down beyond 0.8 | duck, clip 35148 | dodges kind `0x4` | — |
+
+  - **She tires.** Attacks that follow each other within **1.5 s** are counted. The first four run at full speed;
+    then the clips slow down to **0.85** (after the 4th in a row), **0.7** (5th), **0.5** (6th). After the 7th she
+    cannot attack for **2 s**. A pause of more than 1.5 s resets it.
+  - **LeFwee's moves** [D]. He attacks within 270 with a low swing (clip 47809, kind `0x200`, jump over it) or a
+    high one (47811, kind `0x4`, duck). Each hurts from 0.75 to 0.92 s of about 1 s.
+  - **His hits take no health from Penelope.** Both swing parts (47787 low, 47783 high) have amount **0** [D], and an
+    amount of 0 stays 0 through the scaling (`0x00172268`) [X]. His third part, 47785 with amount 10, is switched on
+    by none of his clips [D]. What a hit does is throw her back:
+    - the high swing (kind `0x4`): **600** horizontally away from him and **800** upwards (`0x001C33E8`) [X];
+    - the low swing (kind `0x200`): the hit's own contact vector (`0x001C3008`) [X], whose size was not worked out;
+    - his script then multiplies the horizontal part by **0.7**, down to 0.5 with full help [D]. So the high swing
+      throws her at 420 to 300, about 300 to 210 units on level ground [I].
+    - On 3 of 10 hits he also says a line (script 4198) [D].
+  - **He can be hurt only while he holds one of two guards**, which he takes within 400: guard 47805 (1.25 s) stops
+    kind `0x4`, so Square hits him; guard 47807 (1.33 s of clip at speed 0.8) stops kind `0x200`, so Triangle hits
+    him. At any other time a hit from Penelope is dropped. An attack on the wrong side is parried and throws her
+    back at 1,000, with 500 upwards.
+  - **A hit does not push him.** The reaction (`0x0016CB38`) turns him towards the attacker, stops his own movement
+    and plays clip 455, which has no travel [X] [D]. The clip is 2.33 s long at speed 1.25, and its events skip and
+    repeat parts of it. No script of the fight sets his velocity or his place either [D]. What a hit gives is time:
+    he stands still and does not swing.
+  - **So he gives ground only to her body** [I]. Left alone he comes on: he wants to be within 200 of her and is content
+    up to 250 (options 313 and 314, read at `0x00182068`) [X] [D], and nothing makes him step back. The barrier
+    47777 on his body is switched on for the fight and stops player characters, so she cannot walk past him. Walking
+    into him moves him towards the stern. How fast is not known. **A build must let her push him**, or no stage can
+    be won: the three triggers are the only way on.
+  - **He takes a guard after three swings.** With the adaptive difficulty value at 0.8 or more the choice is not
+    random.
+
+    | Stage | Swings | Guard |
+    |---|---|---|
+    | 1 | low only | 47807 |
+    | 2 | high only | 47805 |
+    | 3 | both, at random | either |
+
+  - When Penelope is beaten, the job restarts from the checkpoint; on some of the tries LeFwee first
+    speaks (4194). His swings cannot beat her, so this is left for other dangers, such as a fall into the sea [I].
+
+### 12.10 `m5_map` 4034 and the two-player job
+
+- `m5_map` is optional and as in episode 4: 4035 at once, 4036 treasure map 51547 (class 153), 4037 at once.
+- **`m5_battle_multi` 4209**, world 32: two ships, 51380 (first player) and 51381, fight; 1816, then 4214 with script
+  4215, then 4217.
+  - A player's defeat does not fail the job (option 1362). It gives the **other** player a point. The first with
+    **3** points wins.
+  - After each sinking all shots in the air are removed and the battle is set up again, after the short scenes.
+  - Property 1533 of both ships is set to **0.9**; its meaning was not read.
+  - Pick-ups are laid **35,000** to the side of one of the ships, on the side farther from the other ship. The ship
+    with the lower sum of its two hull values gets **two of every three**; with equal sums they alternate, starting
+    with a random one.
+
+### 12.11 Not determined
+
+- In the sword fight: how fast LeFwee moves when Penelope walks into him, and how far his low swing throws her.
+
+## 13. Episode 8, Kaine Island, task by task [D]
+
+Same conventions as section 9. The jobs of the island play in worlds 35 (outside), 36 (under water), 37 (the
+vault's entrance hall), 38 (the ancestors' halls) and 39 (the inner sanctum). d is the difficulty help.
+
+### 13.1 Order
+
+The episode is a straight line. There are no safe-house talks, no purchases and no optional jobs. The prologue is
+in the same worlds and comes first (section 14).
+
+| Step | Job | Worlds | First task | Last task | Exit used at its end |
+|---:|---|---|---:|---:|---:|
+| 0 | the prologue, `m0_jbintro` 1797, then `t6_intro` 4326 | 35 | 1798 | 1817 | 4236 |
+| 1 | `m6_freesly` 4327, Carmelita | 35 | 1841 | 4367 | — |
+| 2 | `m6_shark` 4369, the Guru | 35 | 1842 | 4393 | — |
+| 3 | `m6_dive` 4396, Dimitri | 36 | 1843 | 4411 | 4238 |
+| 4 | `m6_car` 4412, Penelope's car | 35 | 1844 | 4434 | — |
+| 5 | `m6_biplane` 4436, Sly's plane | 35 | 1845 | 4475 | 4241 |
+| 6 | `m6_gauntlet` 4479, Sly | 38 | 1846 | 4504 | 4241 |
+| 7 | `m6_vault` 4505, Murray, then Bentley | 37 | 1847 | 4538 | 4244 |
+| 8 | `m6_boss` 4544, Sly, then Carmelita | 39 | 1848 | 1824 | 4245 |
+| 9 | `t6_complete` 4568 | 35 | — | — | — |
+
+- Each job's first task is opened by the previous job's last task, and is also the job's resume task (1366).
+- `t6_intro` closes itself, so that the island starts at once after the prologue.
+
+### 13.2 `m6_freesly` 4327, "Carmelita to the Rescue", world 35
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 1841 | scene: the beast holds Sly | its script |
+| 4354 | shoots the land beast 15151 from the boat 15531 | the beast's health at 0 (stage 5) |
+| 4367 | Sly is free; his cane falls towards the buoy | script 4368, which requests 1842 |
+
+- **Carmelita** is on the mercenaries' boat 15531 and has **600** health. The job has option 1362, so the ordinary
+  defeat rule does not apply; her defeat restarts it with script 4337.
+- **The beast** has **2,100** health and accepts only damage of kind 2048 (her shots).
+
+| Stage | Until | What the beast's side does |
+|---:|---|---|
+| 0 | health 60 % (1,260) or less | mercenaries jump over from the boat (five lists, 4342 to 4346). After 3 s, and then every 0.4 to 2.4 s, the beast grabs one and throws it at her |
+| 1 | the wall 15578 is broken | it rams its wall: three blows (15629, 15630, 15631), 0.2 to 0.5 s apart |
+| 2 | health 30 % (630) or less | Dr. M shocks it (script 4340). It sends **three** gator crabs from 15602, one every 1.4 to 2.1 s; each goes back into the pool at the end of its path |
+| 3 | Carmelita has reached the end of the walkway: machine 15529 in state 15615 and trigger 15613 holding her | the walkway pieces 15529 and 15530 move (script 4358), one list of gators comes (4353), then the electric nodes 15646 to 15650 switch on (4356) |
+| 4 | health 0 | it leaps over (4359) and strikes with one of three attacks every 0.2 to 0.8 s |
+
+### 13.3 `m6_shark` 4369, "A Deadly Bite", the Guru, world 35
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 1842 and the introductions 4381, 4385, 4389 | — | their scripts; 16482 is the checkpoint |
+| 4377, 4383, 4387, 4391 | mounts a shark and gathers the pack: **1, 2, 3 and 4** sharks | every shark of the pack ridden once |
+| 4379, 4384, 4388, 4392 | leads the pack to the buoy | the pack bites the buoy's chain, object 15548 (task event 29) |
+| 4393 | Sly's cane falls | script 4394, which requests 1843 |
+
+- **Places.** The buoy 15548 (class 111) is at (15284, −26763, −4081), and trigger 36704 around it, half size
+  1,120, shows when the Guru is there. The packs swim in the boxes of triggers 16481 (5267, −28412), 16483 (21649,
+  −16557), 16484 (16330, −7867) and 16485 (−11542, −19674), all near height −4,000. These triggers count him (29)
+  and make the gather task current again when he comes back.
+- **Riding.** The Guru jumps from shark to shark (triangle to call, circle to jump), and cross makes the ridden
+  shark leap (hints 4567, 4568). A shark he has ridden stays friendly and follows him in formation. The ridden
+  shark itself is not used up by the attack.
+- **The area.** Leaving the box of trigger 15728, ±45,000 around (2405, 0), turns the shark round (script 4375).
+- **Missiles.** From the second pack on Dr. M fires at the water ahead of the shark (object 4373): the places and
+  number of launchers come from a table per pack, the shots land **1,400 to 2,500** ahead, one every **2 to 4 s**.
+- **Failure.** The job fails when the Guru falls in the water (task event 10 with a class-101 body) or the shark he
+  rides is killed (task event 16). A shark has 100 health.
+
+### 13.4 `m6_dive` 4396, "The Dark Current", Dimitri, world 36
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 1843, 4398 | learns to swim against the current | script 4401 |
+| 4403 | swims on | trigger 16490 at (8384, −60201, 0), counts class 49; script 4404 |
+| 4405 | meets Dr. M's sea beast | script 4406 |
+| 4408 | fights the beast 15845 (script 4410) | 36 points |
+| 4411 | takes the cane back | its script |
+
+- **Dimitri's health** is the difficulty help spread over **200 to 400** when the fight starts.
+- **What hurts Dimitri** [D, the contact parts of the templates in world 36]: the beast's body 34 does **40** (kind
+  `0x400`), the claws 28012 and 28013 (`m_current_claws`) **50**, the shock-wave bomb 15850 **25** (`0x200`), a
+  missile launcher's own body 28232 **20** (`0x200`), a blowfish spike **10** (`0x200`). Dimitri's shot (27729)
+  does **25**. The scale that the hit record applies to a player's character is not included.
+- **Points.** The beast is beaten at **36** points. It changes its behaviour at **12** and at **24**. Only the shot
+  27729 counts, and two hits count only if at least **0.2 s** lie between them.
+  - A hit on the body, while the beast is closed, gives **1** point. After **four** of them it opens and sucks the
+    water in.
+  - While it is open a hit on the exposed Dr. M gives **2** points.
+- **The pull.** While it sucks, Dimitri is drawn nearer by 15 per step, and the pull ends when the distance passes
+  −100.
+- **Attacks.**
+  - From the start: bombs 15850, first after 5 s, then every **2.5 to 5 s**.
+  - From 12 points: searchlights 15851, every **5 to 15 s**, each lasting at most 15 s.
+  - From 24 points: the missile launchers 15852 and 15853 too.
+
+### 13.5 `m6_car` 4412, "Bump-Charge-Jump", Penelope's car, world 35
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 1844 | — | its script |
+| 4418, 4424, 4429 | on track 1, 2, 3: beats drones and collects their energy | **5** pick-ups, counter 4417 |
+| 4421, 4426, 4431 | charges and jumps at the transmitter | triggers 16503 (−15013, −11584, −3194), 16508 (−2826, 25384, −2565), 16513 (22752, 6431, −1973), each counting the car 15063; scripts 4423, 4428, 4433 |
+| 4434 | — | script 4435, which requests 1845 |
+
+- **Drones.** Track 1 and 2 have **3** at once, track 3 has **4**. They are cars of the same class (85) and are put
+  on the track at equal distances, drive along it, and fade in over 0.5 s.
+- **Punch.** L and R fire the punching gloves 38548 and 38559. A glove that touches a drone, at most once per
+  **0.25 s**, throws it away from the car: speed **1,000** plus **300** upwards, and a spin of 20.
+- **A beaten drone** (task event 16)
+  - leaves one pick-up 15882 on the track **1,500** further on than itself;
+  - is replaced after **0.1 s** by a new one, at a random distance ahead of the player's car taken from the range
+    in custom property 1852.
+- **Places to avoid.** Each track has a list of stretches, as start and end along the track. A drone or a pick-up
+  that would appear inside one is moved to its end.
+- **A pick-up** counts one, up to 5, and gives the car **10** health.
+- When a jump task starts the gate opens. The car can only jump and charge there: triggers 16496, 16504 and 16509
+  clear flag 1651 of the car while it is inside.
+- When the job stops, all drones go back to the pool and the car is removed.
+
+### 13.6 `m6_biplane` 4436, "Danger in the Skies", Sly's plane 16018, world 35
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 1845, 4438 | — | scripts; checkpoint 16029 |
+| 4441 to 4454 | destroys the **14** turrets, any order | each turret's sensor bank destroyed |
+| 4455, 4457 | — | scripts 4456, 4458; checkpoint 16045 |
+| 4459 | shoots down **20** shielded bats | counter 16050 at 20 |
+| 4461, 4463 | Dr. M's flying beast arrives | scripts 4462, 4464; checkpoint 16073 |
+| 4468 | shoots the beast 16022 | its health at 0 |
+| 4469, 4471 | Sly jumps off | scripts 4470, 4472; checkpoint 16521 |
+| 4474 | glides onto the beast's back | trigger 16524 on the beast, counts class 52, box about 5,600 by 2,800 |
+| 4475 | fights for the cane; the vault is opened (scene) | script 4478 |
+
+- **Turrets** (template `m_turret_exterior`) stand at:
+
+| Task | Turret | Position | Task | Turret | Position |
+|---:|---:|---|---:|---:|---|
+| 4441 | 15994 | −15890, −6350, −1131 | 4448 | 16001 | 11051, −4356, −1622 |
+| 4442 | 15995 | −3362, 15800, −1102 | 4449 | 16002 | 12157, −12537, −2321 |
+| 4443 | 15996 | 7705, 15820, −1602 | 4450 | 16003 | −1279, −15958, −2233 |
+| 4444 | 15997 | −13435, 6920, −879 | 4451 | 16004 | −1952, −10579, −2426 |
+| 4445 | 15998 | −13364, −13748, −2686 | 4452 | 16005 | 4715, 4325, −6 |
+| 4446 | 15999 | 21856, 9699, −2733 | 4453 | 16006 | −5061, 4105, −906 |
+| 4447 | 16000 | −5047, 25577, −2733 | 4454 | 16007 | −5520, −2967, −56 |
+
+  - A turret fires when the plane is **7,000 to 13,000** away and the turret is on screen (sphere of radius 500).
+    Between two tries it waits **0.5 to 1.0 s**.
+  - It aims where the plane will be in **0.8 s**. The shot flies at **10,000**. If the barrel points nearly at the
+    target (cosine at least 0.5) the shot goes exactly to the target, else straight out of the barrel.
+  - Its sensor bank 16520 has **120** health. It takes damage only while it is open. The firing animation lasts
+    **5.67 s**: the shot leaves at 1.5 s, the bank opens at **1.67 s** and stays open to the end, **4.0 s**. The
+    count is kept between openings, but goes back to 120 when the bank is taken out of the
+    world.
+- **Ammunition.** Crates 16008 to 16011 give ammunition; a taken one comes back after **6 s**.
+- **The bats** (class 82, template `m_biplane_enemy`, health 200) come from five places, 16012 to 16016. At any
+  time there are as many as are still needed, at most **5**. A new one appears at a place that is out of the
+  plane's view, the farthest such place first. Their shield stops bullets: hold L2 to lock on, let go to fire a
+  missile. A kill counts if the plane made it, or if nobody did, or if it was a bat whose shield was down (task
+  event 83).
+- **The beast** has **14,000** health with no help and **8,000** with full help. The plane's ammunition is filled
+  up at the start. A new hit counts only **0.2 s** after the last one.
+
+| Health left | The beast |
+|---|---|
+| 65 % or more | drops one seeker at a time: tries every **4 s**, at most **1** in the air. The first one is dropped to the side, 300 to 500 |
+| below 65 % | trails a wall of energy: one piece every **0.25 s** |
+| below 50 % | drops seekers in threes: after 2 s, then three tries 1 s apart, a pause of 4 s, and again; at most **3** in the air |
+| below 15 % | trails the wall twice, every second piece turned by 90° |
+
+  - Each change removes the seekers and wall pieces that are still there. The beast speeds up to **2.5 times** for
+    **4 s** at the first three changes.
+  - A seeker opens after **2 s**. It then sends one projectile to where the plane will be in 0.5 s, at **15,000**.
+    The plane can shoot it before that (damage kind 0x100).
+- **Missing the beast (4474).** The task has no failure of its own: no height limit, no timer and no script watches
+  the glide [D]. The camera zone 16522 and the barrier 16523 are switched on with it.
+  - **The sea** (class 101, object 30387) hits him with kind `0x2000`, amount **10**: the defaults of the class
+    (`0x00280430`), which this one keeps [X] [D].
+  - **The island is closed off** by the barrier 16523, a box about the world's origin, 28,852 square and 43,606 high.
+    It stops Sly only, and its contact part has kind `0x4000`, amount **10** [D]. That touching it hurts is [I].
+  - **After such a hit** the game looks for the last safe place Sly stood on (`0x001C0538`; interactables.md 4)
+    [X]. He starts this task in the air. If he has stood nowhere, the same hit is given again after each reaction until he is
+    beaten, and the job restarts at checkpoint **16521**, before the jump (4471) [X for the rule].
+  - Whether a safe place from before the flight is still remembered on the first try was not settled. The restart is
+    the sensible outcome for a build [I].
+- **Failure**: the plane's or Sly's defeat (the ordinary rule).
+
+### 13.7 `m6_gauntlet` 4479, "The Ancestors' Gauntlet", Sly, world 38
+
+Eleven halls, one per ancestor. Each hall ends at a **use point** (class 33): Sly presses circle, and that
+completes the task. Every hall but the first has its own entrance as a checkpoint. On the first visit of a hall Sly
+says a few words about the ancestor.
+
+| Task | Hall | Checkpoint | Use point that ends it | Obstacles |
+|---|---|---|---|---|
+| 1846, 4480 | — | 16184 (−28687, 21667, −1968) | — (4481) | — |
+| 4482 | entrance | — | 16529 (−28107, 21861, −2167) | — |
+| 4483 | Slytunkhamen | 16530 (−28285, 21802, −2276) | 16531 (−24390, 13807, −2183) | two turning floats, 16532 and 16534 |
+| 4485 | Sir Galleth | 16535 (−24999, 14156, −2399) | 16536 (−13743, 12783, −2171) | sinking floats 16537; animated jousters (4486) |
+| 4487 | Salim | 16538 (−13483, 12154, −2364) | 16539 (−15305, 24928, −2155) | sinking floats 16540; eight turning columns |
+| 4489 | Slaigh | 16541 (−15277, 23793, −2336) | 16542 (−21020, 19565, −114) | a swinging rail 16546; eight ledge hammers |
+| 4491 | Rioichi | 16557 (−20935, 19841, −259) | 16558 (−10262, 12934, 187) | seven spears to land on, 16561 and 16563 to 16568 |
+| 4493 | Henriette | 16576 (−10497, 13293, 48) | 16577 (2179, 13702, −2200) | — |
+| 4495 | Tennessee Kid | 16578 (2111, 13072, −2414) | 16579 (9493, 1566, −2148) | sinking floats 16580; three swinging rails 16581 to 16583 |
+| 4497 | Thaddeus | 16584 (9392, 2219, −2319) | 16585 (−2113, 2999, 48) | turning floats 16586; four opening hooks; seven ledge hammers, one above the other, 250 apart |
+| 4499 | Otto | 16599 (−1696, 2320, −148) | 16600 (7587, 4966, 172) | two opening hooks 16602, 16603 |
+| 4501 | Sly's father | 16604 (7356, 5415, 72) | trigger 16605 (16846, −2426, 301), not a use point | laser beams |
+| 4504 | — | — | script 2328 | — |
+
+- **Turning columns** (4488): their speeds about the vertical axis are 0.5, −0.8, 1.2 and −1.5 radians per second
+  for the parts 16207 to 16210, and 1.5 for 16211 to 16214. They stop when the task stops.
+- **Laser slide** (4501). The beams 16218 are rails (class 12). They are ridden like a wire: jump, then circle. At
+  first the rails are switched off, and Sly wonders how to get through; script 4502 switches them on. When Sly gets
+  on the first one (task event 29) the hint of Bentley's stops. Trigger 16606 at (13633, 2168, 328) makes him thank
+  his father.
+- No failure rule of its own: the ordinary defeat rule and the checkpoints above.
+
+### 13.8 `m6_vault` 4505, "Stand Your Ground", Murray, then Bentley, world 37
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 1847 | — | Sly goes into the halls alone (4512) | its script |
+| 4515 | Murray | beats **17** guards | below |
+| 4516 | — | — | script 4517; checkpoint 16367 |
+| 4518 | Murray | beats **17** more, from two generators | below |
+| 4519 | — | — | script 4520; checkpoint 16367 |
+| 4521 | Murray | beats **25** more | below |
+| 4523 | Bentley | Dr. M knocks Murray down and holds him | script 4525; checkpoint 16367 |
+| 4526, 4527, 4534, 4536 | Bentley | brings a piece of treasure to Dr. M, four times | the treasure put on him (task event 66) |
+| 4538 | — | Dr. M leaves for the inner sanctum | script 4542, which requests 1848 |
+
+**Murray's fights**
+
+- A generator is a pool that lets guards in: it checks every **0.1 s** and adds one when fewer than its limit are
+  alive. It goes round its guard types in turn and stops when it has let in the number asked for.
+
+| Task | Generator | Guards at once | Number | Types |
+|---|---:|---:|---:|---|
+| 4515 | 16246 | 4 | 17 | "squat swarmers", 40 health |
+| 4518 | 16246 and 16247 | 4 and 1 | 17 together | the same, and gator crabs, 40 health |
+| 4521 | 16248 | 6 | 25 | both types in turn |
+
+- Guards come in at one of the four places 16242 to 16245, about 1,650 from the middle, picked at random.
+- A fight is over when all of them have been let in and the hall's trigger 16240 (half size 2,040) holds none that
+  is still standing. It does not end **while Murray is down**; it is checked again at the next change.
+- In the last fight Bentley speaks when **10**, **3** and **1** are left.
+
+**Bentley against Dr. M**
+
+- Bentley gets the items 11 and 13. He fetches treasure from the four statues 16236 (−2194, −2182, 760), 16237
+  (2139, 2138, 771), 16238 (2126, −2133, 780) and 16239 (−2128, 2126, 780), and puts it on Dr. M 16241 in the
+  middle. Each piece can be dropped and taken again. A marker stands on a statue as long as it has a piece.
+- After each piece Dr. M shakes it off, except the last.
+- **Guards** (elephants, 100 health) come from object 4507. It checks every **1 s** and lets one in when fewer than
+  the limit are there; a beaten guard counts as there for another **15 s**. The limit is **0** for the first piece,
+  then **2**, **3** and **4**.
+- **Second piece (4527).** When Bentley picks it up, two guards come at once and pin him down. He is moved to one
+  of four safe places (scripts 4529 to 4532) and has to use the **Grapple-Cam** (hint 4602) to deal with them.
+- While Dr. M is electrified, four beams 16249 to 16252 join him with the hall's corners.
+
+### 13.9 `m6_boss` 4544, "Final Legacy", world 39
+
+| Task | Character | What the player does | Completed by |
+|---|---|---|---|
+| 1848 | Sly | reaches the inner sanctum over the lasers | script 4547 |
+| 4550 | Sly | beats Dr. M in three rounds (script 4551) | the third round |
+| 4560 | Carmelita | finishes him (script 4561); checkpoint 9834 | Dr. M defeated (task event 16) |
+| 1824 | — | the end | script 4564 |
+
+**A round of 4550** has three parts:
+
+1. **In the air** (script 4553). Dr. M flies round the hall on a ring of radius 2,172 and shoots at Sly from up to
+   10,000 away, one shot every 1 to 2 s, speed 800. The laser beams are rails: Sly rides them up towards him and
+   hooks onto the hook point on his jet pack (object 9607, task event 29). Dr. M cannot be hurt in this part. He
+   then falls and is put in the laser machine in the middle.
+2. **The laser** (machine 8948, script 8956). One of the hall's three garage doors opens and machine 8975 brings a
+   vehicle in: round 1 door 5103, round 2 door 5101, round 3 door 5054. Dr. M is held inside the machine.
+   - The beam comes out of the body 8958, which hangs 553 above him. It is 6,000 long, starts 200 along the body
+     and stops at the first thing it meets; its own machine and barriers (class 97) do not count [D].
+   - **The body turns towards Sly by itself** [D, X]. Its transform carries a look-at controller (`0x0012F6B8`) whose
+     target is object 24: free in pan, ±1.5 rad in tilt, up to 50,000 away, with a smoothing value of 0.05 (taken
+     as seconds [I]). So Sly
+     aims the beam by where he stands. Each time the body appears it points straight down first.
+   - It does **5** damage (kind 4096) in each update to the character (class 51) or breakable (class 111) it
+     meets, but only while its end object 8962 is in the world.
+   - The body appears after 2 s, turned by half against the last time. **0.3 s after the beam has hit Sly** it goes
+     away, and the cycle starts again. As long as it misses him it stays. (An earlier text said "when Sly touches
+     it"; the event is the attacker's side of a delivered hit, `0x00240A28`.)
+   - Barrier 8953 keeps characters out of the machine while this part runs.
+   - The vehicle (class 111) takes **1.5 s** of hits in all. Its script counts the frame time down on every
+     accepted hit that has a sender (script event 19, interactables.md 2.1), and drops that hit; when the time is up
+     it lets the hit through and ends the part, which frees Dr. M. The count starts afresh with each vehicle.
+   - So the player keeps the vehicle between himself and the beam's body [I].
+3. **On foot.** Dr. M comes down and fights, and Sly can hurt him.
+   - The round ends when his health falls below **70 %**, then below **35 %**, then to **0**. The health is not
+     filled up between the rounds; he has **200**.
+   - **Balls of the round's element.** He may make 1, 2 or 5 of them (rounds 1, 2, 3). The allowance is filled up
+     every **40 s**, the first time 10 s after the part starts in round 1 and at once in rounds 2 and 3, and no
+     more than the same number may be out together. When the part ends they are all destroyed.
+   - The element is water, then lightning, then fire. His trail attack (Sly within 650) is refused on half of the
+     tries, in random order; the smash and the balls (200 to 800 away) are not.
+   - A ball flies at 500 along the way its body faces. When it hits Sly it stays on him, stops his run and cuts his
+     rise or fall to a quarter, then goes out. A hit of kind 8192 that would take his last health becomes kind 512.
+     A ball also goes out when it is hit itself, and, without hurting him, when his property 938 is 1.
+   - The trail swing hurts from 0.67 to 0.92 s of a clip of 1.08 s; the smash lands at 1.5 s of one of 2.33 s
+     (times [D]; the clips switch the contact parts 9663 and 9661 on and off).
+   - **Damage** [D, contact parts]: the trail swing **5** (kind `0x200`), the smash **10** (`0x400`). The fire they
+     leave does **5** (`0x1000`), the lightning **5** (`0x800`); in the water round swing and smash leave nothing
+     behind. A ball does **10**: water `0x2000`, lightning `0x800`, fire `0x1000`.
+   - His plain shot does **10** damage, at speed 1,500 on foot, 800 in the air and 1,100 against Carmelita, with its
+     pitch held within ±60°. It is used only when Sly has left the middle of the hall (box 9082, half size 1,484).
+   - He cannot be hurt while Sly is down.
+   - At the end of a round time runs at 0.3 for 0.5 s.
+
+**Carmelita (4560)**
+
+- She has **600** health, Dr. M has **24**. A homing missile takes **4**, an ordinary shot **2**. Nothing else
+  hurts him, and nothing does while she is down.
+- He answers with the third set of shots, and Sly lies helpless and cannot be hurt.
+
+### 13.10 Not determined
+
+- `m6_freesly`: the exact damage of her shots against the beast, and what happens on the boat in detail.
+- `m6_biplane`: whether in 4474 a safe place from before the flight is still remembered (13.6).
+- `m6_boss`: the choice between Dr. M's attacks within a round. That the hook point 9607 is
+  what Sly hooks onto is read from its class and event [I].
+
+## 14. The prologue, `m0_jbintro` 1797, task by task [D]
+
+This is what a new game starts with: Sly's attempt on the Cooper Vault, in world 35. Its texts teach the first
+moves. In the task graph the end of the job opens episode 8 (1817 opens `t6_intro` 4326). On a new game the story
+goes on in Venice first: the job ends with exit 4236, to the menu world ([level-flow.md](level-flow.md)). The job
+has option 1361 (keep open: it does not close its last task and does not save by itself).
+
+### 14.1 Before the job
+
+| Task | What happens | Completed by |
+|---|---|---|
+| 4253 | the opening film in the engine: Sly passes three guards, 15096, 15101 and 15106. It can be skipped (script 4262) | its script |
+| 4266 `t0_attract_mode` | Sly waits on his perch while the title is shown. Control is with an empty player object, 4267 | the start press; then the screen fades and control goes to Sly |
+
+### 14.2 The job
+
+Positions are world coordinates. "Trigger" is what makes the task current; where a trigger also ends it, this is
+said.
+
+| Task | Trigger that starts it | What the player does | Completed by |
+|---|---|---|---|
+| 1798 | 16374 (−6649, −14273, −2278) | the gang reports by radio, through the binoculars | script 4271 |
+| 4272 | — | jumps, climbs the wreck and walks on the wire | Sly on the wire 15174 at (−7957, −9552, −3139), task event 29 |
+| 4274 | 16377 (−8152, −6407, −2641) | — | script 4275 |
+| 4276 | 16378 (−6476, −3014, −2551) | watches Penelope's helicopter lift three guards away | script 4277 |
+| 4278 | 16385 (−7722, 595, −2919) | watches the Guru fell a tree as a bridge | script 4279, machine 15217 to 1765; barrier 15219 goes |
+| 4280 | 16389 (−1950, 4160, −3144) | watches the Panda King blow the door 15220 open | script 4281 |
+| 1799 | — | Dimitri 15248 is ready in the water | at once (1405) |
+| 4285 | 16394 (−1017, 2857, −4846) | breaks the door 15255 with the cane (square) | the door hit, task event 29 |
+| 4287 | 16395 (3006, −1450, −5380) | Dimitri shoots the two force fields down | script 4288 |
+| 4289 | 16396 (5014, −3964, −5380) | overhears Dr. M and Richards | script 4297 |
+| 4290 | 16398 (3814, −4138, −5533) | hides on the lift | script 4291 |
+| 4299 | 16406, at height 2,172 | rides up | script 4297, when the lift is up |
+| 4300 | 16407, 16408 | leaves the lift | script 4297 |
+| 1800 | — | — | script 4301 |
+| 4302 | 16410 (3493, −460, 3167) | the alarm: four turrets shoot (below) | the trigger, at once |
+| 4304 | 16411 (−619, −89, 2385) | — | script 4305 |
+| 4306 | use point 15351 (−660, −140, 2404) | opens the dial lock with the code **1-2-3** | the lock opened |
+| 1801 | — | opens the vault; Dr. M comes (4310); checkpoint 16409 | its script |
+| 1802 | — | runs away; Bentley leads (4313); checkpoint 15414 | at once |
+| 4314 | 16420 (3705, −3397, 2202) | jumps down the shaft after Bentley (4315) | trigger 16421 (3955, −4317, −1767) |
+| 4316 | — | swims and runs out of the tunnel | script 4315, when Bentley is at its end |
+| 1803 | 16432 (−1991, 5069, −3883) | the beast 15151 takes Bentley; checkpoint 15477 | script 4318 |
+| 4319 | — | fights the beast (below) | two hits |
+| 4323 | — | throws his cane; the beast takes him instead | script 4324 |
+| 1817 | — | — | at once |
+
+- **Wire lesson (4272).** The first hint (792, jump) comes once Sly has left his perch. Trigger 16375 brings hint
+  813 (jump, then circle to walk on wires), trigger 16376 Bentley's remark about the climb. From then on hint 813
+  is repeated until he is on the wire.
+- **Force fields (4287).** Only Dimitri's shots break them. The player can do nothing here but wait. The state of
+  both is restored when the task is loaded as done.
+- **Turrets (4302).** Four turrets, 15317 to 15320, shoot at Sly, starting 1 s after the alarm. 15317 and 15319
+  take turns, and so do 15318 and 15320; in each pair one shot follows the other after **0.4 to 0.8 s**. Each shot
+  leads him by a random **0 to 0.3 s**. They stop only when the lock is open: script 4303 is stopped by the lock's
+  script. A shot (38264) does **1** damage, with a blast radius of 50, at speed 8,000 [D].
+- **Dial lock (4306).** Object 15342, class **80**. Leaving the lock without opening it makes the task available
+  again (request 5) and brings the use point back, so it can be tried any number of times. How the lock works:
+  vehicles-and-minigames.md 4 and interactables.md 5.
+- **Escape (1802 to 4316).** Dr. M's machine shoots after them all the way; the shots follow a fixed animation. The
+  triggers 16430, 16427 and 16426 make Bentley go on.
+- **Beast (4319).**
+  - It is **not** the fight of 13.2. Sly has to hit Dr. M (body 9137 on its back); with the cane [I]. **Two** hits,
+    at least **1.0 s** apart, end the task. Task event 15 counts them, not health.
+  - The bar 4320 is only for show: it is set to 40 and loses one per hit.
+  - The beast's attacks go in threes. Every third is a general one (15491). For the other two it measures the
+    distance from Sly to three points on its body and takes the attack that belongs to the **middle** one.
+  - A blow throws Sly back (script 4322). The beast's contact parts do **10**, one of them (35993) **3** [D].
+- **Failure.** The job has no rule of its own. The ordinary defeat rule applies, with the checkpoint of the current
+  part.
+
+## 15. Episode 2, the training in the Hazard Room, world 2, task by task [D]
+
+Seven short jobs in one hall. A lever (use point) starts each, and it can be left at any time. Only `m0_navigate`
+and `m0_climb` count for the story ([saving.md](saving.md) 3).
+
+### 15.1 Order and the levers
+
+| Job | Who | Teaches | Station | At | Available after |
+|---|---|---|---:|---|---|
+| `m0_navigate` 4577 | Sly | camera, waypoints, double jump | 163566 | (5873, −243) | 4573 |
+| `m0_climb` 4596 | Sly | spire jump, crawling | 163564 | (5852, −500) | 4573 |
+| `m0_ascend` 4607 | Sly | hooks, pipes, wall hooks | 163524 | (5836, −733) | 4575 |
+| `m0_npc` 4622 | Sly | guards | 163562 | (5811, −951) | 4575 |
+| `m0_spycam` 4669 | Sly | recon photographs | 163560 | (5867, 1398) | 4575 |
+| `m0_bentley_npc` 4685 | Bentley | bombs, darts, pickpocket pole | 163558 | (5847, 1648) | 4575 |
+| `m0_murray` 4712 | Murray | throwing, juggling, flop | 163556 | (5826, 1895) | 4576 |
+
+- `t0_trainer_intro` 4573 (script 4574): Sly and Bentley talk; the task closes itself.
+- **Later groups.** 4575 and 4576 follow 4573, but each closes itself only if a saved flag is set at that moment:
+  - 4575: the task `t1_chalktalk1` is complete, the first safe-house talk in Venice;
+  - 4576: the task `t2_intro` is complete, the beginning of the Outback.
+
+  So on the first visit only the first two levers work.
+- **A lever.** When Sly is in its box a hint shows which training it is. The lever requests state 4 for the job's
+  first task. While a job is running all levers are off; they come back when it stops. A lamp shows if the training
+  has been done.
+- **The door.** `t0_trainer_intial_missions` 4668 needs 4594 and 4605. It closes itself and switches on the way
+  out. Trigger 163569 at (5409, 2563, 232) stands before the exit as long as one of the seven first tasks is still
+  **available**, and tells the player (message 1018) that there is more to learn; it does not stop him. When none
+  is left the marker 163571 at the exit is shown instead (script 4745, which also says so).
+- `t0_trainer_complete` 1818 needs all seven jobs.
+- **Checking whether a guard notices**: in this section "seen" is task event 18 or 28, "beaten" is task event 16.
+
+### 15.2 `m0_navigate` 4577
+
+The course belongs to body 164071 and is switched by its machine 164083 (164941 on, 164942 off). Checkpoint 164127.
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 4579 | finds the marker 164103 with the camera; then clicks L3 three times to see the way to a waypoint | script 4582 |
+| 4583 | goes to waypoint 1 | trigger 164125 at (18, 300, −462) |
+| 4584, 4586 | goes to waypoint 2, which is out of sight | trigger 164121 at (−1154, −1526, −447) |
+| 4587, 4589 | double-jumps onto a roof | trigger 164117 at (−1318, −776, 278) |
+| 4590 | looks down at marker 164099, then up at 164101 | script 4591 |
+| 4592, 4593 | goes to the two last waypoints, any order | triggers 164113 (−1260, 1230, 352), 164109 (480, −736, 352) |
+| 4594 | — | script 4595 |
+
+- Positions are relative to the body 164071. Each waypoint marker has a radius of 1,000.
+- **"Found with the camera"** (object 4581): every **0.2 s** the camera's direction is compared with the direction
+  to the marker. It must be inside a window, in all **12** times. The count is not cleared by a look away.
+
+| Marker | Up and down, degrees | Left and right, degrees |
+|---|---|---|
+| 164103 | −25 to 8 | −20 to 20 |
+| 164099 | −50 to 5 | −55 to 55 |
+| 164101 | −30 to −5 | −55 to 55 |
+
+  During the search the control is with an empty player object 4580, 100 above Sly, so that he stands still.
+
+### 15.3 `m0_climb` 4596 and `m0_ascend` 4607
+
+Both use the body 163607 with machines 163721 and 163723, whose states lift other obstacles out of the floor; the
+start is checkpoint 163902. In both the triggers lie on two platforms at x 4,016: y −1,050 and y 1,730, height 704.
+
+| Task | What the player does | Obstacle state | Completed by trigger |
+|---|---|---:|---:|
+| 4599, 4601 | jumps along the points of a wire (jump, then circle) | 18972 | 163879 |
+| 4602, 4604 | crawls through a hole in the wall (circle) | 7991 | 163875 |
+| 4605 | — | 164941 | script 4606 |
+| 4609 | — | — | at once |
+| 4610, 4612 | swings on hooks (jump, then circle) | 9607 | 163870 |
+| 4613, 4615 | climbs a pipe (circle) | 8104 | 163866 |
+| 4616, 4618 | climbs with wall hooks: circle to hold, stick down, then jump | 124433 | 163862 |
+| 4619 | — | 164942 | script 4620 |
+
+No failure rule; while the job runs the floor 163885 is on, so a fall brings Sly back to the checkpoint [I].
+
+### 15.4 `m0_npc` 4622, Sly and guards
+
+Checkpoint 164207 at (4926, 526, 0). The guards are "doberman" guards.
+
+| Task | What the player does | Guard | Fails when |
+|---|---|---|---|
+| 4624, 4626 | empties a standing guard's pocket from behind (circle) | 164203 | he sees Sly or is beaten (message 948) |
+| 4627 | — (a crate falls on the guard and removes him) | | |
+| 4629, 4631 | the same with a walking guard | 164201 | the same |
+| 4632 | — | | |
+| 4634, 4636 | runs away from an attacking guard (R2) | 164193 | he is beaten (949) |
+| 4638 | — | | |
+| 4640, 4644 | runs past two guards to a waypoint within **6 s** | 164191, 164189 | the time is up (993) |
+| 4645, 4649, 4650 | gets away from both | the same | one is beaten (949) |
+| 4651 | — | | |
+| 4653, 4655 | takes a guard out: triangle, then square in the air | 164199 | he sees Sly (948) |
+| 4656, 4658, 4659 | takes out two walking guards, any order | 164197, 164195 | one sees Sly (948) |
+| 4660 | — | | |
+| 4662, 4664 | drops a boat on a guard with a button | 164187 | he sees Sly or is hurt by him (946); the boat lands without hitting him (947) |
+| 4666 | — | | |
+
+- **Pickpocketing** ends when the last item is taken: the prize 164185 (then 164183) is of class 104 and names the
+  task (option 968) and hint number (969) itself. The guards 164203 and 164201 carry three things: kinds 4, 5 and
+  3.
+- **Running away (4636).** The task is done in one of two ways:
+  - the guard enters guard state 19 (he gives up [I]);
+  - or script 4648 ends: Sly has pushed the stick more than **0.75** with the sprint on for **100** checks, he is
+    not down, and every guard is at least **1,500** away.
+- **Running past (4644).** Trigger 164169 at (1237, 474, 262), half size 328. The time is on screen 4642. When he
+  gets there both guards are made to notice him.
+- **The boat (4664).** The button 157874 is at (1021, 537, −266) on the body 164129. The guard takes no damage from
+  anything but the falling boat 157860; a hit by it always counts.
+
+### 15.5 `m0_spycam` 4669
+
+| Task | What the player does | Completed by |
+|---|---|---|
+| 4671, 4673 | opens the binoculars (R3) | task event 4 |
+| 4675 | photographs the chair that hangs from the ceiling (R2) | photo target 164009, distance setting 175, hold 0.2 s |
+| 4676, 4678 | — | scripts 4677, 4679 |
+| 4680 | opens the binoculars again | task event 4 |
+| 4681, 4682 | photographs two walking guards 164043 and 164045, any order | photo targets 164041 and 164039, setting 140, hold 0.2 s |
+| 4683 | — | script 4684 |
+
+- Checkpoint 164069. The photo targets are class 43 (options 1302, 1304 and 1308 = the task).
+- The job fails with message 1002 when a guard notices Sly or is beaten, until 4683 is current.
+
+### 15.6 `m0_bentley_npc` 4685
+
+Checkpoint 163984 at (4926, 526, 0). Bentley is given item **7** (the sleep darts) in gadget slot 0.
+
+| Task | What the player does | Guard or object | Fails when |
+|---|---|---|---|
+| 4687, 4689 | drops a bomb on a crate (triangle) | 163912 at (3399, 503, 19) | — |
+| 4690, 4692 | bombs a sleeping guard | 163970 | — |
+| 4693, 4695 | puts a guard to sleep with a dart (R3, then R2), then bombs him | 163968 at (2798, −167) | he sees Bentley (721); he is beaten while awake (725) |
+| 4697, 4699 | the same with a walking guard | 163966 | he sees Bentley, or is beaten while awake (721) |
+| 4700, 4702 | picks a pocket with the pole (hold L2) | 163964 | he sees Bentley (702) or is beaten (717) |
+| 4703 | — | | |
+| 4705, 4707 | the same with a walking guard | 163962 | the same |
+| 4708, 4710 | — | | |
+
+- **Sleep and bomb (4695)** is a loop: if the guard wakes up before the bomb, Bentley is told to shoot again. A
+  guard is asleep in guard state **35**. In 4699 a hit in the frame in which he wakes still counts.
+- Breaking the crate does not count while Bentley is down.
+
+### 15.7 `m0_murray` 4712
+
+Checkpoint 164374. The pillars accept only damage of kind **0x10000** (thrown things).
+
+| Task | What the player does | Completed by | Fails when |
+|---|---|---|---|
+| 4714, 4716 | throws rocks (circle to lift, square to throw) at a pillar until it falls | the "three-break" pillar 164295 broken: **three** hits | — |
+| 4717, 4719 | punches a big guard 164360 from behind, lifts him and throws him at a pillar | pillar 164291 broken | the guard is beaten or sees Murray (914) |
+| 4720 | — | script 4721 | |
+| 4722, 4726 | knocks guard 164358 out with a rock, then throws him at a pillar | pillar 164282 broken | the guard is beaten (884) |
+| 4727 | — | script 4728 | |
+| 4729, 4731 | knocks guard 164354 down, lifts him and shakes him (circle) until his pocket is empty | task event 17, with nothing left on the guard | the guard is beaten or sees Murray (912) |
+| 4732 | finishes the guard off | the guard beaten | |
+| 4734, 4736 | knocks a small guard into the air (triangle), catches him (circle) and throws him at a pillar | the "three-break" pillar 164259 broken: **three** hits by guards | — |
+| 4738 | — | script 4739 | |
+| 4740, 4742 | belly-flops on a plate (jump, then square) | the plate 164235 broken: **three** hits | — |
+| 4743 | — | script 4744 | |
+
+- **Reminder (4724).** Optional task; Bentley says to pick the guard up while he is out. It opens nothing.
+- **Small guards (4736)** come one at a time from object 4737: every 0.2 s it checks, and when the last one is gone
+  or beaten it brings a new one in at one of four places, 164340, 164342, 164344 and 164346: at random one of the
+  two that are neither the nearest nor the farthest from Murray. Only a thrown guard (class 58) hurts this pillar.
+  A guard who is beaten without having hit the pillar brings a reminder of how to do it (897, script 4733).
+- The body under each broken pillar falls (`i_falling_platform`).
+
+### 15.8 Not determined
+
+- What an unfinished later training does when its unlocking flag is set while the player is already in the world:
+  the flag is read only when 4575 and 4576 become available.
+
+## 16. Episode 3, Venice: three jobs task by task [D]
+
+Section 4.1a holds the other jobs and the details of the lock (2115), the simuldoors, the bomb doors, the lasers
+(2314) and the ferris-wheel hook (2268). "At once" is option 1399. A script completes its task when it has run.
+
+### 16.1 `m1_recon` 2085, "Police HQ", Sly, worlds 3 and 7
+
+| Task | What the player does | Becomes current by | Completed by |
+|---|---|---|---|
+| 2086 | briefing with the binoculars (2087, then 2088: after 120 s a hint about the wires over the canal) | waypoint 121540 at (−2293, −3079, 5), checkpoint 50198 | its script |
+| 2089 | reaches the roof of the police station | trigger 140617 at (−7804, 1201, 2116), half size 191 × 188 × 243 | script 2090, exit 2046 to 138289 in world 7 |
+| 2091 | talks with Dimitri in his cell (2094, dialog object 2054) | at once | its script |
+| 2099 | watches Carmelita's lecture (2098, a loop); checkpoint 138224 | at once | script 2100 |
+| 2105 | goes to the key | use point 138235 at (−563, 3155, 149) | becoming current (1405) |
+| 2106 | takes the key 138237 | at once | script 2107; the lights start to flicker |
+| 2109 | goes to the cell | trigger 138216 at (−189, 7286, 263), half size 349 × 258 × 258 | script 2110 |
+| 2111 | uses the cell door | use point 138214 at (−383, 7395, 254), radius 150 | becoming current (1405) |
+| 2112 | opens the padlock 138212 and is put on the lock 138208 | at once | script 2113 |
+| 2115 | picks the lock | — | event 29 (4.1a) |
+| 2116 | frees Dimitri (scene) | at once | script 2119, exit 2045 to 51427 in world 3 |
+| 2123 | the chase begins: barriers close, Carmelita 139105 follows | at once | script 2124 |
+| 2128 | brings Dimitri to the manhole | trigger 140652 at (−246, 8111, 276), half size 600 × 300 × 250 | script 2129 |
+| 2134 | — | at once | becoming current (1405); opens the chalktalk 1825 |
+
+- **Lights** (script 2108, from 2106 on): on for 6 to 8 s, off for 6 to 8 s, again and again. The first time there is a
+  wait of 5 s.
+- **Being seen.** All of these go back to the checkpoint with script 2101:
+
+  | When | Test | Message |
+  |---|---|---|
+  | 2105, 2112, 2115 current | task event 18 (alarmed) | 1563, seen by guards |
+  | 2109, 2111 current | task event 18 | 1546, stay under the tables |
+  | anywhere in world 7 | task event 22 from a guard | 1563 |
+  | world 7, every 0.1 s (2104) | Sly in Carmelita's stage, volume 138282 at (845, 4994, 896) | 1563 |
+  | the same | Sly in volume 138284 at (−1389, 4994, 154) while the state machine 137822:137838 is in state 887 (lights on) | 1563 |
+  | from 2106 on, every 0.1 s (2108), lights on | someone counted in the hall trigger 138218 and Sly **not** in volume 138263 | 1546 |
+
+- Volume **138263** is the space under the tables: x −2146 to 49, y 3412 to 7235, z 19 to 192. The hall 138218 is at
+  (−789, 5096, −180), from (−2961, −2305, −50) to (2396, 2068, 1527) around that point.
+- Script 2125's lines in the chase (one every 15 to 30 s) are gated by trigger 140653 at (528, 9479, 276).
+
+### 16.2 `m1_follow` 2230, "Octavio Snap", Sly, world 3
+
+| Task | What the player does | Becomes current by | Completed by |
+|---|---|---|---|
+| 2237 | briefing; Octavio 139555 walks up | waypoint 140735 at (−4867, 8287, 936) | script 2238 |
+| 2241 | picture 1 (hint for R3 after 10 s, then for the camera after 50 s) | at once | photo target 140741 at (−6832, 9500, 627), radius 500 |
+| 2242 | follows Octavio | at once | script 2243: his message 139577 |
+| 2245 | picture 2 | trigger 140745 at (−2964, 232, 752) | photo target 139578 at (−3121, 1550, 293), radius 200 |
+| 2247 | follows him | at once | script 2248: message 139583 |
+| 2250 | picture 3 | trigger 140752 at (3845, 10885, 752) | photo target 139584 at (5042, 10725, 264), radius 100 |
+| 2252 | follows him | at once | script 2253: message 139594 |
+| 2256 | picture 4 | trigger 140760 at (10389, −2553, 752) | photo target 139595 at (10340, −2443, 349), radius 150 |
+| 2258 | — | at once | script 2259 |
+| 2260 | follows him to the ferris wheel | at once | script 2261: message 139616 |
+| 2266 | — | at once | script 2267 |
+| 2268 | listens from the wheel | see 4.1a | event 29 of hook 139626, script 2269 |
+| 2272 | breaks the control box 139643; the wheel 139617 comes loose | at once | script 2273 |
+| 2274 | — | at once | script 2275 |
+
+- **Following:** each script gives Octavio a list of route points and waits for the message that the last one sends. The
+  task is completed when **he** arrives, wherever Sly is. After it he stays and sings while tar is poured (2233 plays
+  one of two clips at random) until the picture is taken.
+- The targets of pictures 2 to 4 are in the world only while their task is current. A good picture completes the
+  task ([interactables.md](interactables.md) 5a).
+- A hint about the gondolas (1340) comes 180 or 300 s into a walk, then every 120 s.
+- **Failures** (the job's module, v_macro 59). The first row restarts at the checkpoint (script 2231), the others count as
+  a failed job:
+
+  | When | Message |
+  |---|---|
+  | Octavio is alarmed (event 18), or Sly enters trigger 140753 at (4890, 10716, 238) or 140761 at (10383, −2457, 238), both about 200 around him | 1315, he saw you |
+  | he hears something (event 22) and there is a clear line between Sly and him, both measured 100 above their feet | 1322, be quieter |
+  | he is beaten (event 16) | 1319, do not attack him |
+  | Sly leaves trigger 139556, which **rides on Octavio**: half size 7,500 × 7,133 × 2,000 | 1321, he got too far away |
+
+- The marker 139557 rides 350 above him.
+
+### 16.3 `m1_gauntlet` 2283, "Into the Depths", Sly with Bentley, worlds 3 and 6
+
+| Task | What the player does | Becomes current by | Completed by |
+|---|---|---|---|
+| 2284 | briefing | waypoint 140788 at (7912, 3361, 1151) | script 2285 |
+| 2286 | goes to the entrance | trigger 140789 at (11398, 8091, 360), half size 380 × 380 × 298 | script 2287, exit 2049 to 139698 in world 6 |
+| 1810 | arrives; two dog guards | at once | script 2288 |
+| 2289 | first double door | trigger 140793 | script 2290 (test 2291) |
+| 2293 | second double door | trigger 140795 | script 2294 (test 2291) |
+| 2295 | goes on | — | trigger 140796 at (8764, −6701, 348), half size 392 × 445 × 392 |
+| 2296 | — | at once | script 2297 |
+| 2299 | lines (2300) | trigger 140797 at (3780, −5827, 423), half size 575 × 418 × 440 | becoming current (1405) |
+| 2301 | **presses the button** in 140799 at (3278, −5594, 200); guard 140798 stands next to it | — | the use point itself |
+| 2302 | Bentley blows up door 140800 | at once | the door broken by his bomb |
+| 2304 | sees Octavio 139740 in the tunnel (2310); checkpoint 140801 | at once | script 2305 |
+| 2306 | first lasers | trigger 140802 at (2092, −4124, 815) | script 2307, which removes the laser 139736 |
+| 2308 | **presses the button** in 140809 at (2707, −1666, 633) for the sliding doors 140803 and 140804 | — | the use point itself |
+| 2312 | Bentley blows up door 140808 | at once | the door broken by his bomb |
+| 2314 | second lasers | trigger 140810 | 4.1a |
+| 2318 | third double door | trigger 140813 | script 2319 (test 2291) |
+| 2320 | reaches the computer; checkpoint 140814 | trigger 140815 at (−2170, 1829, 849), half size 1589 × 435 × 760 | script 2321 |
+| 2322 | protects Bentley while he hacks | at once | script 2323 |
+| 2327 | closing talk | at once | script 2328; the job ends |
+
+- **Bentley** is a computer-controlled partner in world 6: the job sets his options 951 and 858 on and 428 off, and puts
+  them back when it ends.
+- **Double doors:** leaving the trigger starts script 2292. If the test has not succeeded, the task stops being current,
+  and entering again starts it anew.
+- **2308's hint** (2309) comes after 5 s inside trigger 139739.
+- **2322, the hack:**
+  - Generator 139785 brings a new group every 15 s, or 0 to 1 s after the last group is beaten.
+  - Bentley's health is shown on bar 139786. If he is pushed out of trigger 140818 he walks back (2325).
+  - The clock is 30 + 15 + 10 + 5 = **60 s**. Then the script waits until trigger 139787 has no guard in it and neither
+    Sly nor Bentley is down (938 = 2).

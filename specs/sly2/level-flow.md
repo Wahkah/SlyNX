@@ -157,6 +157,61 @@ World rows are rows of the level table ([disc.md](disc.md) 6, 7). Option numbers
   (script ID 1080 = option 1268). The nightclub, temple and sawmill handlers also call method 1491 on object 33735
   while tasks 1931, 2342 and 3291 respectively are not done.
 
+### 4.2 From one episode to the next, and what a save holds (added 2026-12-22)
+
+**The end markers.** Tasks 1713, 1934, 2130, 2350, 2605, 2825, 2970, 3293 and 3495 (`tN_complete`, prologue to episode 8) have no script,
+no options, no job and no successor, and nothing on the disc sets or reads them [D]. They become available when the episode's last real task
+is done, and stay so. **They must not be waited for.** They give the last real task a successor, which makes it count (below) [R].
+
+**How each episode ends** [D]. The last job's completion closes its last task (state 3) and all before it, saves, and fires the job's exit
+(option 1259) [R for the order]. All of these go to row 1 with wipe 777:
+
+| Ep. | Last real task | Set done by | Exit | Movie | Marker |
+|---:|---:|---|---:|---|---:|
+| 0 | 1711 | exit 150652 itself (option 788: state 3), wipe 778, point 393 | 150652 | `0x806` | 1713 |
+| 1 | 1931 | sequence 1932 | 1933 | `0x7DA` | 1934 |
+| 2 | 2127 | sequence 2128 | 2129 | `0x7DF` | 2130 |
+| 3 | 2342 | sequence 2343 | 2349 | `0x7E4` | 2350 |
+| 4 | 2601 | sequence 2603 | 2604 | `0x7E8` | 2605 |
+| 5 | 2819 | sequence 2821 | 2824 | `0x7ED` | 2825 |
+| 6 | 2968 | sequence 2128 | 2969 | `0x7F2` | 2970 |
+| 7 | 3291 | sequence 2343 | 3292 | `0x7F7` | 3293 |
+| 8 | 3492 | sequence 3493 | 3494 | `0x7FB`, then `0x7D5` | 3495 |
+
+- The prologue's exit goes to row 1 like the others (section 3, 5); there episode 1, never played, starts with its opening movie.
+- **Episode 8 is different.** Its last job 3471 has no exit option. Sequence 3490 sets 3488 done and fires exit 3494 right after. 3492 then
+  becomes current and its sequence 3493 sets it done **while the exit's wipe is already running**. A build that stops scripts as soon as an
+  exit fires would leave 3492 open and the episode under 100 % [I]. Let it finish, or set 3492 to 3 with the exit.
+
+**The percentage** [R]: closed (3) counted tasks × 100 ÷ counted tasks, where only tasks that have a successor count. It gives 0 only for none
+and 100 only for all, else 1 to 99. Closing a task closes everything it needed. In the prologue and episodes 2 to 8 every counted task leads
+to the last real one (checked on the task graph [D]), so the last job always gives 100. Counted, of all tasks: 15 of 16, (episode 1:
+not computed, 99 tasks), 88 of 93, 76 of 82, 109 of 110, 101 of 102, 70 of 72, 119 of 122, 98 of 99.
+These tasks have no successor, count for nothing and may stay open: 1980, 2003, 2039, 2040; 2167, 2266 to 2269; 2866; 3093, 3256; and
+the markers.
+
+**The next episode** [R]. In the menu world the previous episode at 100 % makes the next one selectable (above). Its first visit plays its
+opening movie and loads its hub at point 393. Loading a world sets `episodeCurrent` to that world's episode (the menu: 0), and `episodeBest`
+if it is higher; the shop goes by `episodeBest`. "Continue" loads the hub of `episodeCurrent`, or the menu if that episode is at 100 %.
+
+**What a save holds when an episode begins:**
+
+| Part | Content |
+|---|---|
+| Finished episodes | every counted task 3, their jobs complete, the marker 1, percent 100, `dt` over 0 |
+| Tasks without a successor | whatever they were |
+| The new episode | nothing: a task with no saved state becomes 1 if it needs nothing, else 0 |
+| Its first task | 1978, 2168, 2388, 2624, 2842, 3022, 3339 (episode 1: 1752; prologue: 1664). Episode 3 also opens 2167, which leads nowhere |
+| Carried over | coins, gadgets, loot, vaults, health |
+| Not saved | the current job, task and checkpoint |
+
+On loading a card, a task of a job in state 1 or 2 goes back to 1 if what it needs is done, else to 0. So **an unfinished job starts from its
+beginning** after a load. [saving.md](saving.md) 2 and 3 have the layout and the restore rule.
+
+- **Jobs that save nothing at their end** (option 1242) [D]: 2089, 2116, 2296, 3191, 3466. The job after them does it.
+- **To test:** start each episode from a made-up save as in the table. The hub must play its opening and offer the first briefing.
+- What completes every single task is in [task-completion.md](task-completion.md).
+
 ## 5. Exits (class 26)
 
 Layout: [classes/paths-and-volumes.md](classes/paths-and-volumes.md) 6 (a volume, then one destination file record,
@@ -361,7 +416,6 @@ Other vectors:
 ## 12. Open questions
 
 - The wipe animations' lengths (screen-object data) and whether 777 and 778 look different.
-- What option 788's value 3 on the intro's exit sets (task 1711's state, per missions.md 4, is assumed).
 - How the hub's job doors are closed or opened by task state (scripts and task world effects), and whether walking
   into a job door is the only way to start a job.
 - The exact flags of each kind of load request (same world, new game, task start) beyond those listed.

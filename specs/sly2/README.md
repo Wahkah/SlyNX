@@ -8,7 +8,7 @@ sources:
     what: Sly 2 - Band of Thieves, USA, SCUS-97316, image 2,884,141,056 bytes; executable SCUS_973.16 SHA-256 a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73
     used_for: the documents listed below; this index adds no facts of its own
 reviewed_by: pending
-date: 2026-11-14
+date: 2026-12-22
 ---
 
 # Sly 2 format specs
@@ -52,6 +52,15 @@ section and states only the differences. Read the Sly 1 conventions first.
 | 29 | [saving.md](saving.md) | The save-variable tree, value kinds, what is saved when, the load check, restore order, memory-card files |
 | 30 | [options-by-class.md](options-by-class.md) | How options apply, meanings gathered from the other specs, the options each class uses on the disc with counts |
 | 31 | [rendering.md](rendering.md) | Lighting and how shader kinds combine their palettes, texture frames, the passes and their draw state, shadows and projected volumes, colour scales, fog |
+| 32 | [sequence-commands.md](sequence-commands.md) | Every command a sequence object can hold: arguments, what it does, what it waits for |
+| 33 | [episode-3.md](episode-3.md) | Episode 3 (temple), job by job: tasks, what the player does, what completes each task |
+| 34 | [episode-4.md](episode-4.md) | Episode 4 (prison), job by job, the same way |
+| 35 | [episode-5.md](episode-5.md) | Episode 5 (castle), job by job, the same way |
+| 36 | [episode-6.md](episode-6.md) | Episode 6 (train), job by job, the same way, with the insides of the three trains |
+| 37 | [episode-7.md](episode-7.md) | Episode 7 (sawmill), job by job, the same way |
+| 38 | [episode-8.md](episode-8.md) | Episode 8 (blimp), job by job, the same way, with the last fight |
+| 39 | [prologue.md](prologue.md) | The prologue (Cairo museum), task by task |
+| 40 | [task-completion.md](task-completion.md) | Appendix: what makes every task current and what completes it, one table per episode |
 
 ## Conventions
 

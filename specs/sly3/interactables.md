@@ -8,7 +8,8 @@ sources:
     what: >-
       Sly 3 USA (SCUS-97464), all 39 worlds walked; executable SCUS_974.64 SHA-256
       ce817858306efd711f08bbc14f393455280119cb00b894bdc9fb1fa47bcbb338
-    used_for: records of the interactable classes (every depth) and their option values
+    used_for: records of the interactable classes (every depth) and their option values; the search for a jump target at the
+      addresses given in section 5b [X]
   - kind: reference-project
     what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/breakable.cpp, barrier.cpp, water.cpp, interact.cpp, trigger.cpp, hide.cpp and game/gen (class and option correspondence tables)
     used_for: >-
@@ -165,10 +166,22 @@ This corrects the [R] reading above for the options checked here.
 Sly 3's water options are new numbers (925 is Sly 2's 877 [R]); 929 lists current points (an object and a vector,
 18 entries in one world) [D]; 930 to 932 name the splash and spray effects [I]. Behaviour: Sly 2 section 7 [R].
 
-**Falling and water: open** (low priority). Whether Sly 3 has a kill height or an out-of-bounds respawn, and what
-a fall into a canal (class 101) does (death or respawn, and the penalty), were not traced. Sly 2's water damage
-(option 876, −1,000) has no Sly 3 option of the same layout in the table above. Command `0x69` (put the player back
-at the nearest mission waypoint, scripts.md 7.3) is the one respawn path found so far [I].
+**Falling into water** [X]:
+
+- Water hits a character that is falling or has fallen into it (`0x001C40E0`). Kind, amount and one more flag come
+  from the water: options **925** (kind), **926** (amount), 927. The class defaults are kind **`0x2000`** and
+  amount **10** (`0x00280430`). So a fall costs an ordinary hit, not a life.
+- Kinds `0x2000` and `0x4000` give reactions 3 and 5, or 11 and 12 when the health is gone (`0x001C3998`,
+  `0x001C3A10`). While he is in one of them, more of the same is ignored for some of the states (`0x001C3EC8`).
+- **After the reaction he returns to a safe place** (`0x001C0538`). The game keeps a list of places he stood on safely
+  and takes the one with the lowest cost (`0x001C0B70`). The cost is at least 2,000 for a place without floor or
+  without head room, at least 1,500 for one with something missing around it, and up to 1,000 for others standing near; the
+  largest of these counts.
+  - If a jump there takes 1.25 s or less, he jumps. Otherwise he is put there.
+  - The entry used is taken off the list.
+  - **With an empty list** he is hit again: the same kind, amount 10, until he is beaten.
+- Whether the game also has a lowest height for the world was not found. Command `0x69` puts the player back at the
+  nearest mission waypoint (scripts.md 7.3) [I].
 
 ## 5. Use points (class 33)
 
@@ -255,62 +268,70 @@ at the nearest mission waypoint, scripts.md 7.3) is the one respawn path found s
 | 5 | done | — |
 
 - Losing control (vtable slot 83, `0x001CAAC0`) sets state 0 from states below 4, and state 5 from 4 or 5.
-- **The dial** (update `0x001CA400`, from `0x001CA544`) [X]:
-  - Each frame the stick's angle, atan2 of the input pair at the lock's +0x134 record (+0 x, +4 y), is compared
-    with the previous stick angle (+0x1F8).
-  - A change smaller than 0.1 rad counts as 0; a larger one is reduced by 0.1. The result is added to +0x1F8.
-  - The change per second is smoothed into the dial's angular speed (+0x1FC; smoothing parameters at
-    `0x00323820`). The dial angle (+0x200) advances by speed × the frame step. The previous dial angle is kept at
-    +0x204.
-  - **Turning the stick round turns the dial.**
-- **Gates** (`0x001CAF70`, set at load with (85, 20, 75)). Tumbler i's gate angle (+0x1E4 + 4i) is
-  2 × n × 0.0314159 (`0x3D00ADFD`): the dial is **100 marks**, and the v_interpol combination is **85, 20, 75**.
-  Two tolerances are used: 0.5027 rad (`0x3F00ADFD`, 8 marks) and 0.2513 rad (`0x3E80ADFD`, 4 marks).
-- **Tumbler states** (+0x20C + 4i, values −1 to 6; one step per frame per tumbler, `0x001CA078`, jump table
-  `0x003237F0` by value + 1) [X for the mechanism; I for the reading]:
-  - The direction sign comes from `0x001CABB8`: +1 or −1 from the tumbler's value and the parity of its index.
-    So the tumblers are set by turning in **alternating directions**, as on a combination dial.
-  - The current and previous dial angles are compared with the signed gate.
-  - Crossing the gate ± 8 marks moves the tumbler to its next stage: values 3 and 4, then 5 or 6.
-  - Values 5 and 6 are **set** (state-machine goal 1876 or 1877).
-  - Passing a stage the wrong way, or moving on while the tumbler two places on (i + 2) is still unset, gives
-    value 2 and resets through `0x001CAD10(lock, 2)`.
-  - Setting tumbler i to 5 or 6 also moves the next tumbler (i + 1) to stage 2 or 1 (`0x001CAE80(lock, i + 1, …)`).
-  - `0x001CAE80` writes the value and sets the visual goals: 1877 for 0 or 5, 1876 for 6, 1875 for 5 and 6 on the
-    third tumbler.
-- **Solved** when all three values are 5 or 6 and no tumbler is part-way (+0x1C4 = 0, or more than 0.4 s since
-  it moved). Then state 4 starts.
-- The exact per-value thresholds of `0x001CA078` (which side of the gate, ± 4 or ± 8 marks, for each value) are
-  in the jump table cases `0x001CA108` to `0x001CA360`. This summary does not list them case by case [I].
-- **Completion and the task** [D for the module; I for the last link]:
-  - The lock has no code that raises script event 5 (`0x001C9B00` to `0x001CB400`), and script 1871's `0x15`
-    raises event 4 on the script itself, which has no module.
-  - Object 113853 (class 47, `lock_sequences` module 0) handles event 5 as
-    `(define s5 (lambda (s1240) ((op117 (op117 s1240 34) 12))))`. It takes its script ID 34 (stream option 20,
-    the object at +0x10) and calls method 12 on it. Method 12 is stream option 11, handler `0x001007E8` →
-    `0x0013BC80`: **raise event 5**. So event 5 on 113853 is passed on to that object, which is the lock it
-    belongs to [I]. The shared handler then broadcasts task event 29 with the lock, and task 2115 requests done
-    (missions.md 4.1a).
-  - **113853 really is part of the lock** [D]. The lock's body (138191, `v_cell_lock`) holds a nested class-8
-    record that places 113853 inside it, at `0x0018F568` to `0x0018F5AE`. Its options are:
-    - option 8 (2496, 2114): script 2114, a camera key that then waits for alarm 50516;
-    - option 3 (2498, 1) and option 3 (2499, 0).
+- **The dial** (update `0x001CA400`) [X]. One turn is **100 marks** (0.0628 rad each). +0x1C4 is the dial's phase:
 
-    So the copy's owner (+0x10) is the lock.
-  - 113853's module also defines two custom methods (script IDs 2495 and 1869, through `op114`). 2495 starts
-    script 2114 and sets the camera; 1869 undoes it. Neither ID appears in the executable or in another v_interpol
-    module.
-  - **Checked, and none of them raises event 5 on 113853** [D] [X]:
-    - State machine 1872 has states 159, 163, 164, 165, 132 and 166. Its clip events are kind 0 (sounds 490, 215,
-      753, 811) and kinds 13 / 14 (show or hide a mesh group of 113837, 113839, 138200, 138193).
-    - State machine 1874 has states 1875 to 1877, with clips 140909 and 140910 (mesh groups only).
-    - The lock code, including states 4 and 5 and the control hand-back.
-    - The solved script 1871.
-  - **Open question:** what raises event 5 on 113853, and so on the lock. A port that needs the job to advance
-    can raise event 5 on the lock when it reaches state 4 (solved). That gives the task its code-29 event [I: a
-    stand-in, not the game's traced path]. It is probably the end of the solved sequence (the state
-    machine 1872 reaching its last state, or the solved script) [I].
+  | Phase | Meaning |
+  |---:|---|
+  | −1 | not being played |
+  | 0 | the stick is not fully deflected (magnitude below 1.0): the dial's speed eases to 0 |
+  | 1 | the stick is fully deflected: the dial follows it |
+  | 2 | resetting |
 
+  - In phase 1 the change of the stick's angle is taken with a dead zone of 0.1 rad, limited to 5 rad/s, and
+    smoothed into the dial's speed (record `0x00323820`: 100, 20, 0.25). **Turning the stick round turns the
+    dial.** The dial's angle (+0x200) is not wrapped to one turn, so it counts how far the dial has gone each way.
+  - In phase 2, after 0.25 s, the dial eases back to exactly 0 (record `0x00323810`: 10, 0, 0.25). The first
+    tumbler then takes value 0, the other two −1, and phase 0 follows.
+- **The combination is 85, 20, 75 for every lock** (`0x001CAF70`, called at load). The only other caller is an
+  option that no record on the disc uses [D].
+- **What the player must do** [X]: turn one way to 85, back the other way to 20, then the first way again to 75,
+  turning back within 4 marks of each number. The mirror image (starting the other way) is accepted too.
+- **Tumbler values** (+0x20C + 4i, one step per frame, `0x001CA078`). A tumbler's gate is its number with a sign:
+  the first and third tumblers share one sign, the second has the other, and all three are reversed when the player
+  starts the other way. "Up" and "down" are the directions in which the dial's angle grows and falls. A step needs
+  the angle to **cross** the limit between two frames.
+
+  | Value | Meaning | Next |
+  |---:|---|---|
+  | −1 | not reached yet | set by the tumbler before it |
+  | 0 | first tumbler, direction not chosen | up past (number − 8) → 3; down past −(number − 8) → 4 |
+  | 1 | waiting, will be reached going up | up past (gate − 8) → 3 |
+  | 2 | waiting, will be reached going down | down past (gate + 8) → 4 |
+  | 3 | near, going up | up past (gate − 4) → **5**, and the next tumbler gets 2 |
+  | 4 | near, going down | down past (gate + 4) → **6**, and the next tumbler gets 1 |
+  | 5 | **set** | up past (gate + 4), too far → full reset |
+  | 6 | **set** | down past (gate − 4), too far → full reset |
+
+  - The "too far" reset applies to the last tumbler, and to any other only while the tumbler two places on is still
+    −1. In effect the most recently set number can be overshot, an older one cannot.
+  - While the first tumbler is at 3 or 4, turning back through 0 also resets everything (`0x001CA70C`).
+- **Solved** when all three are 5 or 6 and either the stick has been let go (phase 0) or 0.4 s have passed since
+  the last was set (+0x1D4). Then state 4 starts.
+- **Feedback** [X]: the small motor runs at 1 − distance / 8 marks once the current tumbler is at 3 or above.
+  Within 8 marks effect 1602 shows; within 4 marks the large motor runs and effect 1603 shows. Sound option 1604
+  (470) clicks every 1/25 of a turn, with a fall-off from 1,000 to 6,000.
+- **Completion** [D] [X]. This settles the earlier open question of what raises event 5 on the lock:
+  1. The solved script 1871 has a module of its own (`lock_sequences` module 1). Its last command, the hook with
+     −1, only sets a flag there.
+  2. When the script ends, the module calls method 1869 of its owner, object 113853, which undoes the camera. If
+     the flag is set it also raises event 5 on 113853. A script that is cut short therefore does not count.
+  3. 113853's own module passes event 5 on to its owner, the lock. (113853 is nested in the lock's body at
+     `0x0018F568` [D].)
+  4. The shared handler broadcasts task event 29 with the lock, and the task's module requests "done" (missions.md
+     4.1a).
+
+  No stand-in is needed: raise event 5 on the lock when script 1871 has run to its end.
+- **Other parts of `lock_sequences`** [D]: 1870 (playing) starts method 2495 with the user and calls 1869 at its
+  end. 113853 has four settings per placed lock: 2496 a script to run, 2497 whether the user is attached to the
+  lock, 2498 whether the shared overlay 88053 is used, 2499 whether the user first walks to point 113859.
+
+  | Lock | 2496 | 2497 | 2498 | 2499 |
+  |---|---:|---:|---:|---:|
+  | v_interpol 138191 | 2114 | — | 1 | 0 |
+  | o_cave_a 121003, at (6665, −78, 1176) | — | — | 1 | — |
+  | group `h_truck_lock` | 3057 | 1 | 1 | 0 |
+
+  The Outback lock is started by use point 121479 at (6683, −81, 1250).
 **Option 1170: a task request when the point is used** [X]. It is a load-time method with two arguments, (task,
 state). Its handler (`0x0010C530` → `0x001A20C0`) appends the pair to the use point's list (count +0x16C, pairs
 from +0x170, at most 4; `0x001858D0`), so one point can carry up to four pairs. When the point is **used**
@@ -441,6 +462,57 @@ option 27, so it is removed at the start. It is brought in by **2245's own modul
   goal state, instant flag, world, 0). When the task enters that state, the state machine on the object is driven
   to the goal (snapped while restoring). For example, 2116's four entries set state machine 4935 on 137605 to
   13758 in states 0 and 1, and to 13759 in states 2 and 3.
+
+## 5b. What Circle catches in the air [X]
+
+One search (`0x001BBCA8`) serves every character. It runs when **Circle** (`0x20`) is pressed on a frame in which the
+character is in the air and not already flying to a target (`0x001B9020`). The press is used up only if a target is
+found.
+
+| Mask bit | Target | Class | Extra limits and cost |
+|---|---|---:|---|
+| `0x1` | hook | 38 | within 1,000; a cost of its own; reach 200 for Sly; no change of the vertical speed |
+| `0x2` | climbing pipe | 10 | within 1,000; +1,250 |
+| `0x8` | ledge | 11 | cost × 1.25, +500 |
+| `0x10` | wall | 32 | cost × 1.25, +500 |
+| `0x20` | swing | 36 (not on the disc) | −250 |
+| `0x200` | walkable rope, nearest point | 12 | none |
+| `0x400` | post or spire top | 37 | −250 |
+| `0x800` | Murray, ready to throw | — | Murray holds him (state 16); not more than 650 below; −500 |
+| `0x1000` | mount point | 122 | no rider yet; −250 |
+
+| Character | Mask | User bit |
+|---|---|---:|
+| Sly | `0x2EFF` (`0x2EFB` in one game mode, not identified) | 1 |
+| Bentley | `0x2880` | 2 |
+| Murray | `0x21F8` | 4 |
+| the Guru | `0x3080` | 8 |
+| the Panda King | `0x2080` | 16 |
+| Penelope | `0x2080` | 32 |
+
+The bits `0x40`, `0x80`, `0x100` and `0x2000` were not needed for the table and are not read. A target can name the
+users it allows (default: all) and a greatest height above the character (default: none).
+
+**The rule**, for posts, ropes, mount points and Murray:
+
+1. **Relaunch.** The new vertical speed is the larger of the present one and 700 + 0.5 × the present one, the second
+   never above **700** (`0x001BB4E8`). So 989 stays 989; 0 gives 700; −400 gives 500.
+2. **Flight time T**: the time at which he comes *down* to the target's height under his gravity (**−2,275**), the
+   target moving on with its own vertical speed. If he cannot get that high there is no T and no target.
+3. **Path.** Horizontally a cubic in time from his present position and velocity to the target's position and
+   velocity (`0x001BB228`). The target's position is led by its velocity × the smaller of 0.15 s and T.
+4. **Cost** = ½ × T × (size of the horizontal acceleration at the start + size of it at the end). It must be
+   **below 2,500** before the extras of the table are added.
+5. **Clear path** (`0x001BB918`): the path is checked in steps of 0.1 s. Something solid in the way rejects the
+   target, unless it is within **100** of the end.
+6. The target with the **lowest cost** after the extras wins. For Sly the target he has just left costs 1,000 more.
+
+**In flight** (`0x001B9C48`) the target is followed and the path worked out again on every frame. He gives up, and
+falls as in an ordinary jump, when the cost of the rest of the path goes above **10,000**, or when the target
+vanishes or gets another rider (`0x001BD6C8`).
+
+**Caught without Circle:** objects of class **100**. He must be falling, within 600 horizontally and on course for
+it (his nearest approach at most 100, or 25 in the strict case), with a cost below 1,500.
 
 ## 6. Other classes
 

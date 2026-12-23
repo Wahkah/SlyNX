@@ -98,6 +98,36 @@ file; the game loads it later from another stream. [R, from the earlier research
 right after the flag] A port can ignore them until
 their source is found.
 
+## 4a. Clips and running clips from scripts [X]
+
+A clip is class **130**. Starting it gives a **running clip** (a playback), class **171**. Script IDs:
+
+| ID | On | Arguments | What it does |
+|---:|---|---|---|
+| 226 | clip | object, start time, speed, flags | starts the clip on the object and returns the playback (`0x00101C78` → `0x00137428`) |
+| 234 | clip | — | the clip's length in seconds (read only) |
+| 189 | **an object** | a clip's ID, or −1 for any | the first running playback of that clip on the object, or nothing (`0x0023FAE8`). It is not a method of class 171 |
+| 248 | playback | mode, amount, speed | moves the playback and sets its speed (`0x00137D08`), see below |
+| 249 | playback | — | **ends it now** (`0x00137B00`): fires the end events still due, stops its sounds, frees what it drove, tells its listeners |
+| 264 | playback | — | its clip |
+| 265 | playback | — | the object it plays on |
+| 266 | playback | — | its current time in seconds (read only) |
+
+**248 in detail.** The new time is:
+
+| Mode | New time |
+|---:|---|
+| 0 | the amount |
+| 1 | the current time + the amount |
+| 2 | the clip's end + the amount |
+
+- The time is then brought into range (`0x00138938`): round for a looping clip, back and forth for a ping-pong clip,
+  otherwise held at 0 or at the end. At that limit the speed can no longer point outwards.
+- The third argument replaces the base speed. **It can be negative**: the clip then runs backwards. 0 holds it.
+- The speed that counts is the base speed times two factors of the playback. One of them comes from the clip's
+  options 116 (a value plus a slope times d) and 117 (its limits).
+- The pose is applied at once, not on the next frame. On a playback that has already ended the call does nothing.
+
 ## 5. Counts
 
 42,891 clips (174 at top level), 2,846 state machines, 6,411 command scripts. [D] Vector track kinds: 3 (681k),

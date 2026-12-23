@@ -164,6 +164,7 @@ are at `0x00171108` to `0x00171868`; its options:
 | 1606 | int at +0x1C0 | the **combination**, a decimal number | in placement blocks: v_apt 479 (93391, apartment 1), 968 (93417, apartment 2), 113 (140048, apartment 3); h_hangar_b 510, 223; m_ext 123. Each copy's safe keeps OID 15342; scripts pick the copy with `0x18` (scripts.md 7.3) |
 | 1607 | bool at +0x1C8 | after leaving, scramble again (state 1) instead of state 0 | never |
 | 1608 | bool at +0x1CC | **open as soon as the dials match**, without a confirm press | 1 on all six placements |
+| 1609 | bool at +0x1D0 | the player has left the safe; set by state 3 (script ID 1189) | read by scripts only |
 | 1610 | adds a tumbler (an object of class 121; at most 6) | the dials, in order | three tumblers on each (38231, 38239, 38241) |
 | 1611, 1612 | methods | reset every tumbler to 0; snap every tumbler to its wanted position | — |
 
@@ -220,17 +221,16 @@ occurrence. 1905 is a method with two arguments, the point's **clue string** and
 face starts the path for the brave." and no hint. Point 2 has clue 1651 "…Make 4 paces away from them onto solid
 ground." and hint 1652 "Take 4 paces away from the hanging flags." Further settings:
 
-- 1901: a float at +0x4C, 5,000 (4,000 in one hub). *Interpretation:* a radius [I].
+- 1901: a float at +0x4C, 5,000 (4,000 in one hub).
 - 1902: a screen object (class 158) at +0x50. The value 9912 is the shared steps screen, "X take 1 pace" / "O next
   clue/dig" ([user-interface.md](user-interface.md) 3).
-- 1903: a float at +0x268, 400. *Interpretation:* **the length of one pace** [I].
+- 1903: a float at +0x268, 400: how near a marker counts as being at it (not the length of a pace, as an earlier
+  reading had it).
 - 1906: a command script (class 135) at +0x288. The value 4028 is in each map's group.
 
-Trail rules [O] [I]: with the map held, the clue tells the player how many paces to take, X takes one pace and O
-moves on to the next clue or digs. Reaching the last point unburies the treasure. The exact rules are open. The marker factories (class 127, option 1911: 256 or 16) make the dots
-and the X along the trail [D]. Behaviour [O]: with the Treasure Map item held, the trail of dots leads to a buried
-treasure; class 108 (`p_treasure_at_sea`, options 978 = (75, 100), 979 = (5, 10)) is the sea version.
-
+The full rule (paces, checking, hints, the last dig) is in [gadgets.md](gadgets.md) 6.10.2. The marker factories
+(class 127, option 1911: 256 or 16) make the dots and the crosses along the trail [D]. Class 108
+(`p_treasure_at_sea`, options 978 = (75, 100), 979 = (5, 10)) is the sea version.
 ## 8. Test vectors [D]
 
 - Loot record 0 = (21, 421, 1255) "Bronze Comb"; record 63 = (736, 484, 1318) "Golden Vase".
@@ -239,7 +239,7 @@ treasure; class 108 (`p_treasure_at_sea`, options 978 = (75, 100), 979 = (5, 10)
 
 ## 9. Open questions
 
-1. Options 959, 1258, 1262, 1266 to 1268, 1901 to 1906 in detail.
-2. How the treasure map chooses its trail and what it awards.
+1. Options 959, 1258, 1262 and 1266 to 1268 in detail.
+2. What the treasure map awards.
 3. The vault combinations and rewards.
 4. Every [R] rule needs checking in play.

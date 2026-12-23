@@ -506,7 +506,7 @@ Rocket Boots' speed; and the costume's effect on guards.
   reach the next marker; the eighth marker ends the trail. How the game checks the player against a leg is still
   open: +616 (400) and +76 (5,000) are the candidates, as a tolerance and a display range [I].
 
-**Still open after this pass:** what +616 (400) and +76 (5,000) do in checking the trail; what the Grapple-Cam's
+**Still open after this pass** (the trail's checking is settled in 6.10.2): what the Grapple-Cam's
 phase-7 animation does to the target; Rocket Boots' speed; the costume's effect on guards.
 
 #### 6.10.1 What options 1903 (+616) and 1901 (+76) do [X] [I]
@@ -542,3 +542,44 @@ This closes the "+616 and +76" item of the lists above.
 **Still open after 6.10.1:** what the Grapple-Cam's phase-7 animation does to the target; Rocket Boots' speed; the
 costume's effect on guards.
 
+#### 6.10.2 The whole treasure-map rule [X] [D]
+
+This closes the open points of 6.10 and 6.10.1.
+
+- **The map has three states** (+0x40): 0 hidden, 1 put away, 2 held up. When it is put away the dots and crosses
+  stay for 180 s, then fade in 0.5 s.
+- **Length of a pace** (+0x264): the distance Sly's own pacing clip moves him; 200 when there is no such clip. The
+  paces of each leg are worked out at load: the **horizontal** distance between its two markers divided by the
+  pace, rounded to the nearest whole number.
+- **Progress** (+0x278) is the number of markers reached. The clue shown on screen 9912 is the one with that
+  number. Once the trail has begun, no clue is shown unless he stands on the trail (below).
+- **Raising the map**:
+  - with no progress, within 400 (option 1903, in three dimensions) of the first marker: progress becomes 1;
+  - with progress, within 400 of the **last marker reached**: he is on the trail, and is put exactly on that marker.
+- **Cross** (pressed within 0.15 s): one pace in the direction he faces, snapped to eight. He leaves a dot (factory
+  640) and the pace count (+0x27C) rises by one. When the list of dots is full the map is put away.
+- **Triangle, Circle or Square: check.** It succeeds only if all three hold: he is on the trail, the pace count
+  **equals** the leg's exactly, and he is within 400 of the marker.
+  - Success: sound 45, progress + 1, pace count 0, a cross is left (factory 641), and he is moved onto the marker
+    if he is more than 50 away.
+  - Failure: sound 54 (option 1908), the map is put away and the dots of this leg are removed. He starts the leg
+    again from the last marker.
+- **The last leg.** The check runs script 1906 (4028). It asks the map whether the check succeeded: if so he plays
+  clip 8131, waits 1 s, and the hub's map task is done (in the Outback, 2931); if not he digs in vain three times
+  (clip 8129) and stays.
+- **Hints.** Each time the map is put away with paces taken on the current leg a counter rises. From the fifth time
+  on, the plain hint (the second string of option 1905) replaces the riddle for the rest of the map.
+- **Task events**: 85 map raised, 86 lowered, 87 leg done, 88 check failed.
+- **The Outback's markers** (world 8) [D]. The pace counts follow from the horizontal distances at 200 a pace, and
+  equal those in the clues:
+
+  | Marker | Position | Paces to it |
+  |---:|---|---:|
+  | 135639 | (8806, 5248, 2783) | start |
+  | 135637 | (7006, 5248, 2983) | 9 |
+  | 135635 | (5733, 3975, 2274) | 9 |
+  | 135633 | (5733, 1975, 837) | 10 |
+  | 135631 | (3753, −5, 42) | 14 |
+  | 135629 | (−1847, −5, 48) | 28 |
+  | 135627 | (−1281, −571, 20) | 4 |
+  | 135625 | (−2881, −571, 88) | 8 |

@@ -35,8 +35,14 @@ sources:
   - kind: reference-project
     what: SafeHouse @ c70803ce, Sly2-Release/vault.cpp (states, dial input, options 1439 to 1443)
     used_for: what each vault option and state does in 6.1; marked [R]
+  - kind: disc
+    what: SCUS-97316 rows 12 and 13 (2026-12-22), options of the class-37 stands and of the `booty` definitions
+    used_for: section 7.1 [D]
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/booty.cpp (stand use, flight, drop, timer, task events)
+    used_for: section 7.1, behaviour; marked [R]
 reviewed_by: pending
-date: 2026-11-14
+date: 2026-12-22
 ---
 
 # Sly 2 pickpocketing and pickups
@@ -298,6 +304,35 @@ an object) [D]. Loot records 36 to 63 (paintings, chalice and other treasures) a
 job to the safe house; delivering one adds it to the loot count [R]. A hit that drops it puts it back on its stand
 ([characters.md](characters.md) 2) [R]. Loot records 30 to 35 (value 0) are copies of records 3 to 8 and are not
 listed by any pocket or treasure definition [D].
+
+### 7.1 Stands and carried treasure (added 2026-12-22) [D for options and numbers, R for behaviour]
+
+A **stand** is class 37 (package `i_booty_pedistal` and others). A treasure is always on a stand, in flight, carried by
+a character (classes 53 to 55), or lying where it was dropped.
+
+| Stand option | Script ID | Meaning |
+|---:|---:|---|
+| 1167 | – | treasure on it at start (default 700; −1 none) |
+| 1168 | 736 | put this treasure on it (−1: empty it) |
+| 1169 | 1014 | locked |
+| 1170 | 735 | which treasure is on it now |
+| 1171 | – | the only treasure kind it accepts (−1: any) |
+| 1173 | – | seconds a timed treasure may be carried (default 15) |
+| 1069, 1076, 1081 | – | radius, task request and enabled flag of an ordinary spot |
+
+- **The treasure definition** also holds four flags: timed, fragile, may be taken during a job, and its mesh group (option
+  1154) and kind. A character's carried treasure is script ID 735 on the character; 738 takes it away.
+- **Using a stand (Circle):** empty-handed, take the treasure; carrying one, put it down; both, swap them.
+  - Locked, or the wrong kind: nothing happens, task event **50**.
+  - During a job, a treasure without the "during a job" flag is refused with a hint (15 s) and a sound.
+- **Flight** between stand and character: distance (at least 250) × 0.002 s, along an arc with gravity 3000.
+- **Taken:** script event 5 on the treasure, task events 26 and 47, and a noise at the stand. **Put down:** script event 6,
+  task event 27; the stand's task request (1076) is made.
+- **Dropped:** a fragile treasure is dropped on any hit; for the others see the hit rules in
+  [characters.md](characters.md) 2. A dropped treasure is thrown forward at 1000 with a
+  random spin and gravity −2500, task event **48**. After 5 s, or on touching something that is not the player, it
+  returns to its stand.
+- **Timed treasure** shows the HUD timer with the stand's seconds + 0.99 and is dropped at the end.
 
 ## 8. Test vectors [D]
 

@@ -34,6 +34,18 @@ sources:
       0x215160, 0x215198, 0x217F10, 0x219420, 0x2194C0; option-table entries 1686, 1701 to 1703, 1954 to 1961, 1989,
       2005 at 0x32CA80; constants 0x3200D0 to 0x320110
     used_for: sections 7.2.2, 7.4.2, 7.5.2 and the third-pass open list in 7.6
+  - kind: executable
+    what: >-
+      SCUS_974.64 machine code, fourth pass (hash checked): the ship's routines 0x2139D0 to 0x219500 (hits 0x214370,
+      states 0x2159D8, computer steering 0x216680, field of fire 0x217650, broken guns 0x217F68, broadside 0x2183F8,
+      shot 0x2185B0, aim point 0x218C00), the battle manager 0x219660 to 0x21A778, projectile set-up 0x14BFB0
+    used_for: section 7.5.3
+  - kind: executable
+    what: >-
+      SCUS_974.64 machine code, fourth pass (hash checked): the plane's routines 0x141058 to 0x1479A0 (flight step
+      0x141870, states 0x141580, manoeuvres 0x143230 to 0x143AB8, contacts 0x1451C8, camera 0x147498), world
+      defaults 0x25ACF8; world options 991 to 994 from the disc
+    used_for: section 7.2.5
 reviewed_by: pending
 date: 2026-11-18
 ---
@@ -179,8 +191,56 @@ Terminal (78):
 
 937 is the hit points option of Sly 3 (as for guards, [guards.md](guards.md)) [I]; 1553 names the hacking game's
 controller object (74150 in all four worlds, 74148 on the terminals) [D]. New Sly 3 pieces: colour locks and keys,
-gravity wells, black holes, shields, eye and mouth turrets, a prince [D]; their rules are open.
+gravity wells, black holes, shields, eye and mouth turrets, a prince [D]; their rules are in 3.1.
 
+### 3.1 The hacking rules in Sly 3 [X] [D for the values]
+
+The routines were found and read; the constants are Sly 2's
+([../sly2/vehicles-and-minigames.md](../sly2/vehicles-and-minigames.md) section 4) unless given here.
+
+- **Movement.** The ship aims for 1,000 units/s × stick, with a push record of (0, 5) at `0x00321FA0` ((0, 0.1)
+  when flag 1565 is set) and a turning record of (25, 0, 0.25) at `0x00321F80`. A hit knocks it back by (300, 50,
+  0), limited to 0 to 800 (`0x00321F20`, `0x00321F30`).
+- **Shooting.** Deflecting the right stick turns the gun to that heading and fires for as long as it is held.
+  Option 1566 snaps the heading to n directions (16 on the two-player ship; not set on Bentley's). A shot flies at
+  2,000 units/s.
+- **Ship states**: 0 idle, 1 driven, 2 hit, 3 docked, 4 held still, 5 pulled away by gravity, 6 destroyed. It can
+  be hit only in 0 and 1. A hit gives state 2 until its clip ends. When health runs out it goes to state 6, and at
+  the end of that clip the player counts as beaten.
+- **Health and damage.** Default health is 10. Whatever has health deals its option **1552** (10 for nearly
+  everything) to what it touches; shots deal 10.
+
+  | Piece | Health |
+  |---|---:|
+  | the ship | 100, so ten hits |
+  | small enemy, shield | 5 |
+  | gunship, turret | 30 |
+  | carrier | 100 |
+  | prince | 150 |
+
+- **Sides.** Two pieces with the same option 1557 (68931, the ship, for the ship and its shots) never hurt or pull
+  each other.
+- **Shots** die on any hacking piece they touch and on walls, except the bouncing kind. A turret's or gunship's
+  shot flies at 750 units/s, an eye's or mouth's at 900, each × (1 − 0.3·d), d being the adaptive difficulty value.
+- **Gravity wells and black holes.** A piece with option 1558 pulls every piece of another side toward it. The
+  acceleration is 1558 × the victim's 1560 × (1 − (distance − inner) ÷ (outer − inner)), the last factor limited to
+  0 to 1; inner and outer are option 1559. The sum of all pulls on a piece is limited to 4,500. Gravity well: 3,000
+  within (200, 1,000). Black-hole shot: 4,000 within (20, 1,000).
+- **Colour keys and locks** [D, from their modules]:
+  1. Touching a key (74263) hangs it behind the ship. Only one can be carried.
+  2. Touching a lock (74248) of the same colour (option 2310: 76124, 76125 or 76126) uses the key up, plays sound
+     594 and tells the lock's gate (option 2312).
+  3. A gate (74229) opens after as many locks as its option 2320 says.
+  4. A key dropped because the ship was lost goes back to where it started. A carrier (115511) holds a key and lets
+     it go when it is destroyed.
+- **Generators** (78434) release one enemy of the kind in option 2337, wait until it is gone, and release the next
+  after a random time (option 2339, default 1.5 to 3 s). Carriers and the dreadnought also release enemies (option
+  2327).
+- **The end of a maze: the lock** (class 77). When the ship comes within **50 units** of the lock's marker 74224 it
+  docks (state 3). At the end of the docking clip task event **74** is sent, and the clip calls the lock's own
+  method, which starts the closing script. The lock needs no input and no code.
+- The ship's module also holds two-player tools, all switched off (0) on Bentley's ship: 2316 a shield for 2 s
+  (L1), 2317 a mine (R2), 2318 a black hole (L2), 2319 a gun that fires black holes.
 ## 4. Locks and safes (classes 79, 80) [D]
 
 | Option | Kind [X] | Uses | Commonest values [D] | Sly 2 option [R] |
@@ -336,11 +396,9 @@ task records (missions).
 
 ## 6. Open questions
 
-1. The behaviour of every class in section 5 (controls, speeds, damage, cameras): read their update code or observe
-   in an emulator; no reference implements them.
-2. The new hacking pieces' rules, and whether the two-player modes are reachable from the menus.
-3. Classes 79 and 80: the minigames' inputs and rules.
-4. The meanings of the options marked "—".
+1. The behaviour of the classes in section 5 is read in section 7 as far as listed there; 7.6 names what is left.
+2. Whether the two-player hacking modes are reachable from the menus.
+3. The meanings of the options marked "—".
 
 ## 7. Executable findings: driven machines (classes 81 to 88)
 
@@ -367,32 +425,70 @@ control `0x0027A0B0` and `0x00204048`) [X].
 
 | Field | Option (section 5) | Default | Disc values | Meaning [X unless marked] |
 |---|---:|---:|---|---|
-| +0x32C | 1625 (truck), 1815 (cars) | 1,100 | truck 3,500; cars 900, 1,800, 1,600 | forward drive force while Cross is held |
-| +0x330 | 1816 (cars) | 700 | cars 900, 1,800 | reverse drive force while Circle or Square is held |
+| +0x32C | 1625 (truck), 1815 (cars) | 1,100 | truck 3,500; cars 900, 1,800, 1,600 | **target speed** forward while Cross is held |
+| +0x330 | 1626 (truck), 1816 (cars) | 700 | truck 2,500; cars 900, 1,800 | **target speed** in reverse while Circle or Square is held |
 | +0x334 | 1624 (truck), 1814 (cars) | 0.8 | truck 0.9; cars 0.19, 0.3, 0.75 | steering limit in radians |
-| +0x338 | — | 1.5 | — | not traced |
-| +0x35C, +0x360 | 1622 (truck) | 250, 2,000 | 250, 2,000 | a distance range (not traced) |
+| +0x338 | 1631 (truck) | 1.5 | truck 10 | grip (below) |
+| +0x35C, +0x360 | 1622 (truck) | 250, 2,000 | 250, 2,000 | the range of impact speeds that show the landing effect (below) |
 | +0x3C0 | — | 100 | — | look-ahead along the followed curve (computer driving) |
 
 Control, by the machine's mode word (+0x3B0) [X]:
 
 - **Mode 1, driven by the player.** The steering angle eases toward −(stick x) × steering limit, through the
-  smoothing record at `0x003292E8`. Cross gives the forward force; otherwise Circle or Square gives the reverse
-  force; with neither the force is 0. On the remote cars, a press of L3 (counted for 0.15 s) plays sound 42 (a horn
+  smoothing record at `0x003292E8`. Cross sets the forward target speed; otherwise Circle or Square sets the
+  reverse one; with neither the target is 0, so the machine brakes. On the remote cars, a press of L3 (counted for 0.15 s) plays sound 42 (a horn
   [I]); the truck's routine has no L3 check.
 - **Modes 2 and 3, computer driving.** The machine finds the nearest point of its curve (+0x3B8), looks ahead by
   +0x3C0 along it, and steers toward that point by the angle atan2 of its local offset (mirrored in mode 2), wrapped
   to ±π and limited to ± the steering limit.
-- **Mode 0** sets steering and force to 0.
+- **Mode 0** sets steering and target speed to 0.
 - The resulting steering angle is written to the wheel parts; the four wheel objects are options 1618 to 1621
   (truck) and 1810 to 1813 (cars), class 45 [D].
 - The cars' engine sound falls off from 150 to 1,000 units (`0x00204E00`) [X]. Option 35 gives the gravity (truck
   −4,500, cars −900 or −2,000) [D].
 
+#### 7.1.1 How the truck's wheels and drive work [X] [D for the values]
+
+Read from the truck's force routine (`0x0027ADC8`) and its wheel routine (`0x0027C2F8`). An earlier pass called
+options 1625 and 1626 forces; they are speeds the drive aims for. The remote cars have their own copy of this
+routine, which was not compared line by line.
+
+- **Wheels.** Option 1617 gives, for wheel i (0 and 1 in front, 2 and 3 behind), the radius (320) and the travel of
+  its suspension (−100 to 60). Each wheel tests for ground along its travel; its compression c is how deep it is
+  pressed in, and u is c divided by the length of the travel, limited to 0 to 1.
+- **Suspension.** Each wheel on the ground pushes the body along its own up direction, at the wheel, with an
+  acceleration of 90·c·u² + 15·v·(0.25·u + 0.75·u²), where v is the speed at which body and ground close. A
+  negative result counts as 0. The sum over the wheels is the **load**.
+- **Grip.** The horizontal acceleration available to the tyres is grip (option 1631) × load ÷ mass, at most
+  **11,250**. With no wheel on the ground it is 0, so nothing the player does has an effect in the air.
+- **Steering takes its share first.** The wanted turning rate is the forward speed (at most 1,000) × steering angle
+  ÷ wheelbase. The turning rate moves to it as fast as the grip allows, acting at a quarter of the wheelbase. What
+  this uses is taken off the grip.
+- **Drive takes the rest.** The wanted velocity is the target speed along the truck's heading, with no sideways
+  part. The acceleration that would reach it within the frame is limited:
+  - speeding up: a curve over r = speed ÷ top speed (0 to 1), option 1628 = (4,000, −500, 0): **4,000 − 500·r**,
+    kept inside option 1629 (0 to 8,000). Default curve 2,500 − 1,500·r inside 0 to 2,500;
+  - braking or changing direction: option 1630, not set on the disc, default **3,500**;
+  - the whole horizontal vector, sideways part included, by the grip that is left. The truck skids when the
+    sideways part alone needs more.
+- **Wheels as seen.** The front wheels roll with the ground speed ÷ radius. The rear wheels turn at target speed ÷
+  radius while they are more than a quarter slower than that (they spin), else with the ground. Option 1635 (0
+  here; default 0) adds an extra spin to the rear wheels.
+- **Ramming parts.** Two contact parts, one in front and one behind, are switched on only above 600 units/s forward
+  or backward. So the truck hurts what it hits only at more than that speed.
+- **Landing effect** (option 1623, effect 124903): shown with a camera jolt when a contact's speed lies in option
+  1622's range, and only once until the truck has been upright (up direction above 0.5) again.
+- **Player rumble.** While Cross, Circle or Square is held, every 0.25 s a weak motor pulse that is stronger the
+  slower the truck goes.
+- **Triangle** plays option 1643's sound (786, the horn [I]) while held, if the last one ended at least 0.25 s ago.
+- Options 1637 to 1642 are the engine, skid and suspension sounds (781 to 785 and 405) [D for the values, I for the
+  split]. Option 1632 is the mode, 1633 the curve and 1634 the look-ahead of computer driving. Option 1636 presets
+  the target speed.
+- The truck's heat, tyres and flip belong to its script, not to the class: [missions.md](missions.md) 9.5.
 ### 7.2 Biplanes (82)
 
 Set-up `0x00141058` writes these defaults (angles in radians: exactly 15°, 30°, 65° and 70°) [X]; the flight model
-itself is spread over seven per-frame routines called from `0x00141500` and is not traced.
+is in 7.2.5.
 
 | Field | Default | Option and disc values [D] |
 |---|---:|---|
@@ -425,17 +521,16 @@ Player flight (mode 0) [X unless marked]:
 - **Throttle.** The forward speed command (+0x400) is the cruise speed at +0x19C (default **1,800**). Holding
   **Cross** multiplies it by +0x1A0 (default **1.6**, so 2,880) and holding **Square** by +0x1A4 (default **0.7**,
   so 1,260), each only when its enable flag (+0x3CC for Cross, +0x3D0 for Square) is set.
-- **Stick.** The left stick is read; when the plane has a gunner object (+0x4BC) with its own controller, that
-  controller's right stick is read instead. Each axis is multiplied by a control-authority factor (0 to 1, ramped
-  in over the take-off time at +0x2D4 through the limit record `0x00341FF0`), and an axis below **0.2** in
+- **Stick.** The left stick is read; when another plane has taken over the steering (+0x4BC, 7.2.5), that player's
+  right stick is read instead. Each axis is multiplied by a control-authority factor (0 to 1; 1
+  except in manoeuvres, 7.2.5), and an axis below **0.2** in
   magnitude counts as 0.
 - **Bank and heading.** Stick x sets the bank command to x × +0x1B0 (default **65°**) and moves the heading target
   to the current heading − x × +0x1B8 (default **30°**; option 1694 sets 0.45 or 0.6 rad on the disc).
 - **Pitch.** Stick y sets the pitch target to the current pitch + y × +0x1B4 (default **15°**), limited to
   ±+0x1AC (default **70°**).
-- **Speed ramp.** With a take-off time at +0x2D4 set, the speed is eased in over that time from the start time at
-  +0x2C8 with the gain at +0x2D0; the plane's velocity and angular velocity are then set directly (no forces).
-  *Interpretation:* the plane flies on rails of speed and angle rather than an aerodynamic model [I].
+- **Set turns.** While a manoeuvre runs (7.2.5) the plane's speed and spin are set directly, by a formula with the
+  start time at +0x2C8, the angle at +0x2D0 and the duration at +0x2D4 (first read as a take-off; corrected).
 - **Guns.** Holding **R1** plays gun animation 9 through the plane's gun objects (+0x22C/+0x230) while a shot is
   available; releasing it stops the animation [X for the button and calls; I for "fire"].
 
@@ -467,13 +562,13 @@ heading and pitch targets are set by the computer; the same flight step as mode 
   is drawn between the slow (× +0x1A4) and fast (× +0x1A0) speeds, each only when that speed is enabled.
 - **Avoidance** [X]: every 0.25 s, if another plane lies inside this plane's avoidance shape (+0x388), the pitch
   target is set to ±70° away from it. Below the world's minimum flying height or above its maximum (world record
-  at `0x475480` + 19,992 to 20,004) the pitch target is limited so the plane climbs or dives back.
+  at `0x475480` + 19,992 to 20,004) the steepest dive or climb is limited (7.2.5).
 - The bank target is the heading error, limited to ±+0x1B0 (65°) [X].
 
 **Mode 2, fly to a point** (`0x00144580`) [X]: heading and pitch toward the point at +0x3A0 (pitch limited to
 70°), bank = heading error limited to 65°; the speed is left as it is; the plane fires as below.
 
-**Shots (all modes)** [X]:
+**Shots (all modes)** [X] (corrected in 7.2.3: a gun entry names a muzzle, not a projectile):
 
 - **Guns.** Option 1701 adds gun entries (up to the count at +0x274, 12 bytes each from +0x244): a projectile
   template object and an optional effect object (disc: (37418, −1), (37416, 24805), (35487, 35510)) [D for the
@@ -490,6 +585,194 @@ heading and pitch targets are set by the computer; the same flight step as mode 
   **1.5–2 s**; inside a window it fires only while its target is inside its firing zone (+0x3C0, +0x294) and on
   screen, checked every 0.25 s [X; I for "on screen"].
 
+#### 7.2.3 Health, shots and damage of the Holland planes [D]
+
+- **Gun entries** (option 1701): the first object is a class-3 marker, the **muzzle** the shot leaves from; the
+  second is its muzzle effect. The projectile template is option **1698**. The player's plane has no 1698 on the
+  disc: its script sets template, muzzles, reload and extras when it enters the world.
+- **Damage** is the projectile's option 439:
+
+  | Plane | Health | Projectile | Damage | Lives for |
+  |---|---:|---|---:|---:|
+  | Sly's, story (property 2483 = 0) | 100 | `h_bullet_hero` 95692 | 25 | 1 s |
+  | the same plane, two-player (2483 = 1) | 200 | `h_bullet_hero_multi` 95873 | 25 | 1 s |
+  | opponent 95883 | 200 | `h_bullet_enemy` 37428 | 5 | 2 s |
+  | the Black Baron's (option 1752 true) | 2,000 | the same | 5 | 2 s |
+
+  So an ordinary opponent falls to 8 hits (5 at the lowest scaled health, 62.5 %), the Baron's plane to 80, and Sly
+  to 20.
+- Opponents take only kinds `0x100` and `0x200`; Sly's plane the same.
+- The two-player plane also carries special shots, each used from a pick-up [I]: heat seeker (damage 100, blast
+  400), nuke (20, blast 2,000), override (20), scatter, "toonami", and a mine (blast 600). None is available in the
+  story.
+
+#### 7.2.4 The RC chopper 68717 (class 49), Holland's hangar defence [D]
+
+A plain solid object without gravity whose whole behaviour is its script (`rc_chopper` module 0). Values in world
+units and seconds.
+
+- **Flying.** The left stick, beyond 0.3, sets the heading (relative to the camera) at once. The chopper always
+  accelerates along its heading, up to a speed limit; it needs no throttle. The limit is the first of five speeds,
+  2,000, × the stick's magnitude (0.4 to 1); it takes 0.3 s to reach it. Speed is lost at (speed ÷ 0.3 s) sideways
+  and by at most 1,000 a second forwards. Height is held automatically: the vertical speed is the difference from
+  3,100 (3,000 by default), limited to ±400.
+- **Boost (R1)**, at most every 0.5 s. The boost step (0 at rest) goes up by one, and the speed jumps at once to
+  that step's speed: 2,500, 3,500, 4,000, 4,500. The boost ends, step 0, 2 s after the last accepted press.
+  - With nothing on the cable a press is accepted only at step 0, so he gets 2,500 and no more.
+  - With a load, a press is accepted only once the last step has given a pull (below). So the step climbs 1, 2, 3,
+    4 over successive pulls made within 2 s of each other.
+  - If the chopper is moving backwards at the press, that is, has just turned round, the step becomes 1, the speed
+    0.3 × 2,500, and the next press is accepted at once.
+- **Lowering the cable (Cross)**, only when nothing is held and the hook is not already out. The hook leaves from
+  161 below the chopper, with 0.6 of the chopper's speed forwards and 4,800 downwards, and lives 1.5 s. It grabs
+  within 400 units: a guard (class 58) that still has health and is not already being carried off, or a tank's grip
+  point (92371). Alarm **68733** is set on the director script.
+- **How many pulls**: a guard needs 1; one of the heavier kind (script ID 391 = 1) needs **3**; a tank needs
+  **10**. The number left is shown on the screen above.
+- **The cable as a spring.** Let s be the distance of the chopper from the point straight above the held object
+  (measured along the line of sight to the camera). The chopper is pulled back toward it with an acceleration of
+  0.01625·s², at half strength when
+  it grabs, rising to full over half a second.
+- **A pull** counts when the chopper is boosting, s is **above 800**, and it has just reached the end of its swing
+  (it was moving away and now comes back). It takes off the **current boost step** (1 to 4), not 1.
+- **When none is left** the object is thrown up past the chopper, off to the side at 800 to 2,000, and a guard gets
+  the list that finishes him. Alarm **68740** is set; script 3132 counts it.
+- **Losing hold**: something solid between chopper and load that rises more than 800 above the load (looked at
+  every 0.1 s), or the load being gone. Alarm 68737.
+- **Health 15.** Every accepted hit takes its amount; while the short hurt clip plays no further hit counts. At 0
+  it explodes.
+#### 7.2.5 The flight model (fourth pass)
+
+Everything here is from the plane's own routines (`0x141058` to `0x1479A0`) [X], with the disc's option values [D].
+Angles in radians unless marked. A positive pitch is nose down, a positive heading is to the left, a positive bank
+rolls to the right.
+
+**The flight step** (`0x141870`), every physics step of dt seconds:
+
+1. The plane's **bank, pitch and heading** are read from its body as three separate angles.
+2. Each is moved toward its target, always the shorter way round. The turning speed is the full rate as long as the
+   target is far; within the last part of the way it falls evenly to 0, which takes 1 s.
+
+   | Angle | Option | Full rate, default | Slows down within |
+   |---|---:|---:|---|
+   | bank | 1695 | 2.0 a second | 1.0 |
+   | pitch | 1696 | 0.8 | 0.4 |
+   | heading | 1697 | 0.6 (two-player plane: 0.75) | 0.3 (0.375) |
+
+   The record is (full rate, slowest rate 0, slowing time 1 s); "within" is half the full rate times the slowing
+   time.
+3. The three angles are put together again. The plane's spin is set to exactly what brings it there in this step.
+4. The wanted velocity is the speed command along the **new** nose. The velocity changes toward it by at most
+   option 1690 = **10,000** a second each second. So a plane at 1,800 slides for a moment only; there is no lift,
+   no drag and no gravity.
+
+- **Braking tightens the turn**: while the player holds Square the heading's full rate is **1.5** times as large
+  (0.9). Cross has no such effect; at the higher speed the turn is simply wider.
+- The heading target is always the present heading plus the stick's share of 1694. At a full stick (0.6 in the
+  story, 0.45 for opponents) it is far enough off for the full rate, so the plane turns at 0.6 a second, 34°.
+- The pitch target is at most 15° (1693) away, which is inside the slowing part: a full stick pitches the plane at
+  about 0.65 a second, 37°.
+- The bank changes only the look, not the turn: bank and heading each follow the stick on their own.
+
+**Corrections to 7.2.1**:
+
+- What was read as a "gunner" (+0x4BC) is the two-player **override** pick-up: for **6 s** the plane that was hit
+  is steered with the right stick of the player who shot it. During that time its own Cross, Square and manoeuvres
+  do nothing.
+- What was read as a "take-off" (+0x2C8 to +0x2D4) is the clock of the **manoeuvres** below. There is no take-off.
+
+**Manoeuvres** (state +0x2B8; only for a plane flown by a player). A press counts for 0.25 s.
+
+| State | How | What it does |
+|---:|---|---|
+| 1, 2 | **Circle**, with the stick to the left (1) or right (2), or let go (a random side) | a full roll with a leap to that side |
+| 3 | **Circle** with the stick toward nose up | half a loop upwards, then half a roll: the plane flies back the way it came, higher |
+| 4 | **Circle** with the stick toward nose down | half a roll, then half a loop downwards: back the way it came, lower |
+| 5 | **Triangle** | a full loop |
+
+- After Circle the game watches the stick for up to **0.2 s**. A stick beyond 0.1 decides at once by its larger
+  direction. With no stick in that time the side is drawn, and the roll has no leap.
+- **The leap**: once, at the start, sideways and level, 2,353 × the stick's deflection (0 at 0.1, all of it at
+  0.8). At the end of the roll the velocity is set back to the speed command along the nose.
+- States 3 to 5 begin by levelling the wings (phase 0). Each phase turns about one axis. Its spin rises evenly to
+  the middle of the phase and falls evenly to 0, so that the angle comes out exactly:
+
+  | Phase | Turn | Time |
+  |---|---|---|
+  | level the wings | minus the present bank | 0.6 s × bank ÷ 65° |
+  | roll, states 1 and 2 | 2π | 0.85 s |
+  | half roll, states 3 and 4 | π: state 3 to the side the plane is banked to, state 4 to the side of the levelling | 0.64 s |
+  | half loop, states 3 and 4 | π, plus or minus the present pitch | 1.25 s for π |
+  | full loop, state 5 | 2π less the present pitch | 5.0 s for 2π |
+
+- During a manoeuvre the speed command is the cruise speed, the stick does nothing and the flight step rests. Guns
+  still fire.
+- **Handing back**: after 60 % of the half loop of state 4, and after 80 % of the full loop, the stick, Cross and
+  Square work again. The stick's share grows evenly from 0 to all by the end of the phase, and the flight step runs
+  again, with the pitch taken directly from the mix of manoeuvre and stick.
+- A manoeuvre gives no protection from shots [X, none is tested].
+
+**The edge of the sky** (options of the world):
+
+| Option | Meaning | Default | h_dogfight | m_ext |
+|---:|---|---:|---:|---:|
+| 991 | heights where a computer plane stops diving: wholly, begins to | 500, 3,000 | 1,600, 4,000 | 500, 1,000 |
+| 992 | heights where it stops climbing: begins to, wholly | 4,000, 5,000 | 4,500, 5,500 | 4,500, 8,000 |
+| 993 | radius for computer planes, radius for the player | 15,000, 18,000 | 16,000, 25,000 | 20,000, 35,000 |
+| 994 | ceiling for the player | 6,000 | 7,500 (15,000 in the two-player duel 3323) | 11,000 |
+
+- **Too far out, the player** (level distance from the world's origin): the plane goes to state 2 and the picture
+  fades out (option 1754). When it is dark the plane is put back: on the nearest point of the curve 1931 if the
+  world has one, else **1,000 inside** the radius at its own bearing and at the middle height. It then faces the
+  middle of the area (the origin, halfway between the first height of 992 and the second of 991). Meanwhile nothing
+  can hurt it.
+- **Too far out, a computer plane** (distance in all three directions): it steers for that same middle at the fast
+  speed until it is inside again.
+- **Too high**: an arrow (animation 1930) and a sound (option 1726, every 1 s) warn when the plane would be above
+  the ceiling within **3 s**. Above it the plane **stalls** (state 3):
+  1. speed 0, wings level, nose up 49° (0.7 × 70°), for 0.5 s or until it is so;
+  2. the stall clip 1722, or 1 s without one;
+  3. nose down 42° at the fast speed until it is below the ceiling. If that course would leave the radius within
+     2,000, it also turns round.
+
+  The stick does nothing in a stall.
+- Between a computer plane's two heights the steepest dive or climb allowed shrinks evenly from 70° to level.
+
+**Running into things** (`0x1451C8`):
+
+- A hit counts as **square** when the cosine between the nose and the surface is below −0.7, that is, within about
+  45°. A shallower touch only scrapes: sparks (option 1729), smoke and a rumble. A player's plane that a scrape has
+  slowed below **750** has crashed all the same.
+- **The player**, crash into the world: while option 1715 is true it costs option 1711 = **16** health; otherwise
+  the plane is destroyed. The dogfight tasks of h_dogfight and those of `m6_biplane` set 1715 to true when they
+  begin, unless their property 1854 is already true (task event 37 sets it).
+- With 1715 true and health left, the picture then fades (option 1714) and the plane is put back as when it is too
+  far out. Until then it cannot be hurt.
+- **An ordinary opponent** (1684 = 1) is destroyed by any touch. The **Baron's** plane (option 1752) loses 16 only,
+  and only by a square hit; it is then thrown back at 4,000 (option 1710) if it still touches, does not steer for
+  0.25 s (1709), and flies at **500** (1713) in the free direction nearest to its nose, until it is on course or 5
+  s have passed. A direction is free when nothing is within 1,500.
+- **Two planes**, in the story: the player loses option 1712 = **13**, an ordinary opponent is destroyed, the
+  Baron's loses nothing. In the two-player game the healthier plane is left with 1 health and the other is
+  destroyed; with equal health both are [I for the setting that tells the two apart, `0x0036DBE0` = 2]. A plane
+  whose shield (option 1769) is up takes nothing, and the one that touches it is destroyed.
+
+**The camera** (`0x147498`):
+
+- It sits at an offset in the plane's own axes (forward, left, up) that follows the stick. The values between are
+  mixed evenly:
+
+  | Stick | nose up | middle | nose down |
+  |---|---|---|---|
+  | left | −725, 225, 250 | −650, 375, 100 | −725, 225, −100 |
+  | middle | −800, 0, 400 | −650, 0, 220 | −800, 0, −300 |
+  | right | −725, −225, 250 | −650, −375, 100 | −725, −225, −100 |
+
+- Cross moves it 150 back, Square 200 forward (options 1718, 1719).
+- The offset is drawn to its place by a damped spring: acceleration = k × distance − c × speed, with k = 20 and c =
+  6 while the plane is near the middle of the picture (within 0.25), k = 8 and c = 4 when it is beyond 0.5.
+- It looks at the point as far ahead of the nose as a shot flies in 1 s (option 1703: 10,000), which is where the
+  shots meet. In states 3 to 5 it turns with the plane, until the stick is handed back; otherwise it stays upright.
 ### 7.3 Raft (83) and jolly boat (84)
 
 The jolly boat's function table reuses three of the raft's routines (`0x0020EDE0`, `0x0020F798`, `0x0020F7D8`) and
@@ -601,11 +884,12 @@ main state is at +0x1B0 and a sub-state at +0x1B8 [X].
   +4) times a throttle factor from `0x00219058`, or eased toward a target when +0x550 is set. In state 5 the speed
   eases to 0; state 7 fades the ship out (sunk). *Interpretation:* a bicycle-style model with +0x220 as the ship's
   length [I].
-- **Boarding** [X]: the ships form a list (head at `0x00479BEC`, next at +0x554). Another ship that is not sunk,
-  lies within +0x428 (default **20,000**; compared squared) and is closer than +0x42C (**7,500**) enables a
-  **Circle** press (within 0.1 s) that plays animation 891 on the ship's helper object (+0x430) [X; I for
-  "boarding"]. A press of any of Triangle, Cross, Square, L3 or R3 within 0.1 s (mask 0x6D0) while +0x448 is set
-  leaves the helm (state 3) [X; I for the meaning].
+- **Starting a battle and the chart** [X] (corrected in the fourth pass; this was read as "boarding" before): while
+  sailing freely, another ship within option 1992 can be challenged with **Circle**, and one within option 1993
+  starts
+  the battle by itself; the rules are in 7.5.3. A press of Triangle, Cross, Square, L3 or R3 (mask 0x6D0) while
+  +0x448 is set opens the **sea chart** (state 3): the picture at +0x448 is shown with the ship and up to three
+  waypoints on it, and a further press of any of these or of Circle closes it.
 - **Heading** [X]: `0x00219000` computes the ship's heading as atan2 of its forward axis, normalised to ±π.
 
 #### 7.5.2 Throttle, sailing records and the "gun" options (third pass)
@@ -631,30 +915,201 @@ it (1.55 at 90°), 1.3 running before it [I].
 
 - 1989 (four arguments) appends an entry (two objects and a value, 28 bytes) to list n (first argument; up to 6
   entries per list, lists of 168 bytes from +0x270). On the disc n = 1 with objects such as 44948 and 37194 [D].
-  What the lists drive is not traced.
+  They are the ship's **guns**: n is the side (0 left, 1 right), then come the gun, its muzzle and its machine
+  (7.5.3).
 - 2005 (one vector) appends a point (up to 8, from +0x470); the points are passed with the nearest object of a
   given class to a routine at `0x0014B590` [X]. Disc points include (−2,000, −750, −200) [D]. *Interpretation:*
   attachment or spawn points on the hull [I].
 
+#### 7.5.3 Ship battles (fourth pass)
+
+Everything here is from the ship's own routines (`0x2139D0` to `0x21A800`) [X], with the option values of the disc
+[D]. "Left" is the ship's +y side, list 0; "right" is list 1.
+
+**The fleet on the disc**
+
+| Ship | Hull per side | Guns per side | Lost guns (1983) | Reload, s | Sinks at |
+|---|---:|---:|---:|---|---|
+| Sly's, 44092 | 250 | 6 | 3 | 10 to 20 | either side at 0 |
+| Sly's, two-player | 400 | 6 | 3 | 10 to 20 | the same |
+| galleon 44989, kind 891 or 49766 | 100 | 5 | 3 | 10 to 20 | the same |
+| galleon 44989, kind 49762 | 200 | 5 | 3 | 10 to 20 | the same |
+| galleon 44989, kind 49763 | 150 | 5 | 3 | 8 to 16 | the same |
+| small galleon 56995 (the same kinds, without 49766) | as above | 6 | 4 | as above | the same |
+| LeFwee's, 62681 | 200 | 5 | 4 | 10 to 20 | the same |
+
+- The kind is property 1823. The enemy of 4016 is of kind 891, those of `m5_battle` of kind 49766. A galleon
+  without a kind draws one, with chances 5 : 2 : 3 for 891, 49762 and 49763.
+- The kind also sets the ship's **side** (property 1426): 891 is 2, 49762 is 3, 49763 is 4, 49766 is 5. Ships of
+  the same side do not aim at each other; ships of different kinds do.
+
+**Hull**
+
+- A ship has, for each side, a hull value, its maximum (option 1968) and a **gun value**. All start at the maximum.
+- When either hull value is 0 the ship is beaten, whatever the other one is.
+- Only hits from another ship count, or from something that belongs to a ship. Hits on the sails and masts are
+  passed on to the hull; a mast has no value of its own.
+
+**A hit by a cannonball**
+
+- A ball (24957, class 89) sets no damage of its own, so it does the projectile's default, **10**, kind `0x100`.
+- The side it takes is judged by the ball's **direction of flight** relative to the ship:
+  - within **15°** of the ship's long axis, from in front or from behind: **both** sides. A computer ship then
+    takes **three** times the damage on each side, the player's ship **twice**;
+  - otherwise the side the ball flies in from: once the damage, on that side only.
+- The same amount comes off the gun value of that side, or of both.
+- A ship of the computer hit by another ship of the computer takes a **quarter**, rounded down.
+- A hit that is not a projectile takes the side on which it lies and leaves the gun value alone.
+- So a galleon of 100 falls to **10** broadside hits on one side or to **4** raking ones, and Sly's ship to 25 or
+  13.
+
+**Guns lost.** Each time the gun value of a side changes, the number of broken guns on that side becomes the whole
+part of (share of the maximum that is lost) ÷ (half ÷ n), at most n; n is option 1983, and the half is option 1984,
+default 0.5. For Sly's ship: one gun for every **sixth** of the hull, three at half. Which gun breaks is random. If
+the value rises again guns come back.
+
+**Leaks on Sly's ship.** Each ball that hits it in battle opens a hole in the deck on the side of the last hit (a
+random side when it was both) [D].
+
+- While there is a hole the ship takes **1** damage every **0.2 s** on that side; the two-player ships **2**.
+- There is only one hole at a time: a new hit moves it. Swiping at it closes it. It counts swipes at least 0.25 s
+  apart.
+
+**When the hull is gone**
+
+- **The player's ship** sinks: state 7, result 2, task event 12.
+- **A computer ship** is put out of action, not sunk, when it is **the last opponent left** in the battle: state
+  **5**, mast down, both hull values 1, task event 15. For **3 s** nothing can hit it. After that any hit sinks it.
+- **Any other computer ship** sinks: state 7, result 2, task event 16.
+- An ordinary hit gives task event 15 for a computer ship and 10 for the player's.
+
+**Boarding.** Sly steps on the deck of a ship in state 5 (trigger 45030). Both ships go to state 6. Sly's ship is
+placed at one of eight points round the other, 2 of its lengths (4,000) away, the nearest that is in open water; if
+none is, 4 and then 8 lengths. Then the captain has to be beaten, and the crew gives up [D]. The ship then has
+result **3** and goes.
+
+**Results** (property 1784): 0 still in the battle, **1 got away**, 2 sunk, 3 boarded.
+
+**Got away.** A computer ship that is farther than **60,000** from Sly's ship at any moment while the battle runs
+gets result 1 and fades out. This is what "running away" means for the player: he has to stay within 60,000. Ships
+of side **5** (kind 49766, all of `m5_battle`) are left out of this rule and never get away.
+
+**Beginning and end of a battle**
+
+- A script starts a battle with the player's ship, a list of others, at most **5** ships in all, and a flag. Task
+  event 91.
+- **While sailing freely** (state 2) a ship starts one itself: at once within option 1993 of another ship
+  (**6,500** for Sly's), and with **Circle** within option 1992 (**17,000**), when the prompt is shown. All ships
+  in the camera's view join.
+- In both cases all ships that take part go to state 4, and **every other ship is hidden**.
+- The battle is over when no opponent has result 0: task event 92, then, after the result screens, **93**. With the
+  flag set the screens are left out and 93 comes at once. It comes even if all of them got away, so a task that
+  only waits for 93 has to look at the results, as 4016 does.
+- **Result screens**, one per opponent, 1 s each; then the player confirms. The coins are drawn from option 2008
+  for a sunk ship and from option 2009 for a boarded one:
+
+  | Kind | Sunk | Boarded |
+  |---|---|---|
+  | 891, 49766 | 100 to 200 | 200 to 400 |
+  | 49762 | 200 to 400 | 400 to 800 |
+  | 49763 | 150 to 300 | 300 to 600 |
+
+  A ship that got away gives nothing. The time on the screens is real time; the game is paused.
+- After a battle the player's ship is in state 2 again.
+
+**Broadside**
+
+- All guns of a side that are ready fire together. Sly fires by pressing **Circle** at any gun of that side (use
+  point 44938); the shot follows after the short move of the script, **0.25 s** [D].
+- The gun that was used fires first, the others follow in random order, **0.1 s** apart (option 1981).
+- **Reload** (option 1998): the first gun gets the longest time of the range, the last one the shortest, the others
+  evenly in between.
+- Guns are ready only in state 4 (and 1). Outside a battle they are put away.
+
+**Aim.** The player's broadside picks its target itself.
+
+- *Which.* Of the aim points (objects of ID 49761, one on each ship) that lie on that side and within **55°** of
+  square abeam, the one with the lowest sum of the angle off abeam and **1°** for every 1,000 of distance. An aim
+  point that is not on a ship counts 20° more. If there is none the guns fire straight out.
+- *Where.* Each gun aims at a different part of the target: the foremost gun at the end of the target that lies on
+  the same hand, the hindmost at the other, in proportion to the gun's place on its own ship.
+- *How far a gun turns.* **2°** one way and **8°** the other, depending on whether the target lies ahead or astern
+  (option 1987; 1° and 4° in two-player).
+- *Range* (option 1982): **40,000** for Sly's ship, **30,000** for the others. A target farther off is aimed at,
+  but the balls fall short at that range.
+- *Flight time* (option 1986): t = a + b × distance, in seconds. Sly's and LeFwee's ships: a **0.35**, b
+  **0.00005**; the galleons: **0.5** and **0.00006**. The ball falls at **8,000** a second squared, and its
+  starting velocity is the one that brings it to the aim point in exactly that time. The aim point is where the
+  target will be by then if it goes on moving and turning as it does.
+
+**How a computer ship fires.** In state 4, from **5 s** after the battle began, in every frame and for each side
+that has a gun ready: among the ships still in the battle that are on this side of it, in range, and not of its own
+side, it takes the nearest one that lies inside its field of fire, and gives a broadside. The field of fire is a
+narrow sector abeam: it is the area that guns along the whole hull can reach with a turn of 2°, plus the target's
+length at full range.
+
+**How a computer ship steers.** Its target is the nearest ship with a player that is not of its side. It has five
+modes:
+
+| Mode | What it does | Leaves it |
+|---:|---|---|
+| 0 | follows its patrol path (option 2007) | to 2 when a player's ship is closer than **that ship's** option 1992 |
+| 1 | goes to the nearest point of its path | to 0 when it is one ship length from it; to 2 as in 0 |
+| 2 | goes straight for the target, round obstacles | to 3 in a battle within **three quarters** of its range; to 1 without a target; to 4 outside its sea area |
+| 3 | keeps the target abeam: steers 90° to one side of it | to 2 beyond its range; to 4 outside its area; to 1 without a target |
+| 4 | comes back into its sea area (option 1977) | to 2 when inside |
+
+- *Which side in mode 3*: random at first and again after each broadside from that side; after **45 s** without one
+  it takes the other side.
+- *Keeping clear*: another computer ship pushes its wanted course away when the gap between the two is less than
+  about **three** ship lengths, the more the nearer it is. If the pushed course would leave the area it is bent
+  along the edge.
+- *Rudder*: it steers with the rudder toward the wanted heading by the error in heading, limited to the turn value
+  of 7.5.2. In mode 4 the limit and the easing are **5** times as large, in mode 0 **10** times; while it has to
+  avoid another ship they are 1.5 times or more, growing with the push.
+- *Speed*: as in 7.5.2. In mode 4 with a heading error of **90°** or more the factor is fixed at 0.5.
+- The galleons use a slower ladder while they are free: 0.3, 0.5, 0.6, 0.65, 0.7, 0.73, 0.75, 0.75, 0.725, 0.7,
+  0.675, 0.65, 0.65. In battle they use the one of 7.5.2. Sly's ship always has 0.6, 0.7, 0.8, 0.9, 1.1, 1.2, 1.55,
+  1.5, 1.45, 1.4, 1.35, 1.2, 1.2 [D].
+- *Turning* (all ships): the rate is speed × sin(rudder) ÷ length. In battle the speed in this formula is the
+  record's full speed, whatever the wind; while sailing freely it is that times the wind factor, but at most 1. The
+  wind angle is property 996 of the world; the scripts set it to π [D].
+
+**Flotsam in battle** (script 44232, treasure 44111) [D]. While Sly's ship is in battle a chest appears about every
+10 s, ahead of the ship within ±0.6 rad, at the first multiple of 5,000 (at most ten) that is out of the camera's
+view. If the ship is damaged it repairs, otherwise it gives coins.
+
+- **Repair**: a random 75 to 100 points. They first go to the weaker side until both are equal; the rest is halved.
+  The gun values rise by the same, so guns come back.
+- **Coins**: 5 to 10.
+
+**Two-player pick-ups.** The first shot of a ship in battle that hits a pick-up (57275) gives it one of five
+effects, dealt like cards: each comes once before any comes again. An effect replaces the one before.
+
+| Number | Effect | Lasts |
+|---:|---|---|
+| 62 | turns 1.75 times as fast | 60 s |
+| 63 | takes half damage | 60 s |
+| 64 | mends the weaker side by a fifth of its maximum | at once |
+| 65 | reload times 6 to 12 s (option 1999); running reloads are changed too | 60 s |
+| 66 | range 1.5 times | 60 s |
+
+**States** (+0x1B0): 0 and 1 set by scripts (1: guns ready, no steering), 2 sailing, 3 the sea chart is open, 4
+battle, 5 mast down, 6 boarding, 7 gone.
+
 ### 7.6 Still open after this pass
 
-- The biplane flight model, the raft and jolly-boat water model, the swimmer and the ships: their per-frame physics
-  are spread over many routines not traced here.
+- The raft and jolly-boat water model and the swimmer: their per-frame physics are spread over many routines not
+  traced here.
 - The meaning of most defaulted fields in 7.2 to 7.5.
-- Which job drives which machine and with which camera.
+- The camera of each machine in each job. (Which job drives which machine is in missions.md, job by job.)
 
 Still open after the second pass (7.0.1 to 7.5.1):
 
-- the biplane's computer-flight rules (modes 1 and 2), its speed-ramp formula in detail, and what R1's shots do;
 - what the swimmer's direction records move (stroke, roll or dodge) and the meaning of states 3 to 5;
-- the ship's throttle-factor inputs, what leaving the helm and boarding lead to, and the ships' guns (options
-  1954 to 1961, 1989, 2005);
-- whether the raft's one-physics-step stroke acceleration is meant as an impulse of 6,000 × step [I];
-- which job drives which machine.
+- whether the raft's one-physics-step stroke acceleration is meant as an impulse of 6,000 × step [I].
 
 Still open after the third pass (7.2.2, 7.4.2, 7.5.2):
 
-- the damage of the biplane shots (a property of the projectile templates);
-- what the ship's list option 1989 and point option 2005 drive, the distance (+0x8) and factor (+0x28) of the
-  sailing records, and where the world wind angle is set;
+- what the ship's point option 2005 drives, and the distance (+0x8) of the sailing records;
 - the clear-spot rule of the swimmer's state 3 in detail.

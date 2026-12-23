@@ -13,9 +13,11 @@ sources:
       class-40 and class-39 point with its options and name; the job, task and command-script references to exits and
       points; the executable's world, episode and first-world tables, the option-table entries 834 to 848, the exit
       start-up code at 0x27FAC8, the episode start code at 0x289198, the callers of the load request at 0x289070, the
-      reload code at 0x1855F0 and the wipe-pair table at 0x3297A0 [X]
+      reload code at 0x1855F0 and the wipe-pair table at 0x3297A0; the episode menu's start at 0x17AFF0 and entry test at
+      0x17C1C0, the completion test at 0x25E4A0, the load of a saved game at 0x18AB08 and the tables at 0x344DE0 and
+      0x349B20 [X]
   - kind: reference-project
-    what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/transition.cpp, frontend.cpp, game/scptrun3.cpp, game/task3.cpp, game/sly3.h, game/gen
+    what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/transition.cpp, frontend.cpp, epmenu3.cpp, game/scptrun3.cpp, game/task3.cpp, game/sly3.h, game/gen
     used_for: >-
       the exit state machine and what firing does, the arrival-point options' effects, boot, the wipe sequence and
       the wipe-pair shuffle; the Sly 2 to Sly 3 class and option correspondence (rows scored 80 or more); marked [R]
@@ -67,14 +69,66 @@ classes, options, tables and data, and the places where behaviour differs. World
      (`c_intro`) instead.
   3. Episode 7 (pirates): if `t5_treasure_complete` / `is_complete` is set and `t5_heist_complete` / `is_complete`
      is not, the world is 32 (`p_at_sea`) instead.
-  4. Episode 1 (the menus): unless a test on the save succeeds (routine `0x0025E4A0`; *interpretation:* "the opening
-     has been played" [I]), world 35 (`m_ext`) is loaded and task 1798 is started there.
+  4. Episode 1 (the menus): unless the prologue is complete (`m0_jbintro` / `is_complete`, tested by `0x0025E4A0`; 3a), world 35 (`m_ext`) is loaded and task 1798 is started there.
   5. Episode 8 reads the saved forced checkpoint (`oidCheckpointForce`, a task ID, and `widCheckpointForce`, its
      world; [saving.md](saving.md) 3). With no task saved (0 or −1) it starts task 1841; otherwise it starts the
      saved task in the saved world.
   6. If no task was chosen, the world is loaded at point **424**, with no wipe; otherwise the chosen task is started,
      which loads its world (Sly 2 [missions.md](../sly2/missions.md) 5).
-- The episode menu itself (screen objects of `dvd_menu`) is described with the user interface.
+- The episode menu itself (screen objects of `dvd_menu`) is described with the user interface; what it decides is in 3a.
+
+### 3a. From one episode to the next [X] [D]
+
+**An episode is complete** when every job in the executable's list for it has `is_complete` set (`0x0025E4A0`; lists at
+`0x00349B20`, 9 pairs of count and names; the names are in [saving.md](saving.md) 3). Only jobs count, not tasks,
+`episodeBest` or `episodeCurrent`.
+
+**End of episode 3 (Venice) into episode 4 (Outback)**, step by step:
+
+1. Task 1819 `t1_heist_complete` is closed; job 2419 `m1_heist` completes and `m1_heist/is_complete` is set. That
+   was the ninth and last job of the list, so the episode is now complete.
+2. The job's end exit (1381) is **2052**: movie `0x135`, then world 0 (`dvd_menu`).
+3. Loading `dvd_menu` writes `episodeCurrent` = 1; `episodeBest` stays 3.
+4. The episode menu starts (`0x0017AFF0`). It finds the **last open episode**: from 8 downwards, the first whose
+   `episode/<name>/dt` is not 0 **or** whose previous episode is complete. That is now 4, and the wheel starts on it.
+   (A different start position is used only after a movie or list chosen in the menu, or after leaving an episode through
+   the pause menu: it is kept at game record +0x1488 to +0x1494, all −1 here.)
+5. The menu saves the game as it opens [R].
+6. The player opens the Outback's page and takes its first entry (start or continue). If the episode's `dt` is **0**,
+   its **intro movie** is queued first (table below), then the start routine of section 3 runs.
+7. World 8 (`o_ext`) loads at point 424. Its first task, **2555** `t2_intro`, has no prerequisite, so it is available
+   at once and its module starts the opening script 2556. That leads to 2574 (in the safe house), 2576 (outside) and
+   the first job, 2577 `m2_recon` ([missions.md](missions.md) 9).
+
+The other episodes follow the same steps. Nothing is copied from one episode to the next: the new episode's world
+starts with all its own tasks untouched, and only the items carry over.
+
+| Episode | First world | Intro movie (first start only) | First task | First job |
+|---|---|---|---:|---|
+| 1 prologue | 35 `m_ext`, task 1798 | — (`0x14E` plays at its end) | 1798 | 1797 `m0_jbintro` |
+| 2 training | 2 `i_trainer` | — | 4573 | 4577 `m0_navigate`, 4596 `m0_climb` |
+| 3 Venice | 3 `v_ext` | `0x134` | 2064 | 2085 `m1_recon` |
+| 4 Outback | 8 `o_ext` | `0x139` | 2555 | 2577 `m2_recon` |
+| 5 Holland | 15 `h_ext` | `0x13E` | 2976 | 2983 `m3_roster` (starts in 16 `h_hotel`) |
+| 6 China | 24 `c_intro` until `t4_recon_complete`, then 23 `c_ext` | `0x144` | 3380 | 3381 `m4_recon` |
+| 7 pirates | 31 `p_ext` | `0x14A` | 3844 | 3848 `m5_recon` |
+| 8 Kaine Island | 35 `m_ext`, task 1841 or the forced checkpoint | `0x14C` | 1841 | 4327 `m6_freesly` |
+
+Movies: 9 pointers at `0x00344DE0` into the movie table ([disc.md](disc.md) 5.2) [X].
+
+**Rules of the menu** [X]:
+
+- Episodes 1 and 8 cannot be started again once complete (`0x0017C1C0`). The others can always be started if open.
+- The training world has no page: choosing it starts it [R].
+- A value at `0x003448E0`, 0 on the disc, opens every episode when it is not 0 (a development switch).
+
+**Loading a saved game** (`0x0018AB08`): the episode is `episodeCurrent`, or 1 if that is 0. If that episode is
+complete, `dvd_menu` is loaded at 424; otherwise the start routine of section 3 runs for it. So a game saved in the
+middle of an episode resumes at the episode's first world, and one saved in the menu (1) resumes in the menu.
+
+*For a route that starts at a chosen episode* [I, from the above]: set the `is_complete` flags and items of
+[saving.md](saving.md) 3 for all earlier episodes, leave the chosen episode's own values at 0, and run the start
+routine for it. The movie of step 6 is independent of the start and can be left out.
 
 ## 4. Exits (class 24)
 

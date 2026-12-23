@@ -8,7 +8,9 @@ sources:
     what: >-
       Sly 3 USA (SCUS-97464), all 39 worlds walked; executable SCUS_974.64 SHA-256
       ce817858306efd711f08bbc14f393455280119cb00b894bdc9fb1fa47bcbb338
-    used_for: where guard-family templates sit and their option values (every record, every depth); the pocket tables at the addresses given
+    used_for: where guard-family templates sit and their option values (every record, every depth); the pocket tables at the addresses given;
+      the hit routine at 0x251C08, the ridden-guard code at 0x1F5AE0 to 0x1F6494 and 0x257D78, and the dodge-deck
+      code at 0x257A70 to 0x257CB0, the jump to a caught target at 0x1B9020 to 0x1BD6C8 [X]
   - kind: reference-project
     what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/guard.cpp, guard3.cpp, guardstart.cpp, detect.cpp, ainoise.cpp, aipursuit.cpp, aihit.cpp, pocket.cpp and game/gen (class and option correspondence tables)
     used_for: >-
@@ -113,7 +115,7 @@ Meanings that the values confirm [D] [I]:
 - **267** is the animation table (Sly 2 243); 268, 270 and 271 are the other animation entries (244, 247, 248) [R],
   and 269 has the same list shape, probably Sly 2's 246 [I].
 - 35 = gravity (0, 0, −3000) on 55 templates, as Sly 2's boar and pelican guards. [D]
-- 372, 367, 368, 376 to 379, 948: new options without a Sly 2 counterpart; meanings open.
+- 372 is the dodge deck (4c). 367, 368, 376 to 379, 948: new options without a Sly 2 counterpart; meanings open.
 
 ## 3. Pockets [X]
 
@@ -228,6 +230,185 @@ rather than a timer or a flag:
 - A port must run the clip's kind-8 event on the guard's own instance. A guard that stays in the world after its
   knock-out keeps triggers such as v_gauntlet's 139753 occupied (missions.md 4.1a, lasers 2).
 
+## 4c. The guard hit routine, its masks and the dodge decks [X]
+
+One routine, `0x00251C08`, receives a hit for all of the guard family (classes 58 to 67). It gets the hit record of class 196: kind (+0x20), amount (+0x24), reaction bits (+0x50, script ID 1495).
+
+**Reaction bits**, set from the target's option 53 for the kind before the routine runs, or by a script on event 12:
+
+| Bit | Reaction |
+|---|---|
+| 2 | special kinds only (sleep, launch and similar) |
+| 4 | small hit: the clip of option 277 plays over the current action; task event 15 is broadcast |
+| 8 | the ordinary reaction (state 5); its job broadcasts task event 15 as it starts (`0x0016D058`) |
+| `0x20` | the big reaction (state 6); its job broadcasts 15 as it starts (`0x0016D0E0`) |
+| `0x10` | defeat (state 7); its job broadcasts 16 (`0x00232C38`) |
+
+**Order of the tests:**
+
+1. No bit of `0x3E` set: ignored. Also ignored: a hit while the guard is carried or busy (+0x35C, +0x180, state 59),
+   and a class-89 body that the guard itself fired.
+2. The state masks, below.
+3. With script ID 481 (+0x4C8) true, kinds `0x2000` and `0x4000` go to a separate reaction.
+4. With script ID **389** (+0x2C4) true, the **amount becomes 0**. The reaction still happens.
+5. Special kinds: `0x80000` lowers a separate counter (+0x1028; the sleep dart [I from the reference's older build]);
+   `0x200000` with bit 2 lowers health but never below 5 and launches the guard; `0x400000` and `0x800000` set
+   guard modes 14 and 12.
+6. Health (940) falls by the amount. At 0 or less the reaction is defeat. Otherwise the strongest bit left decides:
+   `0x20`, then 8, then 4. A direction test can raise a hit to `0x20`, and a guard with no clip for the big reaction
+   falls back to 8.
+
+The adaptive difficulty value ([saving.md](saving.md) 3) plays no part in the damage.
+
+**State masks.** While a guard is already reacting, a hit is swallowed unless its kind shares a bit with the mask of
+that state:
+
+| Guard state | Field | Option (script ID) | Default | Kinds let through by the default |
+|---|---|---|---|---|
+| 5, ordinary reaction | +0x370 | 272 (399) | `0x0020F800` | `0x200000` and `0x800` to `0x8000` |
+| 6, big reaction | +0x374 | 273 (400) | `0x0229FF7E` | everything except `0x1`, `0x80`, `0x20000`, `0x40000`, `0x100000`, `0x400000`, `0x800000`, `0x1000000` |
+| 7, defeated | +0x378 | 274 (401) | `0x0000F800` | `0x800` to `0x8000` |
+
+- In states 5 and 7 a second hit is also swallowed when the hit that started the reaction already matched the mask:
+  one follow-up per reaction.
+- State 5's mask is skipped for a hit with bit `0x10`. All three are skipped for a hit from a class-85 or class-86
+  character.
+- On the disc only option 272 is ever set, twice, to 6144 (`0x1800`); 273 and 274 never are [D]. Every other guard
+  has the defaults, which the start-up code around `0x002508F8` writes.
+
+**Dodge decks (option 372, script ID 499).** This settles the open option 372.
+
+- Arguments: attack index (0 or 1), two weights at difficulty 0, two weights at difficulty 1, and a mask of kinds.
+  A guard keeps up to 8 decks (+0x11E8).
+- The weights are blended by the adaptive difficulty value, and fill a shuffled 32-card deck (`0x00257B80`);
+  `0x00257CB0` deals the next card. A card is 0 (do nothing) or 1 (dodge).
+- A card is dealt when an attack's warning trigger gains a guard (`0x0027F6A0`, `0x00257A70`), unless the guard is in
+  state 5, 6, 7 or 35. Card 1 sends AI message 19. *Interpretation:* message 19 is the dodge; the boss's effect
+  `xps_lion_dodge` supports it [I].
+- The common value (3, 1), (1, 1) means a 25 % chance rising to 50 % with difficulty. The Venice boss uses (1, 0) in
+  the tar, never dodging, and (0, 1) outside it, always dodging ([missions.md](missions.md) 4.1a).
+
+## 4d. A guard the Guru rides [X]
+
+A ridden guard is in guard state **65**. The job for it (`0x001F5AE0` to `0x001F6494`) starts with task event 26 and
+ends with task event 27. Its input comes from the rider's pad; buttons are tested with a repeat time of 0.15 s.
+
+**Kinds of mount** (option 368, script ID 495, +0x11CC) [D for the values]: 0 for nearly every guard and swarmer,
+**1** for the wolf (`npc_wolf`), **3** for the shark (`npc_mutant_shark`). No template uses 2.
+
+| Input | Effect |
+|---|---|
+| left stick | the guard turns towards the stick's direction, seen from the camera (`0x00257D78`). Centred: he keeps his heading |
+| nothing | **he runs on all the time.** Only a kind-2 mount would stop when the stick is centred |
+| Triangle (`0x10`) | the Guru gets off. Not on a kind-1 mount: **the wolf cannot be left** |
+| Cross (`0x40`) | the guard jumps, if he has an animation for state 65 with state 21 and has stood on something within the last 0.1 s [I for the ground test] |
+| Square (`0x80`) | the guard makes the attack named by option 369 (script ID 496), if it is set and he is not attacking already |
+
+- The kind-3 mount steers by rate: the stick's sideways part sets a turning speed.
+- A bounce pad (event 8) throws the mounted guard as it throws a player.
+- **Running into a wall hurts him** (`0x001F6300`). It counts when a surface he touches is steep (the height part
+  of its normal is at most 0.7) and he faces it nearly head-on: the cosine between his heading and the normal is
+  below −0.7 − 0.2 × f, kept within −0.9 to −0.7, where f is the adaptive difficulty value ([saving.md](saving.md)
+  3). He then takes a hit of kind `0x200` with amount **10** from himself (`0x001F60E8`).
+- When the rider is gone he runs on in state 65 until something ends it. So a test for state 65 is also true for a
+  guard who has just been left [I].
+
+### 4d.1 Getting on
+
+**There is no fixed distance or angle.** The Guru jumps, and while he is in the air a press of **Circle** (`0x20`)
+looks for a mount point he can reach by a smooth curve. The rule is the general one of
+[interactables.md](interactables.md) 5b; this is what it means for him.
+
+- **What he can catch** [X]: only mount points (his mask is `0x3080`, his user bit 8).
+- **A mount point** is an object of class **122** inside the guard's template, nearly always with ID **24818** [D].
+  A creature without one cannot be ridden. The guard may be awake, alerted or unaware: no state is tested. It must
+  not have a rider already.
+
+  | Creature | Mount point in its frame | Creature | Mount point in its frame |
+  |---|---|---|---|
+  | wolf | −81, −42, 7 | doberman | 39, 1, 52 |
+  | kangaroo | −55, 0, −72 | hound | −24, 0, 48 |
+  | shark | 11, 3, 54 | ram | 62, 53, −20 |
+  | tiger | 17, −56, 10 | elephant | −29, 1, −87 |
+  | dingo | −35, 1, −91 | gator-crab | −37, 6, −83 |
+
+  The positions are in the frame of the part they hang on. The small swarmers (rabbit, monkey, pig, squat, ecto,
+  endo) and the hopping vampire have one too [D].
+- **Circle must be pressed in the air**, on that very frame: an earlier press is not remembered. A press that finds
+  nothing does nothing, so he may press again in the same jump.
+- **How far he reaches** follows from the cost rule. For a guard standing still, with T the flight time
+  ([interactables.md](interactables.md) 5b), he reaches a horizontal distance of:
+  - (2,500 × T) ÷ 6, if he has no horizontal speed;
+  - (2,500 + 3 × v) × T ÷ 6, if he moves straight at the mount point with speed v.
+
+  Worked out from the rule for v = 515, by the angle between his movement and the direction to the mount point [I]:
+
+  | Moment of the press (mount point below him, his vertical speed) | T | No speed | 0° | 45° | 90° | 135° | 180° |
+  |---|---:|---:|---:|---:|---:|---:|---:|
+  | just after take-off (0, 989) | 0.869 | 362 | 586 | 476 | 278 | 166 | 138 |
+  | rising (150, 560) | 0.784 | 326 | 528 | 429 | 251 | 150 | 124 |
+  | at the top (215, 0) | 0.840 | 350 | 566 | 460 | 269 | 161 | 133 |
+  | falling (150, −544) | 0.597 | 248 | 402 | 327 | 191 | 114 | 95 |
+  | about to land (0, −989) | 0.181 | 75 | 121 | 98 | 57 | 34 | 28 |
+
+  A guard walking towards him is caught from farther, one walking away from nearer. A build may use the table as a
+  check, not as the rule.
+- **On arrival**, when T is over, he sits on the mount point and task event 26 follows (state 65 above) [X].
+- **From guard to guard.** Triangle gets him off with an ordinary jump (`0x0022D318`), so Circle in that jump takes
+  him to the next guard. Circle does nothing while he rides.
+
+## 4e. Pools: who owns a guard copy, and when it is free [X] [D]
+
+A guard group is a **pool**: a group with N instances gives N rows (five for the dingoes, group 46470, and three for
+the kangaroos, group 119107, in `o_ext`). A placement (class 8) owns a row only while it holds it.
+
+**How free a row is** (`0x001FB620`), from least to most:
+
+| Score | The row |
+|---:|---|
+| 0 | is locked (method 1209) |
+| 1 | is in the world, with its root in the running update list |
+| 2 | is in the world, but not in that list |
+| 3 | has all its objects out of the world |
+| 4 | belongs to no placement |
+
+- A request always takes the row with the highest score (`0x001FBA28`).
+- **825** (a spawn, `0x001FBE30`) needs a score of at least **2**. If there is none it returns nothing.
+  It also returns nothing unless the group has exactly one root object. On equal scores the last row examined wins.
+- **1207** (`0x001FBF08`) returns the placement's current copy if it has one. Otherwise a score of **1** is enough, so
+  it can take a visible, unlocked guard away from another placement.
+- A row that is taken from another placement is first detached from it (`0x001FB710`).
+- A placement of mode 1 that already has a row uses only that row again, and only from score 3 up.
+- **1211** (`0x001FC0E0`) gives the row back: the copy leaves the world and the row scores 4. 1210 only unlocks.
+- A guard that is knocked out and has left the world (4b) scores 3. **He is free without any call.**
+
+**The hub spawners** (class 141). Objects **46466** and **15726** in `o_ext` are spawners, not placements:
+
+| Option | Meaning | 46466 | 15726 |
+|---:|---|---|---|
+| 1499 | guards at once | 2 | 3 |
+| 1500 | the placements it takes them from | 133596 (dingo) | 119107 (kangaroo), 122885 (dingo) |
+| 1504 | range | 5,000 | 4,000 |
+| 1497, 1498 | where they appear (paths, points) | | |
+
+- It gives new guards one at a time, at least 1 s apart (`0x001992D8`).
+- It lets a guard go when he is out of the world, when his route object is, or when he has not been relevant for 8 s
+  (`0x001995B8`). A guard who dies frees his slot (`0x00199F80`).
+- It lets **all** of them go while the player's current object is a safe house (class 69).
+- **When the spawner itself leaves the world it lets every guard go** (`0x0019A030` → `0x00199118`): each copy is
+  removed from the world and its row given back (`0x001FC118`, `0x001FC0E0`). So the rows score 4 at once.
+
+**So in `m2_feed_croc`** (missions.md 9.9) the job's module calls method **42** (remove) on 46466, 15726, 46839 and
+120937 when the job starts. That empties both pools, and generator 120977 can take the copies through its placements
+135810 to 135818. When the job stops, method 41 puts the spawners back and they fill up again. A port that only
+stops the spawners' updates, or only hides the guards without giving the rows back, leaves the generator with
+nothing. [D for the calls; I for the link from method 42 to the spawner's own leave-world code, which was not followed
+through every step or checked in play]
+
+- Every 1983 seconds the generator counts its members that are in the world and not in state 7. If there are fewer
+  than 1981 it goes round its placements with 825 until one gives a copy.
+- Not examined: the mode-1 placements of the same groups (120941, 120942, 120982, 120201 to 120208).
+
 ## 5. Test vectors [D]
 
 - 65 class-58 records in 28 worlds; v_ext holds four templates (`doberman_guard`, `endo_swarmer`, `ecto_swarmer`,
@@ -237,7 +418,7 @@ rather than a timer or a flag:
 
 ## 6. Open questions
 
-1. The meanings of the new options (372, 367, 368, 376 to 379, 948) and the roles of 264 and 255.
+1. The meanings of the new options (367, 376 to 379, 948) and the roles of 264 and 255.
 2. The noise templates' class, fixed IDs and constants in Sly 3.
 3. Which pocket record each world uses.
 4. Every [R] rule needs checking in the running game.

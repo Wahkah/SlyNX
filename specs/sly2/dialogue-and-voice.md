@@ -54,7 +54,7 @@ sources:
     what: sly2-decomp @ 33e2bab9 (sequence record start, record-done test, signal set routines)
     used_for: what the record fields hold (section 2.1) [R]
 reviewed_by: pending
-date: 2026-11-21
+date: 2026-12-22
 ---
 
 # Sly 2 dialogue, subtitles and voice
@@ -134,6 +134,8 @@ A port should therefore start a sequence from these hooks rather than offering a
 (by far the most), trigger volumes, interaction spots and animation events.
 
 ## 3. Dialogue commands
+
+The full list of sequence commands, not only those for talk, is in [sequence-commands.md](sequence-commands.md).
 
 Each command is a stream option with a typed argument list ([object-stream.md](object-stream.md) 1). The option's
 40-byte entry in the executable's option table (virtual address `0x002AC880`, entry = 0x2AC880 + 40 × ID) holds, at

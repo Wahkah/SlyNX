@@ -70,6 +70,23 @@ each episode's own screens.
 | 1237 to 1241 | 1143 to 1147 | 16-bit at +0x120 … +0x130 | string IDs 5363 to 5367, on 1039 | the camera screen's five messages [I] |
 | 1242, 1243 | 1150, 1151 | method, one argument | object IDs | open |
 
+**Methods 1217 to 1235 on a screen** (classes 158 to 167) [X]. "Part" is the ID of a labelled piece of the screen's
+animation (field +0x10 of a label record); the ID **891** stands for the screen's first element. A part ID that the
+screen does not have does nothing.
+
+| Option | Script ID | Arguments | What it does |
+|---:|---:|---|---|
+| 1217 | 1151 | part | **plays the part**: its element goes to that label (`0x00262450`) |
+| **1218** | 272 | part | **takes the part back**: the element that has it goes to its first label, or to no label if it has nothing to play there (`0x00262280`) |
+| **1219** | 1152 | value, maximum, part | **sets how full a bar is**: moves the part's animation to value ÷ maximum, limited to 0 … 1 (`0x00261528`) |
+| 1220 | 1153 | fraction, part | the same with the fraction given directly [I from its calls on the disc; its routine was not read] |
+| **1224** | 1157 | part | asks **whether the part is still playing**; false too while the screen is not shown (`0x00260758`) |
+| **1235** | 1168 | a matrix | **places the whole screen**: a 2 × 2 matrix and an offset in canvas units, replacing the previous one (`0x00262708`) |
+
+- Disc examples: 1219 with (balls left, balls in all, 970); 1235 with the matrix 1 0 0, 0 1 0, 450 350 1, which moves
+  the screen by (450, 350) without turning or scaling it [D].
+- Not read: 1215, 1216 (no argument, script IDs 1149 and 1150), 1221 to 1223 (1154 to 1156).
+
 ## 2. Streamed screens [D]
 
 Six objects per world (234 bodies) end in a file record instead of their element data: 1056, 1062, 1063, 1064,

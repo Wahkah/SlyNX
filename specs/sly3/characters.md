@@ -113,8 +113,8 @@ The game does **not** start a character at its own record's transform, except as
    usually its group's local origin. That is why loading v_apt with the default point leaves the crew at their
    local origins: in the game that load never happens without a named point. A port that loads a world directly
    should name one of the world's checkpoints (the first, or the one its exits use).
-4. **The current player** is chosen when none is current: the progress value "current player object" if set (the
-   save keeps it), otherwise Sly, then Bentley, then Murray (the first of those present). It is enabled and placed
+4. **The current player** is chosen when none is current: the game state's "current player object" if set (kept across
+   world loads but **not in the save**, [saving.md](saving.md) 3 [X]), otherwise Sly, then Bentley, then Murray (the first of those present). It is enabled and placed
    at the checkpoint's position and orientation, unless the checkpoint's own pair list places that character at
    another object. Every other playable character that is not enabled is removed from the world. [R]
 5. A checkpoint's arrival handler (a script) may then hand control to another object: at a hub's default point the
@@ -291,7 +291,7 @@ listed.
 ## 6. Switching and when recruits are played [R] [O]
 
 - **In a hub** the player picks one of the core three at the safe house (class 69: present in v_ext, o_ext, h_ext,
-  c_ext, p_ext, p_at_sea); the choice is the "current player" progress value, saved and restored (section 2). [R]
+  c_ext, p_ext, p_at_sea); the choice is kept in the game state across world loads, but not in the save (section 2). [X]
   [O]
 - **No free switching in a hub** [X, partial]. No gameplay code tests a d-pad button through the game's button
   test (`0x001A7A80`): no call passes a d-pad mask (`0x1000`, `0x2000`, `0x4000`, `0x8000`). The places that hand

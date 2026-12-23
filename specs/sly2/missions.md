@@ -77,8 +77,16 @@ sources:
   - kind: reference-project
     what: SafeHouse @ c70803ce, Sly2-Release/binoc.cpp, photo.cpp (window and prompt states)
     used_for: section 4.3, which state change raises which event [R]
+  - kind: disc
+    what: >-
+      SCUS-97316 row 10 (2026-12-22): job `m2_boardroom_brawl` with tasks 1588 to 1591, 2022, 2024 and 2032 and their
+      modules, packages `i_table_basement` and `i_palace_basement_brawl`, sequences 2023 to 2033, volume 106922
+    used_for: section 4.4 [D]
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/task.cpp, trigger.cpp, scpt.cpp
+    used_for: section 4.4, what options 1271 and 1272 do, when volumes and crawl spaces raise events [R]
 reviewed_by: pending
-date: 2026-11-28
+date: 2026-12-22
 ---
 
 # Sly 2 jobs and tasks
@@ -894,6 +902,69 @@ list 123907, and Sly must keep up.
     more than you do! Try following her instead."
 - So the player must stay inside her detector's volumes (close behind her), never stay out of range longer than the
   wait, and never hit her.
+
+### 4.4 Episode 2, `m2_boardroom_brawl` in the basement (row 10): the code, the lever and the fight (added 2026-12-22) [D unless marked]
+
+**The code is under a table. Sly finds it by crawling under it** (tasks 2022 and 1589).
+
+- Package `i_palace_basement_brawl` places the table package `i_table_basement` four times: **108360** at (2350, 1655,
+  71), 108362 at (1378, 1492, 71), 108364 at (−200, 1287, 176) and 108366 at (−97, −1268, 173). The table is prop
+  91471 (class 98).
+- Each table has a **crawl space** (class 27) on each of its four sides: 20079, 20081, 20083 and 20085, at
+  (−310, −59, 46), (362, −53, 49), (0, −235, 46) and (0, 119, 46) from the table. The player starts the crawl with
+  Circle within 250 units ([interactables.md](interactables.md) 9) [R].
+- **That is what calls the table's property 1800.** Each crawl space has a small module of its own (modules 1–4 of
+  `i_table_basement`): on event 5 (crawl started) it calls property 1800 of its parent, the table; on event 6 (crawl
+  over) it calls 1801.
+- **1800** asks the table's task (property 1799) for state 5 and then for state 4, and notes that somebody is under
+  the table. Only 108360 has a task there: **1589**. The other three have −1 and ask for nothing. State 5 followed by
+  4 makes 1589 current again even when it was current or done, so the code scene can be replayed by crawling under
+  the table again [I].
+- The other three tables answer the first crawl with a line instead, while 1589 isn't done: 108362 plays line 1549,
+  108364 line 1547, 108366 starts sequence 108358.
+- From 2.0 s after a crawl starts, and until it ends, a hit on the table with contact kind 256 (a thrown object [I])
+  explodes it (group 26663) and removes it.
+- **1589** becoming current starts sequence 2023 (hint 884, "Walk up to the laser door and press O to enter the code",
+  lines 1551 and 1552) and asks itself for state 2 with no delay. So it is done as soon as Sly is under the table.
+- **2022** (`find_code`) has no module and nothing on the disc asks it for state 2. It carries option 1271, so it counts as
+  finished for its follower as soon as it is available, and it is raised to done when 1589 is done [R]. Nothing has
+  to complete it.
+
+**From the code to the fight:**
+
+| Task | What the player does | How it ends |
+|---:|---|---|
+| 1588 (checkpoint 106893) | arrives in the basement | asks itself for state 2 on becoming current; hint 881 "Disable the blue laser door after finding the access code under one of the tables." |
+| 2024 | presses Circle at the laser door's spot 106897 (class 35, radius 220, at (−471, −194, 469)) | the spot asks for state 4 (hint 882 if the task is still locked); 2024 starts sequence 2025 (Sly types at keypad 76749), whose last commands ask for 5 and then 2 |
+| 1590 | presses Circle at the lever's spot 106904 (radius 100, at (3031, 479, 218)) | the spot asks for state 4; 1590 removes the class-57 creatures and starts sequence 2026, which sets 1590 to 2 and runs 2027 (Bentley and Murray walk in); 2027's last command asks **1591 for state 4** |
+
+**What completes 1591 (`t2_boardroom_brawl_battle`): the last command of sequence 2028.** 1591 starts 2028 when it
+becomes current. 2028 runs the whole fight:
+
+1. It places everybody and starts sequence 2029: Bentley walks to the computer 106738. 2029's end sends signal
+   **106747** to 2028; its start takes the signal back. So 106747 means "Bentley is at the computer".
+2. Once he is there, the job's property 1826 begins the fight: Sly, Murray and Bentley get full health, **Murray
+   becomes the player**, Bentley's health bar (screen 2031) appears and creatures start to come. Every 2 s, if fewer
+   than **4** are alive, one more is made, from the two placements of the current pair in turn. They go for Murray, Bentley and Sly.
+3. Six pairs of placements follow one another. 106722 and 106724 are `npc_swarmer_goat`; 106723 and
+   106725 are `npc_swarmer_monkey`: (106722, 106722), (106722, 106723), (106724, 106723), (106724, 106725),
+   (106723, 106725), (106725, 106725). Each stage takes about 20 s with Sly beside Murray, a line, then 3 s with Sly
+   beside Bentley, and then needs signal 106747. At each change the computer's work point moves between 106743 and
+   106744, and Bentley walks over (2029 again).
+4. After the last pair no more creatures come. 2028 then waits for signal **106928** and for 106747.
+   106928 is sent by volume 106922 (class 24, tracking class-57 creatures) when none is left inside it. So **every
+   remaining creature must be killed**, and Bentley must be back at the computer.
+5. Sly becomes the player again, the health bar goes, and 2028 asks 1591 for state 2.
+
+- **Bentley being hit** (task event 15): the bar is updated and, if he has health left, 2029 starts again, so he has
+  to walk back. That takes 106747 away and can hold up a stage.
+- **Losing** (task event 16): if it was Bentley, screen 1973 shows reason 901 and a failure is counted (script ID
+  1067); if it was the player, the job restarts (1068). Task event 29 stops the spawning and 2028.
+- 2032 (option 1272) follows and sequence 2033 completes it.
+
+**To build:** crawl spaces that raise events 5 and 6 on their own module; spots with option 1076; the spawn loop with
+its limit of 4; the volume that reports "no creature left"; signals between sequences; Bentley as a non-player
+character with health that walks to a point and can be interrupted.
 
 ## 5. Jobs
 

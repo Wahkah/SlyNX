@@ -47,8 +47,11 @@ sources:
   - kind: reference-project
     what: SafeHouse @ c70803ce, Sly2-Release dance.cpp, scpt.cpp (dance command builders), hack.cpp, damage.cpp, projectile.cpp, launcher.cpp, turret.cpp, vehiclecontrol.cpp (2026-11-19)
     used_for: task events raised by the dance and the hack, projectile speeds and radii [R] (section 10)
+  - kind: disc
+    what: SCUS-97316 rows 8 and 11 (2026-12-22), job `m2_dance_audition`, task 2058 and sequence 1946
+    used_for: section 5.1, what completes 2058 and how row 11 is reached [D]
 reviewed_by: pending
-date: 2026-11-28
+date: 2026-12-22
 ---
 
 # Sly 2 driven machines, turrets, hacking, dance, the combat car and bosses
@@ -375,6 +378,16 @@ beat (dancer, button, music time), and set a dancer's default move [R].
 | 2060 | `t2_dance_audition_complete`, "Complete the dance" | 1272 | 1952 |
 
   The job's exit (1259) is 2056.
+- **What completes 2058, the opening** (added 2026-12-22): the last command of sequence **1946** asks 2058 for state 2.
+  The player does nothing. 2058 starts 1946 with the current character as soon as row 11 has loaded (option 1272).
+  - 1946 pauses the game (kind 3), brings in Sly (7), Neyla (8438) and, through sub-sequence 1662, Carmelita (12710).
+  - Neyla gets guard command list 1950 and Carmelita list 1949. Lines 1625 to 1632 play.
+  - Sly walks (command 662) to the markers 106351, 106343, 106327, 106321, 106335, 106323 and 106349 with walk clip
+    4468, and plays clips 4536 and 1547.
+  - If 2058 never completes, one of these waits never ends: a walk that doesn't arrive, a clip that doesn't report its
+    end, or a line wait ([sequence-commands.md](sequence-commands.md) 3) [I].
+- **Getting to row 11** (added 2026-12-22): sequence 1945 (row 8) sets 2057 to 2; when it stops, its module's event 6
+  fires exit 106673, which loads the ballroom.
 - **Who dances.** Sequence 1947 removes Sly (7), Neyla (8438), Bentley (8) and 12934, and adds the dancer
   **106193** (class 68) and 106186. Command 632 then makes **106193 the player** (missions.md 4.3).
 - **The beats.** 1947 holds **92 beats** (command 700: music time, button, optional object), from 8.0 s to 134.0 s of
@@ -533,7 +546,10 @@ switch phases [R]. There is no per-boss phase table in the data [D: no such opti
 ### 7.3 The final boss
 
 The `m8_boss` job runs in row 43 (`a_blimp_boss_fi…`), which holds Neela (60) and Carmelita (63) templates but no
-class of 56 to 68 named for the opponent [D]. How the final opponent is built (its class and fight rules) is open.
+class of 56 to 68 named for the opponent [D]. She is no
+enemy character: `npc_clockwerk` is plain scenery (root 7674, class 48) with breakable parts of class 98 (the eyes 8292
+and 8348), moved by state machines and run by the job's scripts [D]. The fight is in [episode-8.md](episode-8.md) 10, the turret
+fight before it in section 9 there.
 
 ### 7.4 Boss attacks, windows and how a fight moves on (2026-11-18 findings)
 
