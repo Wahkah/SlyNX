@@ -72,6 +72,10 @@ pub struct Body {
     pub enabled: bool,
     /// The player passes through it (a barrier meant for others): queries made for the player ignore it.
     pub open_to_player: bool,
+    /// A barrier's bit in [`QueryFilter::through`]; 0 for everything else.
+    pub barrier: u128,
+    /// A volume things are inside of, not a surface: only queries that ask for volumes meet it.
+    pub volume: bool,
     bounds: Aabb,
 }
 
@@ -94,6 +98,10 @@ pub struct QueryFilter {
     pub ignore: Option<BodyId>,
     /// The query moves the player: bodies open to the player are left out.
     pub player: bool,
+    /// The barriers ([`Body::barrier`]) that let what moves through.
+    pub through: u128,
+    /// Also meet volumes ([`Body::volume`]).
+    pub volumes: bool,
 }
 
 /// A ray hit.
@@ -208,6 +216,8 @@ impl CollisionWorld {
             fixed,
             enabled: true,
             open_to_player: false,
+            barrier: 0,
+            volume: false,
             bounds,
         });
         self.boxes.push(bounds);
@@ -244,6 +254,16 @@ impl CollisionWorld {
         self.bodies[body.0 as usize].enabled = enabled;
     }
 
+    /// Makes a body a volume.
+    pub fn set_volume(&mut self, body: BodyId) {
+        self.bodies[body.0 as usize].volume = true;
+    }
+
+    /// Makes a body a barrier with a bit of its own.
+    pub fn set_barrier(&mut self, body: BodyId, bit: u128) {
+        self.bodies[body.0 as usize].barrier = bit;
+    }
+
     /// Lets the player through a body, or not.
     pub fn set_open_to_player(&mut self, body: BodyId, open: bool) {
         self.bodies[body.0 as usize].open_to_player = open;
@@ -261,7 +281,12 @@ impl CollisionWorld {
 
     fn usable(&self, i: u32, filter: &QueryFilter) -> Option<&Body> {
         let b = &self.bodies[i as usize];
-        (b.enabled && filter.ignore != Some(BodyId(i)) && !(filter.player && b.open_to_player)).then_some(b)
+        (b.enabled
+            && filter.ignore != Some(BodyId(i))
+            && !(filter.player && b.open_to_player)
+            && b.barrier & filter.through == 0
+            && (filter.volumes || !b.volume))
+            .then_some(b)
     }
 
     /// The nearest hit of a ray from `origin` along `dir` (any length; normalised here) within `max_distance`.
@@ -573,6 +598,25 @@ mod tests {
         cw.add_body(s, turned, 2, 11, false);
         cw.rebuild();
         cw
+    }
+
+    #[test]
+    fn barriers_and_volumes_stop_only_what_they_are_meant_to() {
+        let wall = |cw: &CollisionWorld, f: QueryFilter| {
+            cw.sphere_sweep([25.0, 5.0, 1.0], 0.5, [-20.0, 0.0, 0.0], &f).is_some_and(|h| h.body == BodyId(1))
+        };
+        let mut cw = world();
+        cw.set_barrier(BodyId(1), 1 << 3);
+        assert!(wall(&cw, QueryFilter::default()));
+        assert!(wall(&cw, QueryFilter { through: 1 << 2, ..Default::default() }), "another barrier's bit");
+        assert!(!wall(&cw, QueryFilter { through: 1 << 3, ..Default::default() }));
+        cw.set_open_to_player(BodyId(1), true);
+        assert!(!wall(&cw, QueryFilter { player: true, ..Default::default() }));
+        assert!(wall(&cw, QueryFilter::default()), "it still blocks the others");
+        let mut cw = world();
+        cw.set_volume(BodyId(1));
+        assert!(!wall(&cw, QueryFilter::default()));
+        assert!(wall(&cw, QueryFilter { volumes: true, ..Default::default() }));
     }
 
     #[test]

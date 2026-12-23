@@ -238,6 +238,10 @@ impl WorldHost<'_> {
             method::VISITED => Value::Bool(story.has(level, level_flag::VISITED)),
             method::PRIMARY => Value::Bool(story.primary_done(level)),
             method::VAULT => Value::Bool(story.has(level, level_flag::VAULT)),
+            method::HANDS_OFF | method::HANDS_ON => {
+                self.world.shared.player.script_hands_off = option == method::HANDS_OFF;
+                Value::Void
+            }
             method::SET_VALUE => {
                 if let (Some(key), Some(v)) = (int(1), int(2)) {
                     story.values.insert((level, key), v);
@@ -290,6 +294,7 @@ impl WorldHost<'_> {
             {
                 Value::Float(w.shared.story.boss.map_or(0.0, |b| b.bar()))
             }
+            option if self.sly1_duel_get(h, option).is_some() => return self.sly1_duel_get(h, option),
             crate::behavior::guard::opt::MUGGSHOT_RUN if w.class(h) == Some(crate::behavior::guard::opt::MUGGSHOT) => {
                 Value::Object(crate::behavior::guard::muggshot_machine(w).map(sly1::run_object))
             }
@@ -348,7 +353,7 @@ impl WorldHost<'_> {
                 true
             }
             live::FROZEN | live::WORLD_POSITION | live::WORLD_MATRIX | live::ACCEL | live::ANGULAR_ACCEL => true,
-            _ => false,
+            _ => self.sly1_duel_set(h, option, value),
         }
     }
 

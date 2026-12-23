@@ -37,6 +37,8 @@ pub mod opt {
     pub const RUN_2: u16 = 1126;
     /// Plays a segment and waits for it.
     pub const SEGMENT: u16 = 1128;
+    /// Whether nothing hurts the player meanwhile (on by default).
+    pub const HANDS_OFF: u16 = 1130;
     /// The other calls at load, which are taken and have no effect here (1118 names a vehicle or prop, 1122 a
     /// camera placement, 1120, 1127, 1129 and 1131 are unknown).
     pub const OTHERS: [u16; 6] = [1118, 1120, 1122, 1127, 1129, 1131];
@@ -100,6 +102,11 @@ fn along(l: &Leg, t: f32) -> [f32; 3] {
     p
 }
 
+/// Tells the guides from the playbacks in `hands_off`.
+const GUIDE: u32 = 0x8000_0000;
+/// A guide that does not protect the player.
+const UNSAFE: u32 = 0x4000_0000;
+
 impl JumpGuide {
     fn oid(args: &[Arg]) -> Option<i16> {
         args.iter().find_map(|a| match *a {
@@ -109,13 +116,20 @@ impl JumpGuide {
         })
     }
 
-    fn hold(me: Handle) -> u32 {
-        0x8000_0000 | me.index()
+    fn hold(world: &World, me: Handle) -> u32 {
+        let safe = world.options(me).is_none_or(|o| o.bool_or(opt::HANDS_OFF, true));
+        GUIDE | me.index() | if safe { 0 } else { UNSAFE }
+    }
+
+    /// Whether the player cannot be hurt while `hands_off` has their controls: always, but for a guide with option 1130
+    /// off (player-moves.md 7).
+    pub fn protects(hands_off: u32) -> bool {
+        hands_off & (GUIDE | UNSAFE) != (GUIDE | UNSAFE)
     }
 
     /// Lets the player go.
     fn finish(&mut self, world: &mut World, me: Handle) {
-        if world.shared.player.hands_off == Some(Self::hold(me)) {
+        if world.shared.player.hands_off == Some(Self::hold(world, me)) {
             world.shared.player.hands_off = None;
         }
         self.who = None;
@@ -193,7 +207,7 @@ impl ClassBehavior for JumpGuide {
             cx.raise(script::event::JUMP_START, vec![]);
         }
         if is_player {
-            cx.world.shared.player.hands_off = Some(Self::hold(cx.me));
+            cx.world.shared.player.hands_off = Some(Self::hold(cx.world, cx.me));
         }
         if self.playing {
             return;

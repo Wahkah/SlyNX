@@ -237,7 +237,7 @@ mesh's rest sphere.
 
 ### Queries
 
-`QueryFilter { two_sided, camera, ignore }`:
+`QueryFilter { two_sided, camera, ignore, player, through, volumes }`:
 
 - **Contact is "inside the solid"** (collision.md 2 and 7). The collision tree describes a solid volume:
   `TriMesh::point_inside(p)` and `CollisionWorld::point_inside(p, &filter)` walk it. Overlaps have no one-sided
@@ -553,7 +553,7 @@ game:
 | `LedgeHang` | Held still on the hang position (no shimmy); the jump button does the ledge jump |
 | `Pipe` | Climb with the stick within the hands and feet limits; reversing needs a 0.5 change; jump off (edge jump); duck to drop |
 | `Rail` | Rails and ropes; reverse below −0.2; falls off the ends |
-| `Perch` | Jump (aimed at the next perch); step off |
+| `Perch` | Jump (aimed at the next perch); a standing sweep, which stays on the point [I]; step off |
 | `Swing` | A pendulum on the hook, pushed by the stick; swing jump |
 | `Flatten` | Sidestep along the wall, sneak-capped, 135 at full deflection, at least 25 |
 | `Duck` | Duck walk while the button is held |
@@ -3866,36 +3866,64 @@ can be walked. `SLYNX_SLY1_EPISODES=1,3` and `SLYNX_SLY1_WORLD=<n>` limit it.
 
 - **Works**: every world loads; every level key (outside the minigames), every vault
   but world 18's, and every hub door; every exit but those of
-  worlds 40 and 42 (and 9, whose exit needs its win); the Hideout's selector; the bosses of worlds 11, 20 and 38; every
+  worlds 40 and 42 (and 9, whose exit needs its win); the Hideout's selector; the bosses of worlds 11, 20, 29 and 38; every
   row's progress survives a save and a reload.
-- **Forced** (19): the 13 minigames (worlds 9, 15, 16, 25, 27, 28, 34, 35, 37, 39, 40, 42, 43: classes 20 to 22, 24 to
-  26, 29, 66 to 69, 72, 95 and 104 have no behaviour), the exits of 9, 40 and 42, and the bosses of 29 (classes 19, 28,
-  144) and 45 (classes 27, 74, 75).
+- **Forced** (18): the 13 minigames (worlds 9, 15, 16, 25, 27, 28, 34, 35, 37, 39, 40, 42, 43: classes 20 to 22, 24 to
+  26, 29, 66 to 69, 72, 95 and 104 have no behaviour), the exits of 9, 40 and 42, and the boss of 45
+  (classes 27, 74, 75).
 - World 18's vault is forced as well: 8 of its 40 bottles come out of a slot machine whose hook the player hangs from.
   The machine works, but the guards there kill the route's player before all are collected.
 
-What Sly 1 alone does (`World::sly1_meanings`): moving solids carry the player, and perches, pipes, hooks and ledges
+**The rhythm duel** (world 29, `behavior::sly1::rhythm`; its state is `World::shared.rhythm`): the figure (class 28)
+runs the beat clock, throws what the sequence (class 144) lists, and answers with the pad while it has control
+(`World::shared.driving`, so the on-foot player is idle and unhurt); the boss (class 19) is a guard that fights only in
+the machine's four fight states, on the beat, and loses one hit in each. A tempo starts with the next measure. The route
+plays every note; a second test loses a turn (a charm, then a life), restarts at the checkpoint with one hit kept, and
+wins.
+
+What Sly 1 alone does (`World::sly1_meanings`): nothing hurts the player while "hands off" is on (a jump guide
+without option 1130 = 0, a clip with option 180, world methods 578 and 579, a confrontation), and most guards do not see
+them; moving solids carry the player, and perches, pipes, hooks and ledges
 follow their objects (`SlyPlayer::follow_world`); water hurts inside its own shape, not its bounds; contact buttons,
-hazards and barriers work from the player's touch; guards patrol, keep their footing and hit through their effect
-objects; a script that locks the player (131) or takes their contacts (139) keeps them safe and in
+hazards and barriers work from the player's touch; a barrier stops only what it is meant for, the player as well as
+guards, thrown objects and what they see (`QueryFilter::through`), and nobody stands on one; water, trigger volumes,
+searchlight beams and hazard volumes stop nothing (`Body::volume`), and trigger and hazard volumes test the player's
+origin, 90 above the feet; guards patrol, keep their footing and hit through their effect
+objects; an attack hurts a guard if its reaction (option 110; 111 to 114 by attack) has bit 32; a script can force a
+guard's state (stream method 663) until it lets go; events raised while a handler runs are handled before those
+already queued; a script that locks the player (131) or takes their contacts (139) keeps them safe and in
 place; hanging from a hook presses the hang button it belongs to; the dials need every bottle.
 
 Stand-ins [I], each marked in the code:
 
 - **Guards**: a guard walks the route of his segment 404, at the segment's own time; the sweep covers 100 degrees to each
-  side; an attack effect hits within 60 of its shape (120 from its position without one), and guards without effect
+  side, and reaches 277 ahead (measured on the disc's cane shape, OID 126, through segment 251); an attack effect hits within 60 of its shape (120 from its position without one), and guards without effect
   objects hit at once, blunt; a guard a script moves more than 200 gets a new post there. A guard within 120 of his
   route is back on it, keeps 60 from walls and stands at most 300 above the ground.
-- **Raleigh** sees 5,000 to 6,000 units, hops after the player for 10 s and rests for 8 s. **Muggshot**'s three phases
-  are one hit each (1026), his health left is 1027. A landed hit takes
-  one off the health of bosses 11 and 13; their stun counts are one below their phases. Two hits of one boss count
-  only when they are 0.5 s apart.
+- **The bosses** (`behavior::sly1::bosses`, guards.md 8). **Raleigh** hops from pad to pad toward the player and, from
+  the pad next to them, onto them (each hop at most 1,100 long and 300 high); his body's bottom is 32 below his origin;
+  he walks back to his perch and is put there after 5 s at the latest. The roof of **Muggshot**'s world is fought from
+  the perch points around it: its crystals are in the cane's reach from nowhere else. **Muggshot**'s gun is a launcher (class 140),
+  which has no behaviour: the first of his four shots counts for all, is there at once, goes to where the player was
+  half a second before, reaches 150, and puts out a crystal it hits. He shoots when a line to the player is clear, a
+  simplification: the original clears a cylinder of radius 150 and, if that is blocked, one to where the player will be
+  in 0.25 s. The frames of his aim and first shot (37 and 70) come from his clip 1732 in world 20 and the shot's OID
+  (1715) from his launcher's record there; that 37 is the aim is a guess. The 1.4 s between his attacks in the second
+  fight are a stand-in. **The Panda King**'s attack effects are out of the
+  world until a clip brings them; his thrown fire (a launcher too) does nothing yet. Two hits on a boss are half a
+  second apart at least.
+- **Perch points**: the player can swing from one, and one he is put on (by a guide) holds him.
+- **Ledges** of characters cannot be grabbed (beside a boss that jumps, the player went along).
 - **Jump guides** (class 143): the moves are read from the kinds of their objects; the player goes straight or in an arc.
+- **Rhythm duel**: a sequence starts at once, not when the music reaches its section, and the music's section is not
+  chosen; the notes fly straight from the boss' hand to the figure and arrive when their window closes; a playback bound
+  to the beat takes its speed from the segment's length; which throwing clip goes with which button.
+- **Dialogues** without an anchor that proxies place are remembered by the proxy's OID: worlds 8, 20 and 29 have several
+  with one OID.
 - **Scripts**: playback options 191 root, 192 time, 193 speed; option 13 as "is below"; option 152 as the world position;
   555 to 557 as visited, goal done and vault open.
 - **Props**: the vault's dials are in the order of the record; objects joining or leaving through animation events do it
-  at once; nothing hurts the player while a cutscene or a jump guide has the controls; a touch is within 4 units of the capsule;
-  the Hideout's selector states are read from its script.
+  at once; a touch is within 4 units of the capsule; the Hideout's selector states are read from its script.
 - **Riding**: the solid that carries the player is at most 15 below his feet; one that jumps more than 300 in a frame
   leaves him behind.
 
@@ -3903,12 +3931,12 @@ Stand-ins [I], each marked in the code:
 
 1. **Actions without a meaning.** Script action calls no behaviour implements have no effect and are counted in
    `World::unhandled_actions` (not script errors). In a 90-frame run of each of the 46 worlds, by option (calls; worlds):
-   90 (1; 8), 126 (6; 41), 228 (1; 21), 282 (4; 27, 35, 43, 45), 283 (2; 12), 613 (27; 17), 663 (5; 20, 30), 737 (1; 17),
+   90 (1; 8), 126 (6; 41), 228 (1; 21), 282 (4; 27, 35, 43, 45), 283 (2; 12), 613 (27; 17), 737 (1; 17),
    738 (1; 39), 888 (5; 1, 17, 36, 41, 43), 913 (29; 24, 27, 35, 42), 914 (156; 15, 38, 40, 42), 915 (2; 38, 40), 1087
-   (30; 16, 37), 1088 (15; 37), 1147 (1; 45), 1156 (28; 29). Longer play adds 677 (16, 37), 732 (3, 11, 38) and 1168 (38).
+   (30; 16, 37), 1088 (15; 37), 1147 (1; 45). Longer play adds 677 (16, 37), 606, 607 (20) and 732 (3, 11, 38).
 2. **Options read as nothing.** Script reads of options with no encoding that nothing set return `()`. World options 555
    to 557 and 563, 176, 152, 185, 186, 514 and 1103 are answered now. Not known: 916 (class 140), 7 (class 123), 624
-   (bottles), 686 / 688 (proximity guards), 1167 (class 13), 229 (breakables), 8, 266, 283, 12, 11, 151, 1078 and 6.
+   (bottles), 686 / 688 (proximity guards), 229 (breakables), 8, 266, 283, 12, 11, 151, 1078 and 6.
 3. **Remaining script errors.** The 90-frame runs of all 46 worlds have 3: two `TooDeep` in world 15 (a handler that
    recurses until the game's state changes) and one host error for option 932 in world 40.
 4. **Saves.** A slot keeps the level flags, bottles, keys, vaults, episodes and script values. The dialogue flags are not

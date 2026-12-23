@@ -349,7 +349,7 @@ impl PhysicsWorld {
         let b = &self.bodies[i];
         let disp = madd(scale(b.velocity, dt), a, 0.5 * dt * dt);
         let disp = b.desc.lock_translation.apply(&b.transform.cols, disp);
-        let filter = QueryFilter { ignore: b.desc.collision, ..QueryFilter::default() };
+        let filter = QueryFilter { ignore: b.desc.collision, through: b.desc.through, ..QueryFilter::default() };
         let mut fraction = 1.0f32;
         if b.desc.interacts && length(disp) > 0.0 {
             for pr in &b.desc.probes {
@@ -393,7 +393,7 @@ impl PhysicsWorld {
                 continue;
             }
             let b = &self.bodies[i];
-            let filter = QueryFilter { ignore: b.desc.collision, ..QueryFilter::default() };
+            let filter = QueryFilter { ignore: b.desc.collision, through: b.desc.through, ..QueryFilter::default() };
             for pr in &b.desc.probes {
                 let c = b.transform.transform_point(pr.center);
                 overlaps.clear();

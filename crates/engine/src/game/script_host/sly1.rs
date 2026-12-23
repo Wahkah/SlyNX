@@ -9,6 +9,7 @@ use script::{ObjectId, Value};
 
 use super::WorldHost;
 use crate::behavior::Behavior;
+use crate::behavior::sly1::rhythm;
 use crate::object::{Arg, Handle, OptionValue, WORLD_SCRIPT_ID};
 use crate::world::{AnimCommand, World};
 
@@ -208,6 +209,39 @@ impl WorldHost<'_> {
         true
     }
 
+    /// Reads what the rhythm duel's boss and figure keep as objects (minigames.md 8).
+    pub(super) fn sly1_duel_get(&self, h: Handle, option: u16) -> Option<Value> {
+        let object_of = |h: Option<Handle>| Value::Object(h.map(Handle::to_script));
+        let r = &self.world.shared.rhythm;
+        Some(match (self.world.class(h)?, option) {
+            (rhythm::BOSS, rhythm::opt::RUN) => {
+                Value::Object(self.world.find_nearest(rhythm::MACHINE, None).map(run_object))
+            }
+            (rhythm::BOSS, rhythm::opt::BOSS_MARKER) => object_of(r.boss_marker),
+            (rhythm::FIGURE, rhythm::opt::FIGURE_MARKER) => object_of(r.figure_marker),
+            (rhythm::FIGURE, rhythm::opt::GUIDE) => object_of(r.guide),
+            _ => return None,
+        })
+    }
+
+    /// Writes the same; false when the option is none of them. They are kept as objects because the platforms'
+    /// markers share their OIDs.
+    pub(super) fn sly1_duel_set(&mut self, h: Handle, option: u16, value: &Value) -> bool {
+        let object = match value {
+            Value::Object(Some(o)) => self.obj(*o),
+            _ => None,
+        };
+        let class = self.world.class(h);
+        let r = &mut self.world.shared.rhythm;
+        match (class, option) {
+            (Some(rhythm::BOSS), rhythm::opt::BOSS_MARKER) => r.boss_marker = object,
+            (Some(rhythm::FIGURE), rhythm::opt::FIGURE_MARKER) => r.figure_marker = object,
+            (Some(rhythm::FIGURE), rhythm::opt::GUIDE) => r.guide = object,
+            _ => return false,
+        }
+        true
+    }
+
     /// Runs a method of a playback or run, or a Sly 1 method whose result is not void; `None` when it is none of
     /// these.
     pub(super) fn sly1_method(&mut self, object: ObjectId, option: u16, args: &[Value]) -> Option<Value> {
@@ -238,6 +272,24 @@ impl WorldHost<'_> {
         }
         let h = self.obj(object)?;
         let class = self.world.class(h)?;
+        if class == rhythm::BOSS {
+            match (option, args.first()) {
+                (rhythm::opt::START, Some(Value::Object(Some(o)))) => {
+                    if let Some(s) = self.obj(*o) {
+                        rhythm::start_sequence(self.world, s);
+                    }
+                }
+                (rhythm::opt::STOP, _) => rhythm::stop_sequence(self.world),
+                (rhythm::opt::ON_THE_BEAT, Some(Value::Object(Some(o)))) => {
+                    if let Some(Extra::Playback(n)) = extra(self.world, *o) {
+                        rhythm::play_on_the_beat(self.world, n, float(1).unwrap_or(rhythm::MEASURE));
+                    }
+                }
+                (rhythm::opt::START | rhythm::opt::ON_THE_BEAT, _) => {}
+                _ => return None,
+            }
+            return Some(Value::Void);
+        }
         let arg_object = |s: &Self, i: usize| match args.get(i) {
             Some(Value::Object(Some(o))) => s.obj(*o),
             _ => None,

@@ -333,6 +333,10 @@ impl Behavior {
             93 => Behavior::LockGroup(Box::default()),
             105 if world.sly1_meanings() => Behavior::Custom(Box::<sly1::hideout::Selector>::default()),
             106 if world.sly1_meanings() => Behavior::Custom(Box::<sly1::hideout::Board>::default()),
+            sly1::rhythm::FIGURE if world.sly1_meanings() => Behavior::Custom(Box::<sly1::rhythm::Figure>::default()),
+            sly1::rhythm::SEQUENCE if world.sly1_meanings() => {
+                Behavior::Custom(Box::<sly1::rhythm::Sequence>::default())
+            }
             143 if world.sly1_meanings() => Behavior::Custom(Box::<sly1::jump_guide::JumpGuide>::default()),
             _ => Behavior::None,
         }
@@ -403,6 +407,17 @@ pub(crate) fn play_child_segments(world: &mut World, me: Handle, tag: u32, resta
         });
     }
     segs.len() as u32
+}
+
+/// Sly 1: the player's origin, which its volumes test (player-moves.md 1.1). The engine keeps the player's object at the
+/// feet, and the probe that stands in for it at the origin.
+pub(crate) fn player_origin(world: &World, at: [f32; 3]) -> [f32; 3] {
+    let up = if world.sly1_meanings() && world.player_target().is_some() {
+        crate::player::PlayerConstants::SPEC.origin_height
+    } else {
+        0.0
+    };
+    [at[0], at[1], at[2] + up]
 }
 
 /// Plays the animations an "add" option lists (OIDs), tagged `tag`.

@@ -478,7 +478,7 @@ fn script_actions_pause_emitters_retract_lasers_and_bind_guard_states() {
     assert!(g.world.run_action(hg, 657, &[Arg::Int(16), Arg::Short(6, 1234)]));
     assert!(matches!(g.world.behavior(hg), Some(Behavior::Guard(x)) if x.anims[16] == Some(1234)));
     // An action nothing implements is not run (the script host counts it).
-    assert!(!g.world.run_action(hg, 663, &[Arg::Int(2)]));
+    assert!(!g.world.run_action(hg, 606, &[Arg::Int(2)]));
 }
 
 #[test]

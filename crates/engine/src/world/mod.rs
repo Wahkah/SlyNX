@@ -1236,6 +1236,15 @@ impl World {
         self.handle(slot)
     }
 
+    /// Makes another copy of a loaded object (with its subtree) at the top level, out of the world until placed.
+    pub fn clone_object(&mut self, h: Handle, at: Affine) -> Option<Handle> {
+        let rec = self.record(h)?;
+        self.clone_serial += 1;
+        let serial = self.clone_serial;
+        let slot = self.instantiate_spawn(rec, at, serial);
+        self.handle(slot)
+    }
+
     // ---------------------------------------------------------------- lookups by slot (used by systems)
 
     /// The class column.

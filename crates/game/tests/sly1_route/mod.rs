@@ -195,14 +195,14 @@ impl Route {
 
     /// Lets a cutscene or an arrival that has the player's controls, or a death, end first, as a player would have to.
     fn wait_for_controls(&mut self) {
-        for _ in 0..20 * FPS {
+        for _ in 0..90 * FPS {
             let p = &self.world().shared.player;
-            if p.hands_off.is_none() && !p.controls_locked && !p.dead {
+            if p.hands_off.is_none() && !p.script_hands_off && !p.controls_locked && !p.dead {
                 return;
             }
             self.step(&FrameInput::default());
         }
-        self.note("the controls did not come back in 20 s");
+        self.note("the controls did not come back in 90 s");
     }
 
     fn put(&mut self, p: [f32; 3]) {
@@ -279,6 +279,16 @@ impl Route {
             .collect()
     }
 
+    /// Waits for a guide that has the player to end.
+    fn wait_for_guide(&mut self) {
+        for _ in 0..40 {
+            if self.world().shared.player.hands_off.is_none() {
+                break;
+            }
+            self.wait(0.5);
+        }
+    }
+
     /// Leaves through an exit; whether the world changed.
     fn take_exit(&mut self, h: Handle) -> bool {
         let from = self.index();
@@ -294,6 +304,13 @@ impl Route {
                     break;
                 }
                 self.wait(0.5);
+            }
+            // A guide that brings him in first ends; then out of an exit that he arrived in.
+            self.wait_for_guide();
+            let blocked = matches!(self.world().behavior(h), Some(Behavior::Exit(e)) if e.blocked);
+            if let (true, Some(a)) = (blocked, away) {
+                self.put([a[0], a[1], a[2] + 2000.0]);
+                self.wait(0.1);
             }
             self.place(p);
             if self.wait_world(from, 10.0) {
@@ -584,6 +601,8 @@ impl Route {
             self.wait_world(start, seconds);
         }
         if self.index() == start {
+            // The exit may come at the end of a ride (world 18's lift).
+            self.wait_for_guide();
             let identity = self.identity_of(want);
             let exits = self.exits();
             let pick = exits

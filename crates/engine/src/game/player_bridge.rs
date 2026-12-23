@@ -96,11 +96,26 @@ const SWEEP_HALF_ANGLE: f32 = 1.75;
 /// The ring's middle and half its width.
 const SWEEP_RING: f32 = 114.4;
 const SWEEP_RADIUS: f32 = 86.8;
+/// The hand leads the cane outward through the middle of the swing: the shape of OID 126, followed through segment 251,
+/// reaches 277 ahead of the player, from 15 to 115 above his feet, over these angles [D].
+const SWEEP_FAR_ARC: [f32; 5] = [-0.4, -0.1, 0.2, 0.5, 0.8];
+const SWEEP_FAR: f32 = 277.0;
+/// The middle height of that part and half its height.
+const SWEEP_FAR_HEIGHT: f32 = 65.0;
+const SWEEP_FAR_RADIUS: f32 = 50.0;
 
 /// Whether a point is in the way of a sweep.
 pub fn in_sweep(pos: [f32; 3], yaw: f32, p: [f32; 3]) -> bool {
     let d = sub(p, pos);
     let away = length([d[0], d[1], 0.0]);
+    let (sn, cs) = (crate::math::sin(yaw), crate::math::cos(yaw));
+    let at = crate::math::atan2(d[1] * cs - d[0] * sn, d[0] * cs + d[1] * sn);
+    if away <= SWEEP_FAR + TARGET_RADIUS
+        && (SWEEP_FAR_ARC[0]..=SWEEP_FAR_ARC[4]).contains(&at)
+        && (d[2] - SWEEP_FAR_HEIGHT).abs() <= SWEEP_FAR_RADIUS + TARGET_RADIUS
+    {
+        return true;
+    }
     if away > SWEEP_RING + SWEEP_RADIUS + TARGET_RADIUS || d[2].abs() > SWEEP_RADIUS + TARGET_RADIUS {
         return false;
     }
@@ -241,7 +256,15 @@ impl SlyPlayer {
         let Some(p) = self.player.as_mut() else { return };
         if let Some(cw) = collision.collision_world() {
             if self.ledge_bodies.len() != cw.bodies().len() {
-                let own = |b: &Body| cw.shapes[b.shape.0 as usize].main.ledges();
+                // Nothing to hold on to on a character: standing next to a boss that jumps would take the player along.
+                // Stand-in [I].
+                let character = |b: &Body| {
+                    let up = core::iter::successors(world.handle(b.user), |&h| world.parent(h));
+                    up.filter_map(|h| world.class(h)).any(|c| (5..=29).contains(&c))
+                };
+                let own = |b: &Body| {
+                    if character(b) { Vec::new() } else { cw.shapes[b.shape.0 as usize].main.ledges() }
+                };
                 let body = |b| LedgeBody { own: own(b), was: Affine::IDENTITY, there: false, first: 0 };
                 self.ledge_bodies = cw.bodies().iter().map(body).collect();
             }
@@ -398,6 +421,7 @@ impl SlyPlayer {
         let (shape, _, _) = attack_shape(k);
         let reach =
             [shape.min, shape.max].iter().map(|c| length(add(*c, shape.at))).fold(0.0, f32::max) + TARGET_RADIUS;
+        let reach = if world.sly1_meanings() { reach.max(SWEEP_FAR + TARGET_RADIUS) } else { reach };
         let mut near = Vec::new();
         if !collision.overlap_sphere(world, pos, reach, &mut near) {
             near = world
@@ -420,6 +444,11 @@ impl SlyPlayer {
             for a in SWEEP_ARC {
                 let (sn, cs) = (crate::math::sin(yaw + a), crate::math::cos(yaw + a));
                 through(add(pos, [SWEEP_RING * cs, SWEEP_RING * sn, 0.0]), SWEEP_RADIUS);
+            }
+            for a in SWEEP_FAR_ARC {
+                let (sn, cs) = (crate::math::sin(yaw + a), crate::math::cos(yaw + a));
+                let out = SWEEP_FAR - SWEEP_FAR_RADIUS;
+                through(add(pos, [out * cs, out * sn, SWEEP_FAR_HEIGHT]), SWEEP_FAR_RADIUS);
             }
         } else if sly1 && k == AttackKind::Smash {
             for z in [shape.min[2] + shape.max[0], shape.max[2] - shape.max[0]] {
@@ -598,9 +627,16 @@ impl PlayerSystem for SlyPlayer {
         // an arrival or a dialogue: nothing hurts him meanwhile (player-moves.md 7) and he stays where he was put.
         let o = world.options(h).filter(|_| world.sly1_meanings());
         let locked = o.is_some_and(|o| o.i16(opt::LOCK_MOVE) == Some(1));
-        // So does a cutscene or a jump guide that has the controls: an arrival cannot kill. [I]
-        let guided = world.sly1_meanings() && world.shared.player.hands_off.is_some();
-        let puppet = locked || guided || o.is_some_and(|o| o.bool_or(opt::NO_CONTACTS, false));
+        // "Hands off": nothing hurts him while a jump guide, a clip, a script or a confrontation has his controls
+        // (player-moves.md 7), nor while he plays a machine or figure instead of himself, which has its own damage.
+        let hands_off = world.sly1_meanings() && {
+            let s = &world.shared;
+            s.player.hands_off.is_some_and(crate::behavior::sly1::jump_guide::JumpGuide::protects)
+                || s.player.script_hands_off
+                || (s.player.controls_locked && s.dialogue.is_some())
+                || s.driving.is_some()
+        };
+        let puppet = locked || hands_off || o.is_some_and(|o| o.bool_or(opt::NO_CONTACTS, false));
         // What was raised while he was still held came from where he was held.
         let puppet = core::mem::replace(&mut self.puppet, puppet) || puppet;
         for d in damage {
@@ -633,7 +669,16 @@ impl PlayerSystem for SlyPlayer {
             p.velocity = [0.0; 3];
             // Whatever held it (a pipe, a rail, a perch it was jumping at) is no longer there.
             if !matches!(p.state, crate::player::State::Hurt { .. } | crate::player::State::Dead { .. }) {
-                p.state = crate::player::State::Air { target: None };
+                // Put on a perch point, or a standing height above it as the guide to the roof of world 20 does, it
+                // comes down on it.
+                let perch = |f: &&Feature| match f.kind {
+                    FeatureKind::Perch { position: p } => {
+                        (p[0] - at[0]).abs() + (p[1] - at[1]).abs() < 1.0 && (0.0..80.0).contains(&(at[2] - p[2]))
+                    }
+                    _ => false,
+                };
+                let target = self.features.iter().filter(|_| world.sly1_meanings()).find(perch).map(|f| f.id);
+                p.state = crate::player::State::Air { target };
             }
         }
         p.position = crate::math::add(p.position, core::mem::take(&mut world.shared.player.carried));
@@ -644,6 +689,7 @@ impl PlayerSystem for SlyPlayer {
         let held = locked
             || world.shared.player.controls_locked
             || world.shared.player.hands_off.is_some()
+            || world.shared.player.script_hands_off
             || world.shared.driving.is_some();
         let idle = FrameInput::default();
         let pin = player_input(if held { &idle } else { input }, world.shared.camera_yaw);

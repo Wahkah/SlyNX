@@ -171,6 +171,8 @@ pub struct BodyDesc {
     pub probes: Vec<Probe>,
     /// The body's own entry in the collision world, if it has one (ignored by its own probes and moved with it).
     pub collision: Option<CollisionBodyId>,
+    /// The barriers that let it through (`QueryFilter::through`).
+    pub through: u128,
 }
 
 impl Default for BodyDesc {
@@ -191,6 +193,7 @@ impl Default for BodyDesc {
             lock_rotation: AxisLock::Free,
             probes: Vec::new(),
             collision: None,
+            through: 0,
         }
     }
 }

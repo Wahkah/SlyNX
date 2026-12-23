@@ -115,9 +115,14 @@ impl ClassBehavior for Hazard {
                 cx.collision.sphere_touches(cx.world, cx.me, c, STAND_IN.0).unwrap_or(false)
             }
             (true, _) => {
-                let inside = cx.collision.point_in_solid(cx.world, cx.me, p).unwrap_or(false);
-                // A pit fires only while the player falls.
-                inside && (kind != damage::PIT || cx.world.shared.player.velocity[2] <= 0.0)
+                let origin = super::player_origin(cx.world, p);
+                let inside = cx.collision.point_in_solid(cx.world, cx.me, origin).unwrap_or(false);
+                // A pit fires only while the player falls, and only once their origin is inside; for the others a touch
+                // is enough.
+                match kind {
+                    damage::PIT => inside && cx.world.shared.player.velocity[2] <= 0.0,
+                    _ => inside || notices.iter().any(|n| matches!(n, Notice::Touched(t) if Some(*t) == who)),
+                }
             }
         };
         if !touching || cx.world.shared.player.invulnerable {

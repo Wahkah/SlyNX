@@ -16,6 +16,7 @@ use formats::stream::Extension;
 use script::Value;
 
 use super::{ClassBehavior, Cx};
+use crate::object::class::id;
 use crate::object::{Arg, Handle, OptionValue};
 use crate::world::{Request, World};
 
@@ -277,8 +278,16 @@ impl Dialogue {
         }
     }
 
+    /// What the dialogue is remembered by: its anchor, or its OID. Where proxies place several with one OID (worlds 8,
+    /// 20 and 29) it is the proxy's, or a restart after the first of them would leave the others, and a boss' ending
+    /// with them, played. Stand-in [I].
     fn key(world: &World, me: Handle) -> i16 {
-        world.options(me).and_then(|o| o.i16(opt::PLAYED_KEY)).or_else(|| world.oid(me)).unwrap_or(-1)
+        if let Some(anchor) = world.options(me).and_then(|o| o.i16(opt::PLAYED_KEY)) {
+            return anchor;
+        }
+        let placer = world.slots_of_class(id::PROXY).iter().filter_map(|&s| world.handle(s));
+        let placer = world.slot(me).and_then(|s| placer.into_iter().find(|&p| world.placed_by(p).contains(&s)));
+        placer.and_then(|p| world.oid(p)).or_else(|| world.oid(me)).unwrap_or(-1)
     }
 
     /// Ends the dialogue (finished or cut short): runs the remaining script calls and letterbox events, raises

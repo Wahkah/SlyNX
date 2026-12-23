@@ -124,11 +124,11 @@ impl ClassBehavior for TriggerVolume {
         let listed: Vec<i16> =
             cx.world.options(cx.me).map(|o| o.shorts(opt::OBJECTS).take(8).collect()).unwrap_or_default();
         let inside = if listed.is_empty() {
-            cx.player_position().is_some_and(|p| TriggerVolume::contains(cx, p))
+            cx.player_position().is_some_and(|p| TriggerVolume::contains(cx, super::player_origin(cx.world, p)))
         } else {
             listed.iter().any(|&oid| {
                 let p = if oid == crate::game::player_bridge::PLAYER_OID {
-                    cx.player_position()
+                    cx.player_position().map(|p| super::player_origin(cx.world, p))
                 } else {
                     cx.world.find_nearest(oid, Some(cx.me)).and_then(|h| cx.world.position(h))
                 };

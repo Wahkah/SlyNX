@@ -395,6 +395,12 @@ fn pipes_rails_perches_and_hooks() {
     sim.run(&mut p, &idle(), dt, 90);
     assert_eq!(p.state, State::Perch { id: 3 });
     assert!(sim.events.contains(&PlayerEvent::Attached(3)));
+    // A sweep from the perch stays on it.
+    let at = p.position;
+    sim.step(&mut p, &PlayerInput { attack: Button::PRESSED, ..Default::default() }, dt);
+    assert!(sim.events.contains(&PlayerEvent::Attack(AttackKind::SweepStanding)));
+    sim.run(&mut p, &idle(), dt, 60);
+    assert_eq!((p.state, p.position), (State::Perch { id: 3 }, at));
 
     // Hook: catch it in the air, swing, jump off with the swing jump.
     let mut p = Player::new([-1000.0, -300.0, 450.0], 0.0);

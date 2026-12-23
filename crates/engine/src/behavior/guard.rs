@@ -15,6 +15,8 @@ use formats::collision::ConvexVolume;
 use formats::geometry::Affine;
 use script::Value;
 
+use super::sly1::bosses::{self, Boss, Force};
+use super::sly1::rhythm;
 use super::{ClassBehavior, Cx, dist_sq};
 use crate::math::{add, dot, length, normalize, scale, sub};
 use crate::object::class::id;
@@ -127,8 +129,10 @@ pub mod opt {
     pub const FORCE_GIVE_UP: u16 = 850;
     /// Sly 1: the bosses with a guard class of their own (guards.md 8).
     pub const RALEIGH: i16 = 11;
-    /// Which attacks can hit it.
-    pub const HIT_BY: u16 = 91;
+    /// How it reacts to the cane (bits); 111 sweep, 112 rush, 113 smash.
+    pub const REACTION: u16 = 110;
+    /// How it reacts to bombs.
+    pub const BLAST_REACTION: u16 = 114;
     /// See [`RALEIGH`].
     pub const MUGGSHOT: i16 = 12;
     /// See [`RALEIGH`].
@@ -143,6 +147,10 @@ pub mod opt {
     pub const MUGGSHOT_PHASE: u16 = 1026;
     /// The Panda King: hits taken in this phase.
     pub const PHASE_HITS: u16 = 1167;
+    /// Forces a state (a method; guards.md 8.4).
+    pub const FORCE_STATE: u16 = 663;
+    /// The Panda King: the clips of a hit he absorbs (a method).
+    pub const PANDA_HIT_CLIPS: u16 = 1168;
     /// The Panda King: detects the player.
     pub const PANDA_DETECTS: u16 = 1169;
 }
@@ -199,8 +207,12 @@ pub const FLASH_SCALE: [f32; 4] = [1.0, 1.3, 1.3, 0.1];
 
 /// Seconds between two hits of one boss, so that one swing counts once. Stand-in [I].
 const BOSS_HIT_GAP: f32 = 0.5;
-/// The longest Muggshot takes to walk off between two phases, seconds.
-const MUGGSHOT_WALK: f32 = 5.0;
+/// How far the bottom of Raleigh's body is below his origin (31.4, measured from his solid in world 11).
+const RALEIGH_LIFT: f32 = 32.0;
+/// The marker Raleigh returns to.
+const RALEIGH_PERCH: i16 = 743;
+/// The longest Muggshot and Raleigh take to walk back, seconds.
+const BOSS_WALK: f32 = 5.0;
 /// The states of Muggshot's machine in which he fights (guards.md 8).
 const MUGGSHOT_FIGHTS: [i16; 3] = [1082, 1084, 1086];
 
@@ -211,11 +223,19 @@ pub fn muggshot_machine(world: &World) -> Option<Handle> {
     })
 }
 
-fn muggshot_fights(world: &World, _me: Handle) -> bool {
-    muggshot_machine(world).is_some_and(|h| {
-        matches!(world.behavior(h), Some(super::Behavior::Machine(m))
-            if m.run.goal.is_some_and(|g| MUGGSHOT_FIGHTS.contains(&g)))
-    })
+fn is_muggshot(world: &World, me: Handle) -> bool {
+    world.sly1_meanings() && world.class(me) == Some(opt::MUGGSHOT)
+}
+
+fn is_ruby(world: &World, me: Handle) -> bool {
+    world.sly1_meanings() && world.class(me) == Some(rhythm::BOSS)
+}
+
+/// Which of his three fights is on: his machine is in its state, or heads for it.
+pub fn muggshot_fight(world: &World) -> Option<usize> {
+    let Some(super::Behavior::Machine(m)) = world.behavior(muggshot_machine(world)?) else { return None };
+    let at = m.run.goal.unwrap_or(m.run.state);
+    MUGGSHOT_FIGHTS.iter().position(|&f| f == at)
 }
 
 /// The segment that holds a guard's patrol route, a child of every patrolling guard (89 on the disc).
@@ -224,14 +244,6 @@ const PATROL_SEGMENT: i16 = 404;
 const ROUTE_STEP: f32 = 0.1;
 /// A guard this near its route is back on it. Stand-in [I].
 const ON_ROUTE: f32 = 120.0;
-/// Raleigh "detects only while his jump counter is not zero" (guards.md 8) and nothing says how it is filled.
-/// Stand-in [I]: six hops of his chase animation (1.67 s each), then a rest.
-const RALEIGH_CHASE: f32 = 10.0;
-/// Raleigh sees the player from his perch at the far end of the arena, 4,800 units off: the range his scripts give him
-/// later in the fight (5,000 to 6,000), from the start. [I]
-const RALEIGH_RANGE: [f32; 2] = [5000.0, 6000.0];
-/// See [`RALEIGH_CHASE`]. [I]
-const RALEIGH_REST: f32 = 8.0;
 /// A guard that is this much farther on than a frame ago was put there.
 const MOVED_BY_SCRIPT: f32 = 200.0;
 /// How near the player's middle an attack effect's solid touches him (about his capsule). [I]
@@ -277,7 +289,7 @@ fn patrol_route(world: &World, me: Handle, post: [f32; 3]) -> Vec<([f32; 3], f32
 }
 
 /// The ground below a guard, past its own body's solids and (Sly 1) the player.
-fn ground_below(cx: &Cx<'_>, mut from: [f32; 3], drop: f32) -> Option<([f32; 3], [f32; 3], Option<Handle>)> {
+pub(crate) fn ground_below(cx: &Cx<'_>, mut from: [f32; 3], drop: f32) -> Option<([f32; 3], [f32; 3], Option<Handle>)> {
     let end = from[2] - drop;
     for _ in 0..8 {
         let hit = cx.collision.ground(cx.world, from, from[2] - end)?;
@@ -352,9 +364,8 @@ pub struct Guard {
     boss_hit_at: f32,
     /// Where it was last frame.
     last_at: Option<[f32; 3]>,
-    /// Raleigh: seconds he has hopped after the player, and until when he rests.
-    chased: f32,
-    tired_until: f32,
+    /// What the bosses keep.
+    pub boss: Boss,
     /// This attack's effects have not hit yet.
     effects_out: bool,
     /// How far its origin is above the ground at its post (`None`: it flies, or stands on nothing).
@@ -504,8 +515,7 @@ impl Guard {
             attack_ready_at: 0.0,
             boss_hit_at: 0.0,
             last_at: None,
-            chased: 0.0,
-            tired_until: 0.0,
+            boss: Boss::default(),
             effects_out: false,
             lift: None,
             route: Vec::new(),
@@ -527,16 +537,21 @@ impl Guard {
         if let Some(k) = self.nearest_on_route(cx.my_position()) {
             return self.route[k].0;
         }
+        if is_raleigh(cx.world, cx.me)
+            && let Some(p) = cx.world.find_nearest(RALEIGH_PERCH, None).and_then(|h| cx.world.position(h))
+        {
+            return p;
+        }
         cx.world.shared.boss_goal.and_then(|g| cx.world.position(g)).unwrap_or(self.start.t)
     }
 
-    /// Whether it is back there. Muggshot's way back is not in the specs: he arrives after [`MUGGSHOT_WALK`] at the
-    /// latest. Stand-in [I].
+    /// Whether it is back there. Muggshot and Raleigh, whose perch in the middle is out of a walk's reach, arrive after
+    /// [`BOSS_WALK`] at the latest. Stand-in [I].
     fn is_home(&self, cx: &Cx<'_>) -> bool {
         let d = sub(cx.my_position(), self.home(cx));
         let near = if self.route.is_empty() { 50.0 } else { ON_ROUTE };
         (length([d[0], d[1], 0.0]) < near && d[2].abs() < MAX_LIFT)
-            || (cx.world.shared.boss_goal.is_some() && self.state_time > MUGGSHOT_WALK)
+            || ((cx.world.shared.boss_goal.is_some() || is_raleigh(cx.world, cx.me)) && self.state_time > BOSS_WALK)
     }
 
     /// Whether it has a patrol. In Sly 1 that is its route: the walk bound to the patrol state only moves its legs.
@@ -572,9 +587,13 @@ impl Guard {
     }
 
     fn enter(&mut self, cx: &mut Cx<'_>, s: u8) {
-        if s == self.state {
-            return;
+        if s != self.state {
+            self.enter_with(cx, s, None);
         }
+    }
+
+    /// Enters a state with `clip` in place of the state's own.
+    fn enter_with(&mut self, cx: &mut Cx<'_>, s: u8, clip: Option<i16>) {
         let old = self.state;
         if s == state::PATROL
             && let Some(k) = self.nearest_on_route(cx.my_position())
@@ -586,11 +605,29 @@ impl Guard {
         self.state_time = 0.0;
         self.anim_done = true;
         self.hurt_this_attack = false;
-        if let Some(oid) = self.anims[s as usize]
+        if let Some(oid) = clip.or(self.anims[s as usize])
             && let Some(seg) = cx.world.find_nearest(oid, Some(cx.me))
         {
-            cx.world.anim.push(AnimCommand::Play { segment: seg, owner: cx.me, time: 0.0, speed: 1.0, tag: s as u32 });
+            let mut speed = 1.0;
+            if s == state::ATTACK && is_ruby(cx.world, cx.me) {
+                // Her attack lasts 2 beats in the first fight and 4 in the others.
+                let beats = if rhythm::fight(cx.world) == Some(0) { 2.0 } else { 4.0 };
+                let length = rhythm::segment_seconds(cx.world, seg).unwrap_or(0.0);
+                if length > 0.0 {
+                    speed = length / cx.world.shared.rhythm.seconds(beats);
+                }
+            }
+            cx.world.anim.push(AnimCommand::Play { segment: seg, owner: cx.me, time: 0.0, speed, tag: s as u32 });
             self.anim_done = false;
+        }
+        if is_raleigh(cx.world, cx.me) {
+            self.boss.raleigh_enters(cx, s, self.start.t);
+        }
+        if matches!(s, state::PATROL | state::STAND)
+            && cx.world.sly1_meanings()
+            && cx.world.class(cx.me) == Some(opt::PANDA_KING)
+        {
+            cx.world.set_option(cx.me, opt::PANDA_DETECTS, OptionValue::Byte(1));
         }
         cx.raise(script::event::GUARD_STATE, vec![Value::Int(old as i32), Value::Int(s as i32)]);
     }
@@ -632,7 +669,14 @@ impl Guard {
             return false;
         }
         let o = cx.world.options(cx.me).cloned().unwrap_or_default();
-        if cx.world.shared.player.controls_locked || o.bool_or(opt::NEVER_DETECT, false) {
+        // Raleigh: while he has hops left, wherever the player is (guards.md 8.1).
+        if is_raleigh(cx.world, cx.me) {
+            return self.boss.jumps > 0 && !o.bool_or(opt::FORCE_GIVE_UP, false);
+        }
+        // Hands off: most enemies do not see the player (player-moves.md 7).
+        let p = &cx.world.shared.player;
+        let hands_off = cx.world.sly1_meanings() && (p.hands_off.is_some() || p.script_hands_off);
+        if hands_off || p.controls_locked || o.bool_or(opt::NEVER_DETECT, false) {
             return false;
         }
         if o.bool_or(opt::ALWAYS_DETECT, false) {
@@ -641,7 +685,7 @@ impl Guard {
         if cx.world.sly1_meanings() {
             match cx.world.class(cx.me) {
                 // Muggshot: only while his state machine heads for one of the fighting states (guards.md 8).
-                Some(opt::MUGGSHOT) => return muggshot_fights(cx.world, cx.me),
+                Some(opt::MUGGSHOT) => return muggshot_fight(cx.world).is_some(),
                 // The Panda King: the flag his scripts set.
                 Some(opt::PANDA_KING) => return o.bool_or(opt::PANDA_DETECTS, false),
                 _ => {}
@@ -680,10 +724,6 @@ impl Guard {
                 })
             }
             GuardKind::Proximity => {
-                if cx.time < self.tired_until {
-                    self.latched = false;
-                    return false;
-                }
                 if !self.in_leash(cx, p) {
                     self.latched = false;
                     return false;
@@ -697,17 +737,9 @@ impl Guard {
                     .and_then(|v| cx.world.find_nearest(v, Some(cx.me)))
                     .is_some_and(|v| volume_contains(cx.world, v, p));
                 let seen = inside_volume || {
-                    let [dmin, dmax] = o.pair(opt::DETECT_RANGE).unwrap_or(if is_raleigh(cx.world, cx.me) {
-                        RALEIGH_RANGE
-                    } else {
-                        [1000.0, 1500.0]
-                    });
+                    let [dmin, dmax] = o.pair(opt::DETECT_RANGE).unwrap_or([1000.0, 1500.0]);
                     let deg = core::f32::consts::PI / 180.0;
-                    let [amin, amax] = o.pair(opt::VIEW_ANGLE).unwrap_or(if is_raleigh(cx.world, cx.me) {
-                        [0.0, 360.0]
-                    } else {
-                        [45.0, 180.0]
-                    });
+                    let [amin, amax] = o.pair(opt::VIEW_ANGLE).unwrap_or([45.0, 180.0]);
                     let (amin, amax) = (amin * deg, amax * deg);
                     let d = sub(p, me.t);
                     let dist = length(d);
@@ -740,9 +772,8 @@ impl Guard {
             return volume_contains(cx.world, v, p);
         }
         let d = sub(p, self.start.t);
-        let (far, up) = if is_raleigh(cx.world, cx.me) { (RALEIGH_RANGE[1], 30_000.0) } else { (2000.0, 300.0) };
-        let dist = o.map_or(far, |o| o.f32_or(opt::ABANDON_DISTANCE, far));
-        let height = o.map_or(up, |o| o.f32_or(opt::ABANDON_HEIGHT, up));
+        let dist = o.map_or(2000.0, |o| o.f32_or(opt::ABANDON_DISTANCE, 2000.0));
+        let height = o.map_or(300.0, |o| o.f32_or(opt::ABANDON_HEIGHT, 300.0));
         length(d) <= dist && d[2].abs() <= height
     }
 
@@ -907,6 +938,9 @@ impl Guard {
             return false;
         }
         let Some((_, p)) = Self::target(cx) else { return false };
+        if is_muggshot(cx.world, cx.me) {
+            return self.boss.muggshot_attacks(cx, p);
+        }
         let o = cx.world.options(cx.me);
         let [rmin, rmax] = o.and_then(|o| o.pair(opt::ATTACK_RANGE)).unwrap_or([0.0, 300.0]);
         let me = cx.world.world_transform(cx.me).unwrap_or(self.start);
@@ -966,35 +1000,63 @@ impl Guard {
         cx.world.set_world_transform(cx.me, w);
     }
 
-    /// Sly 1's Raleigh and Panda King (classes 11 and 13): a hit that lands takes one off the boss' health
-    /// (minigames.md 2). Returns true when the hit is spent, that is when it does not end a phase; the hit that ends
-    /// one goes on to the stun or, the stuns used up, the knock-out. Their stun counts (3 and 4) are one below their
-    /// phases (4 and 5). Stand-in [I]: that link is read from those numbers, not from the specs.
-    fn boss_hit(&mut self, cx: &mut Cx<'_>) -> bool {
-        if !cx.world.sly1_meanings() || !matches!(cx.world.class(cx.me), Some(opt::RALEIGH | opt::PANDA_KING)) {
+    /// Turns the rhythm boss at once: away from the player in a fight, toward the player in a turn (minigames.md
+    /// 8.5); in the other stages her scripts turn her.
+    fn face_the_duel(cx: &mut Cx<'_>, fighting: bool) {
+        let (Some(p), Some(mut w)) = (cx.player_position(), cx.world.world_transform(cx.me)) else { return };
+        if !fighting && cx.world.shared.rhythm.sequence.is_none() {
+            return;
+        }
+        let d = if fighting { sub(w.t, p) } else { sub(p, w.t) };
+        w.cols = crate::world::rotation_from_vector([0.0, 0.0, atan2(d[1], d[0])]);
+        cx.world.set_world_transform(cx.me, w);
+    }
+
+    /// A hit on one of Sly 1's bosses: what it takes off their health (guards.md 8, minigames.md 8.5). True when it is
+    /// spent; else it goes on to a stun or, the stuns used up, the knock-out.
+    fn boss_hit(&mut self, cx: &mut Cx<'_>, smash: bool) -> bool {
+        if is_ruby(cx.world, cx.me) {
+            // One hit ends each of her four fights (minigames.md 8.5).
+            if self.state == state::STUNNED || rhythm::fight(cx.world).is_none() {
+                return true;
+            }
+            cx.world.shared.story.scripted_end = true;
+            cx.world.shared.story.hit_boss(1);
             return false;
         }
-        let Some(before) = cx.world.shared.story.boss else { return false };
+        let class = cx.world.class(cx.me).filter(|_| cx.world.sly1_meanings());
+        let Some(class @ (opt::RALEIGH | opt::MUGGSHOT | opt::PANDA_KING)) = class else { return false };
         if self.state == state::STUNNED || cx.time < self.boss_hit_at {
             return true;
         }
         self.boss_hit_at = cx.time + BOSS_HIT_GAP;
-        self.tired_until = 0.0;
-        cx.world.shared.story.hit_boss(1);
-        let after = cx.world.shared.story.boss.unwrap_or(before);
-        if cx.world.class(cx.me) == Some(opt::PANDA_KING) {
-            // His scripts choose his attacks by the hits taken in the phase.
-            let n = after.taken - before.phase() * after.hits;
-            cx.world.set_option(cx.me, opt::PHASE_HITS, OptionValue::Int(n as i32));
+        match class {
+            opt::RALEIGH => {
+                self.boss.raleigh_hit(cx, self.stuns == 0);
+                false
+            }
+            // The cane stuns Muggshot and no more: he keeps his health and his stuns.
+            opt::MUGGSHOT => {
+                self.enter(cx, state::STUNNED);
+                true
+            }
+            _ => {
+                if self.boss.panda_absorbs(cx, smash) {
+                    return true;
+                }
+                if self.stuns == 0 {
+                    cx.world.shared.story.beat_boss();
+                }
+                false
+            }
         }
-        after.phase() == before.phase()
     }
 
-    fn take_hit(&mut self, cx: &mut Cx<'_>) {
+    fn take_hit(&mut self, cx: &mut Cx<'_>, smash: bool) {
         if cx.world.options(cx.me).is_some_and(|o| o.bool_or(opt::INVULNERABLE, false)) || self.is_down() {
             return;
         }
-        if self.boss_hit(cx) {
+        if self.boss_hit(cx, smash) {
             return;
         }
         if self.stuns > 0 {
@@ -1002,7 +1064,11 @@ impl Guard {
             self.enter(cx, state::STUNNED);
             return;
         }
-        self.enter(cx, state::DYING);
+        self.knock_out(cx, None);
+    }
+
+    fn knock_out(&mut self, cx: &mut Cx<'_>, clip: Option<i16>) {
+        self.enter_with(cx, state::DYING, clip);
         cx.world.shared.intensity.remove(&cx.me.index());
         let world_id = cx.world.info.id;
         if let Some(k) = cx.world.persist_key(cx.me) {
@@ -1054,13 +1120,13 @@ fn is_raleigh(world: &World, me: Handle) -> bool {
     world.sly1_meanings() && world.class(me) == Some(opt::RALEIGH)
 }
 
-/// The bit of option 91 for an attack kind (options-by-class.md): sweep 2, smash 4, rush and dive 8.
-fn attack_bit(kind: u32) -> i16 {
+/// The reaction option for an attack kind (options-by-class.md): sweep, smash, or rush and dive.
+fn attack_reaction(kind: u32) -> u16 {
     use crate::player::controller::AttackKind as K;
     match kind {
-        k if k == K::SweepMoving as u32 || k == K::SweepStanding as u32 => 2,
-        k if k == K::Smash as u32 => 4,
-        _ => 8,
+        k if k == K::SweepMoving as u32 || k == K::SweepStanding as u32 => opt::REACTION + 1,
+        k if k == K::Smash as u32 => opt::REACTION + 3,
+        _ => opt::REACTION + 2,
     }
 }
 
@@ -1071,8 +1137,14 @@ impl Guard {
             return;
         }
         self.effect_objects.clear();
+        // The Panda King's effects stand in the world when it loads and leave it with the end of every attack clip:
+        // out of it from the start, so that only a clip's own frames bring them. Stand-in [I].
+        let out = cx.world.sly1_meanings() && cx.world.class(cx.me) == Some(opt::PANDA_KING);
         for &(oid, kind) in &self.effects {
             if let Some(h) = cx.world.find_oid(oid, Some(cx.me)) {
+                if out {
+                    cx.world.set_in_world(h, false);
+                }
                 self.effect_objects.push((h, kind, None));
             }
         }
@@ -1147,8 +1219,37 @@ impl ClassBehavior for Guard {
             return true;
         }
         if id == opt::MUGGSHOT_PHASE && world.sly1_meanings() && world.class(me) == Some(opt::MUGGSHOT) {
-            // Stand-in [I]: his three phases are one hit each (minigames.md 2) and the script calls this three times.
+            self.boss.muggshot_call(world);
+            return true;
+        }
+        if id == opt::FORCE_STATE && world.sly1_meanings() {
+            // (state, clip or nothing), or -1: the guard decides again (guards.md 8.4).
+            let mut n = args.iter().filter_map(|a| match *a {
+                Arg::Int(v) => Some(v as i16),
+                Arg::Short(_, v) => Some(v),
+                _ => None,
+            });
+            match n.next() {
+                Some(s) if (0..state::COUNT as i16).contains(&s) => {
+                    self.boss.forced.push(Force::State(s, n.next().filter(|&c| c >= 0)));
+                }
+                _ => self.boss.forced.push(Force::Release),
+            }
+            return true;
+        }
+        if id == opt::PANDA_HIT_CLIPS && world.sly1_meanings() && world.class(me) == Some(opt::PANDA_KING) {
+            self.boss.hit_clips = args
+                .iter()
+                .filter_map(|a| match *a {
+                    Arg::Short(_, v) if v >= 0 => Some(v),
+                    _ => None,
+                })
+                .collect();
+            return true;
+        }
+        if id == rhythm::opt::ONE_HIT && is_ruby(world, me) {
             world.shared.story.hit_boss(1);
+            self.stuns = 2;
             return true;
         }
         if id != opt::CALL_STATE_ANIM {
@@ -1179,8 +1280,16 @@ impl ClassBehavior for Guard {
         self.last_at = Some(self.start.t);
         self.lift = ground_below(cx, add(self.start.t, [0.0, 0.0, 20.0]), MAX_LIFT + 20.0)
             .map(|(g, _, _)| self.start.t[2] - g[2]);
+        if is_raleigh(cx.world, cx.me) {
+            // He starts on his perch, with nothing under him near enough to measure from.
+            self.lift = Some(RALEIGH_LIFT);
+        }
         if cx.world.sly1_meanings() {
             self.route = patrol_route(cx.world, cx.me, self.start.t);
+        }
+        if cx.world.sly1_meanings() && cx.world.class(cx.me) == Some(opt::PANDA_KING) {
+            // His script waits for the counter to read 0 before it sets his hit clips.
+            cx.world.set_option(cx.me, opt::PHASE_HITS, OptionValue::Int(0));
         }
         self.group = assign_group(cx.world, cx.me);
         if self.kind == GuardKind::Flashlight
@@ -1197,19 +1306,42 @@ impl ClassBehavior for Guard {
     fn update(&mut self, cx: &mut Cx<'_>) {
         self.state_time += cx.dt;
         let notices = cx.world.take_inbox(cx.me.index());
-        // Sly 1: which attacks can hit it (option 91). The bosses' scripts open and close this.
-        let mask = cx.world.options(cx.me).filter(|_| cx.world.sly1_meanings()).and_then(|o| o.i16(opt::HIT_BY));
-        let open = |bit: i16| mask.is_none_or(|m| m < 0 || m & bit != 0);
-        let hit = notices.iter().any(|n| {
-            (match n {
-                Notice::Hit(_) => true,
-                Notice::Attack { kind, .. } => open(attack_bit(*kind)),
-                Notice::Blast(..) => open(16),
-                _ => false,
-            }) && !matches!(n, Notice::Hit(s) if *s == cx.me)
+        if cx.world.sly1_meanings() && cx.world.class(cx.me) == Some(opt::PANDA_KING) {
+            self.resolve_effects(cx);
+        }
+        for f in core::mem::take(&mut self.boss.forced) {
+            match f {
+                Force::Release => self.boss.held = false,
+                Force::State(..) if self.is_down() => {}
+                Force::State(s, clip) => {
+                    self.boss.held = true;
+                    if s == i16::from(state::DYING) {
+                        self.knock_out(cx, clip);
+                    } else {
+                        self.enter_with(cx, s as u8, clip);
+                    }
+                }
+            }
+        }
+        // Sly 1: an attack counts if the reaction to its kind has this bit (guards.md 7); options 111 to 114 stand
+        // before 110, which is for every swing of the cane. The bosses' scripts change it.
+        let reaction = |kind: u16| {
+            let o = cx.world.options(cx.me).filter(|_| cx.world.sly1_meanings());
+            let of = |k: u16| o.and_then(|o| o.i32(k).or_else(|| o.i16(k).map(i32::from)));
+            of(kind).or_else(|| if kind == opt::BLAST_REACTION { None } else { of(opt::REACTION) })
+        };
+        let open = |kind: u16| reaction(kind).is_none_or(|m| m & 32 != 0);
+        let hit = notices.iter().find_map(|n| match n {
+            Notice::Hit(s) => (*s != cx.me).then_some(false),
+            Notice::Attack { kind, .. } => {
+                let k = attack_reaction(*kind);
+                open(k).then_some(k == opt::REACTION + 3)
+            }
+            Notice::Blast(..) => open(opt::BLAST_REACTION).then_some(false),
+            _ => None,
         });
-        if hit {
-            self.take_hit(cx);
+        if let Some(smash) = hit {
+            self.take_hit(cx, smash);
         }
         if self.state == state::DYING {
             if let Some(f) = &mut self.flash {
@@ -1228,25 +1360,26 @@ impl ClassBehavior for Guard {
         if cx.world.sly1_meanings()
             && let Some(w) = cx.world.world_transform(cx.me)
         {
-            if self.last_at.is_some_and(|p| dist_sq(p, w.t) > MOVED_BY_SCRIPT * MOVED_BY_SCRIPT) {
+            let moved = self.last_at.is_some_and(|p| dist_sq(p, w.t) > MOVED_BY_SCRIPT * MOVED_BY_SCRIPT);
+            if moved && !is_raleigh(cx.world, cx.me) {
                 self.start = w;
             }
             self.last_at = Some(w.t);
         }
-        // Raleigh hops after the player only so long; then he is out of breath and can be hit.
-        if is_raleigh(cx.world, cx.me) {
-            if matches!(self.state, state::CHASE | state::WAIT | state::ATTACK) {
-                self.chased += cx.dt;
-            }
-            if self.chased > RALEIGH_CHASE {
-                self.chased = 0.0;
-                self.tired_until = cx.time + RALEIGH_REST;
-            }
+        let raleigh = is_raleigh(cx.world, cx.me);
+        if raleigh && self.state == state::CHASE {
+            self.boss.raleigh_hops(cx);
         }
 
         // Perception, reports and the group.
         let level = cx.world.shared.groups[self.group].level;
         self.sees = self.detect(cx, level);
+        // The rhythm boss fights in her four fights, and only there.
+        let ruby = is_ruby(cx.world, cx.me);
+        let fighting = ruby && rhythm::fight(cx.world).is_some();
+        if ruby {
+            self.sees = fighting;
+        }
         let me_slot = cx.me.index();
         let target = Self::target(cx).map(|(_, p)| p);
         {
@@ -1261,9 +1394,10 @@ impl ClassBehavior for Guard {
             }
         }
         let force = cx.world.options(cx.me).is_some_and(|o| o.bool_or(opt::FORCE_GIVE_UP, false));
-        // Muggshot does not search: between his phases he goes where his scripts send him.
-        let muggshot = cx.world.sly1_meanings() && cx.world.class(cx.me) == Some(opt::MUGGSHOT);
-        if force || (muggshot && !self.sees) {
+        // The bosses do not search: they go back to their places.
+        let boss = cx.world.sly1_meanings()
+            && matches!(cx.world.class(cx.me), Some(opt::RALEIGH | opt::MUGGSHOT | opt::PANDA_KING));
+        if force || (boss && !self.sees) {
             cx.world.shared.groups[self.group].give_up = true;
         }
         Self::update_group(cx, self.group, self.is_down());
@@ -1280,7 +1414,9 @@ impl ClassBehavior for Guard {
         let stop_patrol = self.stop_patrol_at.is_some_and(|t| now >= t);
         let lost = self.lost_at.is_some_and(|t| now >= t);
         let done = self.anim_done;
-        let attack_ok = level == AlertLevel::Attack && self.can_attack(cx, self.sees);
+        let attack_ok = level == AlertLevel::Attack
+            && if ruby { cx.world.shared.rhythm.beat } else { self.can_attack(cx, self.sees) }
+            && (!raleigh || self.boss.raleigh_attacks());
         use state::*;
         let next = match (self.state, level) {
             (DECIDE, AlertLevel::Patrol) => Some(RETURN),
@@ -1291,7 +1427,7 @@ impl ClassBehavior for Guard {
             (PATROL, AlertLevel::Patrol) if done && self.route.is_empty() => Some(STAND),
             (STAND, AlertLevel::Patrol) if self.patrols(cx.world) && self.state_time > 1.0 => Some(PATROL),
             (RETURN, AlertLevel::Patrol) if self.is_home(cx) => {
-                Some(if self.patrols(cx.world) { PATROL } else { STAND })
+                Some(if self.patrols(cx.world) || raleigh { PATROL } else { STAND })
             }
             (GO_SEARCH, AlertLevel::Patrol) => Some(GIVE_UP),
             (GO_SEARCH, AlertLevel::Attack) => Some(SPOT),
@@ -1303,10 +1439,13 @@ impl ClassBehavior for Guard {
             (SEARCH, AlertLevel::Patrol) if self.give_up_at.is_none_or(|t| now >= t) => Some(GIVE_UP),
             (SEARCH, AlertLevel::Attack) => Some(SPOT),
             (SPOT, _) if done => Some(CHASE),
+            (TAUNT, _) if done && raleigh => Some(LOST),
             (LOST | TAUNT | STUNNED, _) if done => Some(DECIDE),
             (GIVE_UP, AlertLevel::Patrol) if done => Some(RETURN),
             (GIVE_UP, AlertLevel::Search) => Some(GO_SEARCH),
             (GIVE_UP, AlertLevel::Attack) if stop_patrol => Some(SPOT),
+            // Raleigh lands first.
+            (CHASE, _) if raleigh && self.boss.landing().is_some() => None,
             (CHASE | WAIT | ATTACK, AlertLevel::Patrol | AlertLevel::Search) if lost => Some(LOST),
             (CHASE, AlertLevel::Attack) if attack_ok => Some(ATTACK),
             (CHASE, AlertLevel::Attack) if done && self.anims[CHASE as usize].is_some() => Some(WAIT),
@@ -1314,6 +1453,22 @@ impl ClassBehavior for Guard {
             (ATTACK, AlertLevel::Attack) if done => Some(CHASE),
             _ => None,
         };
+        let next = if ruby && core::mem::take(&mut cx.world.shared.rhythm.taunt) { Some(TAUNT) } else { next };
+        if self.state == STUNNED && done {
+            if ruby {
+                rhythm::next_stage(cx.world);
+            }
+            self.boss.muggshot_goes_on(cx.world);
+        }
+        let next = next.filter(|_| !self.boss.held);
+        if raleigh
+            && self.state == RETURN
+            && next == Some(PATROL)
+            && let Some(mut w) = cx.world.world_transform(cx.me)
+        {
+            w.t = self.home(cx);
+            cx.world.set_world_transform(cx.me, w);
+        }
         if let Some(n) = next {
             self.enter(cx, n);
         }
@@ -1334,8 +1489,17 @@ impl ClassBehavior for Guard {
             self.attack_ready_at = now + cx.rng.range(a, b.max(a));
             // Sly 1: an attack with effect objects hits when one touches the player, not before.
             self.effects_out = cx.world.sly1_meanings() && !self.effects.is_empty();
-            if !self.effects_out {
+            if is_muggshot(cx.world, cx.me) {
+                self.attack_ready_at = now + bosses::muggshot_rest(cx.world);
+            } else if !self.effects_out {
                 self.land_attack(cx, None);
+            }
+        }
+        if is_muggshot(cx.world, cx.me) {
+            let t = (self.state == ATTACK).then_some(self.state_time);
+            self.boss.muggshot_shoots(cx, t);
+            if self.boss.muggshot_begins(cx.world) {
+                self.attack_ready_at = now + bosses::muggshot_rest(cx.world);
             }
         }
         if self.effects_out
@@ -1358,6 +1522,10 @@ impl ClassBehavior for Guard {
         };
         if self.state == PATROL && !self.route.is_empty() {
             self.follow_route(cx);
+        } else if raleigh && self.state == CHASE {
+            self.boss.raleigh_flies(cx, self.lift);
+        } else if ruby {
+            Self::face_the_duel(cx, fighting && self.state != STUNNED);
         } else if !matches!(self.state, DYING) {
             self.steer(cx, goal);
         }
@@ -1371,6 +1539,18 @@ impl ClassBehavior for Guard {
 
     fn get_option(&self, _world: &World, _me: Handle, _id: u16) -> Option<OptionValue> {
         None
+    }
+
+    fn option_changed(&mut self, world: &mut World, me: Handle, id: u16, value: &OptionValue) {
+        if !matches!(id, rhythm::opt::TEMPO | rhythm::opt::LEAD) || !is_ruby(world, me) {
+            return;
+        }
+        let Some(v) = value.as_f32().or_else(|| value.as_i32().map(|v| v as f32)).filter(|v| *v > 0.0) else { return };
+        if id == rhythm::opt::TEMPO {
+            world.shared.rhythm.next_tempo = Some(v);
+        } else {
+            world.shared.rhythm.lead = v;
+        }
     }
 }
 

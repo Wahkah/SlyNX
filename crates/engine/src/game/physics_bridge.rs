@@ -40,6 +40,9 @@ pub fn neutral_materials() -> MaterialTables {
 
 /// Barriers (interactables.md 8).
 const BARRIER_CLASS: i16 = 52;
+/// Sly 1's classes whose mesh is a volume that things enter: water, trigger volumes, searchlight beams, hazard volumes
+/// (interactables.md 2 and 5, alarms-sensors.md 3).
+const VOLUME_CLASSES: [i16; 5] = [31, 41, 42, 50, 55];
 
 /// Physics and collision for one world.
 pub struct PhysicsBridge {
@@ -62,6 +65,8 @@ pub struct PhysicsBridge {
     excluded: BTreeSet<u32>,
     /// The collision world was given ([`PhysicsBridge::from_collision`]): `load` keeps it.
     prebuilt: bool,
+    /// Sly 1's barriers, each at its bit of `QueryFilter::through`.
+    barriers: Vec<Handle>,
 }
 
 impl PhysicsBridge {
@@ -80,6 +85,7 @@ impl PhysicsBridge {
             loaded: false,
             excluded: BTreeSet::new(),
             prebuilt: false,
+            barriers: Vec::new(),
         }
     }
 
@@ -115,7 +121,17 @@ impl PhysicsBridge {
     }
 
     fn filter(&self, world: &World, ignore: Option<Handle>) -> QueryFilter {
-        QueryFilter { ignore: ignore.and_then(|h| self.body_of(world, h)), ..Default::default() }
+        QueryFilter {
+            ignore: ignore.and_then(|h| self.body_of(world, h)),
+            through: ignore.map_or(0, |h| self.through(world, h)),
+            ..Default::default()
+        }
+    }
+
+    /// The barriers that let an object through (interactables.md 8).
+    fn through(&self, world: &World, h: Handle) -> u128 {
+        let open = |b: Handle| !crate::behavior::hazard::Barrier::blocks(world, b, h);
+        self.barriers.iter().enumerate().filter(|&(_, &b)| open(b)).fold(0, |m, (i, _)| m | 1 << i)
     }
 
     fn handle_of_body(&self, world: &World, b: BodyId) -> Option<Handle> {
@@ -148,7 +164,7 @@ impl PhysicsBridge {
         }
         let o = world.options(h).cloned().unwrap_or_default();
         let collision = self.body_of.get(&slot).copied();
-        let mut desc = BodyDesc { collision, ..Default::default() };
+        let mut desc = BodyDesc { collision, through: self.through(world, h), ..Default::default() };
         // Sly 1 solids carry their mass; other games' objects use the defaults and the radius given.
         let rec = world.record(h).filter(|_| world.sly1_meanings()).map(|r| world.level.record(r).clone());
         if let Some(r) = rec.filter(|r| matches!(layout_of(r.class), Some(Layout::Solid | Layout::Conveyor)))
@@ -256,12 +272,19 @@ impl PhysicsSystem for PhysicsBridge {
             let Some((shape, material, fixed)) = entry else { continue };
             let b = self.cw.add_body(shape, wt[h.index() as usize], material, h.index(), fixed);
             self.body_of.insert(h.index(), b);
+            if world.sly1_meanings() && VOLUME_CLASSES.contains(&r.class) {
+                self.cw.set_volume(b);
+            }
             // A barrier that does not name the player lets the player through (interactables.md 8).
-            if world.sly1_meanings()
-                && r.class == BARRIER_CLASS
-                && let Some(p) = world.player
-            {
-                self.cw.set_open_to_player(b, !crate::behavior::hazard::Barrier::blocks(world, h, p));
+            // Everything else asks by the barrier's bit (`through`).
+            if world.sly1_meanings() && r.class == BARRIER_CLASS {
+                if let Some(p) = world.player {
+                    self.cw.set_open_to_player(b, !crate::behavior::hazard::Barrier::blocks(world, h, p));
+                }
+                if self.barriers.len() < u128::BITS as usize {
+                    self.cw.set_barrier(b, 1 << self.barriers.len());
+                    self.barriers.push(h);
+                }
             }
             if self.slot_of_body.len() <= b.0 as usize {
                 self.slot_of_body.resize(b.0 as usize + 1, u32::MAX);
@@ -364,7 +387,7 @@ impl CollisionQueries for PhysicsBridge {
     fn sphere_touches(&self, world: &World, solid: Handle, centre: [f32; 3], radius: f32) -> Option<bool> {
         let b = self.body_of(world, solid)?;
         let mut out = Vec::new();
-        self.cw.sphere_overlaps(centre, radius, &QueryFilter::default(), &mut out);
+        self.cw.sphere_overlaps(centre, radius, &QueryFilter { volumes: true, ..Default::default() }, &mut out);
         Some(out.iter().any(|o| o.body == b))
     }
 
@@ -384,7 +407,7 @@ impl CollisionQueries for PhysicsBridge {
 
     fn overlap_sphere(&self, world: &World, centre: [f32; 3], radius: f32, out: &mut Vec<Handle>) -> bool {
         let mut v = Vec::new();
-        self.cw.sphere_overlaps(centre, radius, &QueryFilter::default(), &mut v);
+        self.cw.sphere_overlaps(centre, radius, &QueryFilter { volumes: true, ..Default::default() }, &mut v);
         for o in v {
             if let Some(h) = self.handle_of_body(world, o.body)
                 && !out.contains(&h)
@@ -403,10 +426,13 @@ impl CollisionQueries for PhysicsBridge {
             return Some(true);
         }
         let d = crate::math::scale(dir, 1.0 / len);
+        // The first ignored object is the one that looks or walks.
+        let filter =
+            QueryFilter { through: ignore.first().map_or(0, |&h| self.through(world, h)), ..Default::default() };
         let mut start = from;
         let mut left = len;
         for _ in 0..8 {
-            let Some(hit) = self.cw.ray_cast(start, d, left, &QueryFilter::default()) else { return Some(true) };
+            let Some(hit) = self.cw.ray_cast(start, d, left, &filter) else { return Some(true) };
             let h = self.handle_of_body(world, hit.body);
             if !h.is_some_and(|h| ignore.contains(&h)) {
                 return Some(false);
@@ -422,7 +448,8 @@ impl CollisionQueries for PhysicsBridge {
     }
 
     fn ground(&self, world: &World, point: [f32; 3], max_drop: f32) -> Option<([f32; 3], [f32; 3], Option<Handle>)> {
-        let g = self.cw.ground_probe(point, max_drop, &QueryFilter::default())?;
+        // Nobody stands on a barrier.
+        let g = self.cw.ground_probe(point, max_drop, &QueryFilter { through: u128::MAX, ..Default::default() })?;
         Some((g.point, g.normal, self.handle_of_body(world, g.body)))
     }
 

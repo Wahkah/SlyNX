@@ -8,7 +8,7 @@ use harness::golden::{Game, require_disc};
 use sly1_route::{HEAD, Route, line};
 
 /// Steps the route has to force today. Lower it as the game gets there; it must never go up.
-const FORCED: u32 = 19;
+const FORCED: u32 = 18;
 
 #[test]
 fn every_world_from_paris_to_the_ending() {
@@ -35,4 +35,12 @@ fn every_world_from_paris_to_the_ending() {
     if episodes.len() == 5 {
         assert_eq!(forced, FORCED, "forced steps");
     }
+}
+
+#[test]
+fn a_lost_turn_of_the_rhythm_duel_restarts_at_its_checkpoint() {
+    let Some(disc) = require_disc(Game::Sly1, "a_lost_turn_of_the_rhythm_duel_restarts_at_its_checkpoint") else {
+        return;
+    };
+    Route::new(&disc).lose_a_turn();
 }

@@ -245,6 +245,8 @@ pub struct Player {
     pub air_time: f32,
     /// Time since the current jump started (None: falling without a jump).
     pub jump_time: Option<f32>,
+    /// The perch point a sweep is swung from.
+    pub swing_perch: Option<u32>,
     /// Whether this jump's boost (the second press) was used.
     pub second_used: bool,
     /// Air-steer factor for this jump (0.7 after water, 0.6 after a ledge jump with no stick, else 1).
@@ -309,6 +311,7 @@ impl Player {
             selected_power: None,
             air_time: 0.0,
             jump_time: None,
+            swing_perch: None,
             second_used: false,
             steer_factor: 1.0,
             steer_mode: SteerMode::Undecided { full_since: None },
@@ -365,6 +368,7 @@ impl Player {
             out.restart_anim = true;
             self.state_time = 0.0;
         }
+        self.swing_perch = None;
         self.state = s;
     }
 
@@ -541,9 +545,12 @@ impl Player {
             State::Hiding { id } => self.hiding_place(dt, input, world, id, &mut out),
             State::Sweep { t, moving } => {
                 let t = t + dt;
-                self.walk(dt, world, horizontal(scale(self.velocity, 0.9)));
+                let perch = self.swing_perch;
+                if perch.is_none() {
+                    self.walk(dt, world, horizontal(scale(self.velocity, 0.9)));
+                }
                 if t >= self.tun.sweep_time - 1e-4 {
-                    self.set_state(State::Ground, &mut out);
+                    self.set_state(perch.map_or(State::Ground, |id| State::Perch { id }), &mut out);
                 } else {
                     self.state = State::Sweep { t, moving };
                 }
@@ -1322,6 +1329,14 @@ impl Player {
                 }
                 _ => self.start_jump(JumpKind::Ground, out),
             }
+            return;
+        }
+        // The cane can be swung from a perch, which player-moves.md does not say: the crystals on the roof of world 20 have
+        // no other footing in the cane's reach. [I]
+        if input.attack.pressed {
+            self.set_state(State::Sweep { t: 0.0, moving: false }, out);
+            self.swing_perch = Some(id);
+            out.events.push(PlayerEvent::Attack(AttackKind::SweepStanding));
             return;
         }
         if u > 0.5 {

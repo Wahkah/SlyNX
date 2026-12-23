@@ -57,6 +57,8 @@ pub struct PlayerState {
     pub controls_locked: bool,
     /// Sly 1: a cutscene segment has the player's controls (animation events 14 and 15): its playback.
     pub hands_off: Option<u32>,
+    /// Sly 1: a script has turned "hands off" on (world methods 578 and 579).
+    pub script_hands_off: bool,
     /// Sly 1: a script wrote the player's position: the controller goes there before its next step.
     pub moved_to: Option<[f32; 3]>,
     /// Dead, until the respawn.
@@ -398,6 +400,8 @@ pub struct Shared {
     pub driving: Option<Handle>,
     /// Vehicles hook: the machines' projectiles and the job they follow (`behavior::vehicles::shots`).
     pub vehicles: crate::behavior::vehicles::shots::Shared,
+    /// Sly 1: the rhythm duel of world 29.
+    pub rhythm: crate::behavior::sly1::rhythm::Rhythm,
     /// Live particles.
     pub particles: Vec<crate::behavior::effects::Particle>,
     /// Charms and lives, written by the game from the progress before the player decides.
@@ -538,6 +542,7 @@ impl Default for Shared {
             wipe_on_button: None,
             story: crate::game::story::Story::default(),
             boss_goal: None,
+            rhythm: Default::default(),
             launches: Vec::new(),           // Sly 3 hook
             camera_follow: None,            // camera hook
             camera_pair: None,              // camera hook

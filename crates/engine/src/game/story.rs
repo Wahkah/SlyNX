@@ -36,6 +36,10 @@ pub mod method {
     pub const VAULT: u16 = 557;
     /// (level, key, value): keeps a script value.
     pub const SET_VALUE: u16 = 562;
+    /// (): "hands off" on, until [`HANDS_ON`] (player-moves.md 7).
+    pub const HANDS_OFF: u16 = 578;
+    /// (): "hands off" off.
+    pub const HANDS_ON: u16 = 579;
     /// (level, key): a script value, 0 when never set.
     pub const VALUE: u16 = 563;
 }
@@ -49,6 +53,8 @@ pub struct BossHealth {
     pub hits: u32,
     /// Hits taken so far in the fight.
     pub taken: u32,
+    /// Beaten: with the last hit, or by one after it (world 38).
+    pub down: bool,
 }
 
 impl BossHealth {
@@ -62,7 +68,7 @@ impl BossHealth {
             FINAL_WORLD => (4, 5),
             _ => return None,
         };
-        Some(BossHealth { phases, hits, taken: 0 })
+        Some(BossHealth { phases, hits, taken: 0, down: false })
     }
 
     /// All its hits.
@@ -77,7 +83,7 @@ impl BossHealth {
 
     /// Beaten.
     pub fn beaten(&self) -> bool {
-        self.taken >= self.total()
+        self.down
     }
 
     /// The bar, 0 to 1.
@@ -101,6 +107,8 @@ pub struct Story {
     pub boss: Option<BossHealth>,
     /// The boss' health ran out: what follows starts with the next frame's end.
     pub boss_beaten: bool,
+    /// Sly 1's rhythm boss: her death clip starts the end dialogue (minigames.md 8.6), not the engine.
+    pub scripted_end: bool,
     /// Seconds until the ending starts (the last boss beaten).
     pub ending: Option<f32>,
 }
@@ -136,10 +144,27 @@ impl Story {
     pub fn hit_boss(&mut self, n: u32) -> bool {
         let Some(b) = self.boss.as_mut().filter(|b| !b.beaten()) else { return false };
         b.taken = (b.taken + n).min(b.total());
-        if b.beaten() {
+        if b.taken == b.total() {
+            b.down = true;
             self.boss_beaten = true;
         }
-        b.beaten()
+        b.down
+    }
+
+    /// The hit that beats the boss, whatever the bar shows.
+    pub fn beat_boss(&mut self) {
+        if let Some(b) = self.boss.as_mut().filter(|b| !b.down) {
+            b.taken = b.total();
+            b.down = true;
+            self.boss_beaten = true;
+        }
+    }
+
+    /// Takes `n` off the health bar without beating the boss (world 38: the bar is empty before the last hit).
+    pub fn lose_health(&mut self, n: u32) {
+        if let Some(b) = self.boss.as_mut().filter(|b| !b.down) {
+            b.taken = (b.taken + n).min(b.total());
+        }
     }
 }
 
@@ -184,6 +209,8 @@ pub fn after_frame(world: &mut World, progress: &mut Progress, dt: f32) {
         world.request(Request::Autosave);
         if id == FINAL_WORLD {
             world.shared.story.ending = Some(ENDING_DELAY);
+        } else if world.shared.story.scripted_end {
+            // The boss' last clip leads there by itself.
         } else if let Some(d) = defeat_dialogue(id) {
             // The one with a script: in Last Call another dialogue has the same OID.
             let d = world
