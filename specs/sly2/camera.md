@@ -589,7 +589,7 @@ Default framing (no zone): as Sly 1 section 8 (450 behind, 125 above, focus 0.1 
 1. The third curve of the timed move (0x2BDA70) and which scripts use each curve.
 2. The binocucom view's priority in the stack and how the "Invert Binocucom Controls" save flag is stored.
 3. What the three camera-object vectors (options 1056 to 1058) are; they never vary on the disc.
-4. The camera shake ("jolt") timing and amplitude.
+4. ~~The camera shake ("jolt") timing and amplitude~~ answered 2026-12-23: [jolt-and-rumble.md](../sly1/jolt-and-rumble.md).
 5. Which script built-ins switch zones (option 214) and push the free view; see [scripts.md](scripts.md).
 6. ~~How many timed-move camera blocks the disc holds and which curves they use~~ answered in 2.1.1 (2026-11-19);
    still open: which scripts use curve 1 and 2 and what the third curve looks like in play.

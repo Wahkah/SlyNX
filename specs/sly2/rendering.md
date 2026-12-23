@@ -301,6 +301,7 @@ blended. [R]
 | 9 | ink outlines (body type 1, the cel-border edges): drawn after the scenery |
 | 10 | translucent meshes (kinds 0 and 1, blended), sorted far to near |
 | 11 | light-and-shadow volumes (kind 3), section 3.5 |
+| 12 | particles (effects.md 1.5), in submission order [X] |
 | 13 | light-and-shadow volumes (kind 3), section 3.5; the untextured kind |
 
 The frame is cleared to black, colour and depth, before pass 1 [R].

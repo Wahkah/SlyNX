@@ -242,7 +242,7 @@ Event types used by gameplay and presentation (payload layouts in shared-structu
 | 29 to 32 | enable, disable scale and mesh on an object |
 | 33, 34 | start, stop a timer |
 | 35, 36 | snap an object's position, rotation |
-| 37 | start a controller rumble |
+| 37 | start a controller rumble: [jolt-and-rumble.md](jolt-and-rumble.md) |
 | 38 | send a user message (target OID, label) |
 | 39 | **label**: a named marker (label OID) that gameplay code listens for |
 | 40 | call the script event "segment event" (scripts.md section 6) with a 16-bit argument |

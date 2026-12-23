@@ -51,6 +51,7 @@ goal: load one world and draw its static geometry with textures and object trans
 | 29 | [hud.md](hud.md) | Display elements and their placement table, slide timings, counters, timer, prompts, auto-save icon, binocucom overlay, damage feedback |
 | 30 | [save-format.md](save-format.md) | State that must persist, when the game saves, restore rules, slot list, guidance for SlyNX's own save file, optional import of original saves |
 | 31 | [rendering.md](rendering.md) | Colour scales, three-palette lighting and light coefficients, pass list and draw order, backdrops and overlays, fog per world, outlines, billboards, blending, texture animation, blob and projected shadows |
+| 32 | [jolt-and-rumble.md](jolt-and-rumble.md) | The camera jolt and the controller's rumble patterns, for all three games: shape, times, motors, what sets them off |
 
 ## Path to a first rendered world
 

@@ -240,7 +240,7 @@ accepted. Every call on the disc matches these counts. IDs not listed never occu
 | 115 | 3 | convert a position from one object's space to another's (null object = world) |
 | 116 | 3 | convert a direction the same way |
 | 119 | 2 | play a sound effect (sound ID, emitting object or null) |
-| 121 | 2 | controller rumble (kind, strength) |
+| 121 | 2 | controller rumble (pattern, **seconds**): [jolt-and-rumble.md](jolt-and-rumble.md) |
 | 122 | 2 | puff of smoke at a position with a size |
 
 A failed find returns the null object (or the empty list for the list forms). Option operations on the null object
@@ -357,6 +357,13 @@ These answer the questions raised while implementing this spec. [D] disc, [X] ex
    1115 to 1117, 1132, 1143, 1144, 1147, 1152, 1153, 1156 to 1158, 1168, 1171, 1174, 1175, 1178. The others are
    values. The reference states argument counts only for 9 (1), 738 (1), 1168 (3), 1171, 1174 and 1175 (1 each);
    for the rest, take the count from the call (every action call on the disc passes what the action needs).
+   **Three on the player** (class 7), added 2026-12-23, as stream options: **739** (one bool, script option 787): stun on or
+   off: all guards' animations stop, and go on after 3 s at the latest [R]. **740** (none, script option 788): puts the
+   mine down at the mine carried on his back, which goes; without one, at his own mine bone. The mine then moves
+   by itself until it first touches something [R]. The animations of the two power-ups call them, segments 340 and 341 [D]. **744** (a pickup, script option 792): collect this
+   pickup, as soon as he stands, runs or sidesteps, unless it is already taken. The request is dropped while he unlocks a lock.
+   **745** is the same with a second place in the queue, used after the first [X 0x178258, 0x178068]. That the object is
+   a pickup is [I], from the pickup classes' routine for "state 1".
 6. **Rest parameters.** A formals list marks a rest parameter with a cell of kind 19 followed by one symbol, which
    receives the remaining arguments as a list (the empty list when there are none) [R]. Kind 19 never occurs on the
    disc, so no script uses rest parameters. Extra arguments to a procedure without one are **not evaluated** and
@@ -503,6 +510,64 @@ Script numbers and stream numbers are different lists; an answer needs both.
   | 975 | transform marker the limits are measured from |
 
   A shot raises event 13 on the launcher, with the projectile.
+
+- **Stream actions 606 and 607** (scripts 464 and 465), no arguments: switch a camera object (class 78) on, off. In
+  world 20 the moves between floors use them, together with taking control away and giving it back. [R] [D]
+- **Stream action 732** (script 780) on the player: **throw him** to a place. Arguments: the target point (world),
+  the lift (radians, as in [interactables.md](interactables.md) 6.2: 0.5 is the usual arc) and how much of his air
+  steering he keeps (0 to 1). He is launched from 75 below his origin so that the arc meets the point, and goes into
+  the thrown state unless he is being hurt. With steering 0 he also cannot use the double jump. World 38 throws him
+  to the point 2400 units from a fixed place in the arena, in the direction he stands from it, lift 0.5, steering 0.
+  [R] [D]
+- **Stream action 733** (script 781), no arguments: the player lets go of a hook, pipe, rope or perch and falls. [R]
+
+### 12.1 The camera object (operation 109)
+
+Script > stream numbers. All meanings [R]; counts [D].
+
+| Script > stream | Uses | Meaning |
+|---|---:|---|
+| 675 > 599 | 107 in 23 worlds | the jolt: [jolt-and-rumble.md](jolt-and-rumble.md) 1. No arguments; it does not rumble the controller |
+| 616 > 589 | 68 writes | near clip distance (units), read and write, at once |
+| 674 > 598 | 48 | the object to zoom at, with a fraction and a radius ([minigames.md](minigames.md)). The object stays set until the next call. With the null object the wanted zoom is 0: the view eases back out. It is read only while the turret's view is on, so leaving the turret ends it too |
+| 615 > 586 | 14 writes | field of view (rad) **at once**: sets the current value and the wanted one, and stops the easing |
+| 669 > 587 | 7 writes | the **wanted** field of view: eased as in [camera.md](camera.md) 1. Written after 615, the view starts at the value of 615 and eases to this one |
+| 676 > 600 | 9 | **cut**: for one update nothing is smoothed. The camera stands at once where it would have settled for the player's place, on the side its home direction gives; the field of view is at its wanted value; the test for walls between camera and player looks for a free place instead of sliding there |
+| 58 > 584 | 3 | the camera's **eye** (world), set once with its speeds at 0. It holds nothing: the camera goes on from there and eases back, unless another rule (a placement) drives it |
+| 37 > 594 | 4 | factor on the **drawing distance** of everything (default 1): the farthest distance of each object × max(1, factor / field of view) |
+| 677 > 601 | 2 | question, bool: is a sphere (centre, radius, farthest distance) in the picture and near enough? Worlds 16 and 37 ask with radius 200 and distance 15000 |
+
+### 12.2 The world object
+
+| Script > stream | Meaning |
+|---|---|
+| 353, 354 > 570, 571 | letterbox bars on, off. No arguments [R] |
+| 633 > 546 | throws coins out of a point: least number, greatest number, point. A random number between the two; they fly up in a ring like the coins of a breakable ([pickups-and-progress.md](pickups-and-progress.md) 3.3), one every 0.5 s in the ring's order. A fourth argument (60) is not read [R] |
+| 640, 641 > 553, 554 | sets a reverb over the present one; takes it off again [R] |
+| 642 > 555 | bool: has the level with this id been visited [R] |
+| 654 > 567 | read only, bool: a voice line is playing [R] |
+| 655 > 568 | cancels the playing dialogue [R] |
+| 656 > 569 | shows a prompt: its number and a run of a state machine, or null. **25**: the answer Yes sends that run to state 1076, No to 1077; no wipe. **26**: Yes restarts the level, No leaves it, both with the iris, as after "Game Over". The game time stands still while a prompt is up; it stops over 0.2 s [R] |
+| 657 > 572 | bool, read and write, default true: whether breakables and knocked-out guards may drop coins and lives. World 27 turns it off and on [R] [D] |
+| 658 > 573 | requests a music intensity (−20 to 107; the highest request wins) and returns the request ([audio.md](audio.md) 5.4) [R] |
+| 659 > 574 | gives back the request that 658 returned [R] |
+| 660 > 575 | sets a music register: number, value [R] |
+| 667 > 582 | read only: the player's charms [R] |
+
+### 12.3 Exits triggered by a script (267 > 174)
+
+- It is what walking in does, with the exit's animations, its delay (option 173) and event 2. [R]
+- **It does not ask for the exit's state**: a blocked, disabled or not yet unblocked exit works too. Those states only
+  stop the player's walking in. [R]
+- **A sprint** is treated the same as by walking in ([pickups-and-progress.md](pickups-and-progress.md) 5). [R]
+- An exit that stands for "the default exit" does none of its own animations and raises no event. [R]
+- **An exit that is out of the world** (or whose root is) cannot leave by itself while it is out: its animations start,
+  the player loses control and event 2 comes, but the wipe is started by the exit's own update, and objects out of the
+  world are not updated. If it is put back later and its waiting time is over, it leaves at once. [R]
+- **Except when it stands for the default exit** (option 171, all key exits): then the world's default exit is
+  triggered at once, whatever the first one's state, and leaves if it is in the world itself. **World 27** needs this:
+  its script triggers the key exit 1737, which is out of the world until the key is collected; the default exit 1840
+  leaves. [R] [D]
 
 ## 13. Jump guides (class 143)
 

@@ -64,8 +64,11 @@ These five classes share one pickup behaviour [R]:
   pickup becomes collectable 1 s after it started falling and is removed if it has fallen for 5 s [R].
 - **Glint.** When the pickup's facing crosses the camera's left/right side, a sparkle plays with the class's glint
   chance, at most once per second [R].
-- **Remembered.** A placed pickup that was collected stays collected after a checkpoint restart or a reload of the
-  level (it is not placed again), except in world `0x308` ("A Deadly Dance"), where charms come back [R].
+- **Remembered.** A placed pickup that was collected stays collected after a death, by the checkpoint store
+  ([save-format.md](save-format.md) 1.1), except in world `0x308` ("A Deadly Dance"), where charms come back [R].
+  **Correction:** not after the level is left: another world clears the store, so its coins, charms and life tokens
+  are there again on the next visit. [X]
+- **Sounds** [X]: a coin 120; a charm or key 116, a life token 105; a charm kicked away 44; the hourglass 109.
 
 Per-class constants [R]:
 
@@ -232,18 +235,60 @@ Behaviour [R]:
     dial 0 the hundreds, dial 1 the tens, dial 2 the units.
   - **How it is shown**: Bentley speaks it in a dialogue after the bottles are collected; that dialogue is the only
     place the code is given and must not be skippable [R].
-- Walking into the vault's trigger volume (option, not settled) before all bottles are collected plays a hint
-  dialogue chosen by progress: under half the bottles, under 80 %, all but one, all collected; each level stores up
-  to 4 dialogues per hint kind with option 1047 (kinds 0 to 4) [D] [R].
+- **Hints.** Entering the vault's trigger volume shows the bottle counter and plays a hint dialogue. Each level
+  stores up to 4 per kind with option 1047; the first is picked at random, then they follow in turn. [X 0x19A000
+  onward]
+
+  | Kind | When |
+  |---:|---|
+  | 0 | under half of the bottles |
+  | 1 | under 80 % |
+  | 2 | more, but at least two missing |
+  | 3 | exactly one missing |
+  | 4 | all collected |
+  | 5 | all collected, but this is the **last closed vault of the game** and it may not open yet (below) |
+
+  None plays once the player owns any blueprint, unless all bottles are collected. (Correction: there are six
+  kinds, 0 to 5.) The tests run in this order: all collected (4 or 5), exactly one missing (3, whatever the share),
+  then the share: below 0.5, below 0.8, the rest (2). **Kind 5 has its own entries** of 1047, like the others: each
+  vault holds one entry for each of the six kinds [D]. A hint plays every time he enters, also when it has been
+  heard before [R].
+- **The last vault.** The vault that would complete the set refuses to start until **every key of the game is
+  collected and all five episodes are finished**. [X 0x19A000]
 - **Use distance**: with all bottles collected, pressing the context button (Circle) within **250 units** of the
   vault's player marker (its child object OID 892, the point where the player stands to turn the dials; distance
   from the player's origin to that point) starts the vault, unless the vault set would already be complete [R].
-  The vault's goad volume (a button volume, class 40) can also start it directly [R].
-- With all bottles collected the player turns the dials with the direction pad or the face buttons: right or Circle
-  selects/moves to the next dial, left or Square back, up or Triangle and down or Cross change the digit [R]. When all
-  three dials match, the vault opens [R].
-- **Opening** marks the level's vault goal done (task bit 2), counts a vault for the world, and grants the vault's
-  reward: one bit of a game-wide reward mask (4.3).
+  The vault's trigger volume (option 1048 names it; a button volume, class 40) can also start it directly [R].
+- **Starting** plays, before the dials can be turned: the very first time dialogue OID 922, the second time 923
+  (game flags bits 3 and 4), then always the vault's own dialogue with the combination (option 1049; one in each of
+  the 20 vaults [D]). [X]
+- **Turning the dials** [X 0x19A6A8]: right or Circle selects the next dial, left or Square the previous one (no
+  wrap); up or Triangle and down or Cross change the digit. All start at 0. State OIDs of the vault:
+
+  | State | Meaning |
+  |---:|---|
+  | 900 | idle |
+  | 901, 904, 907 | at rest on dial 0, 1, 2 |
+  | 902, 905, 908 / 903, 906, 909 | turning that dial up / down |
+  | 910, 911 | opening, open |
+
+  The digits are compared only in the three rest states, so a dial must stop on the right digit.
+- **While the dials turn** (added 2026-12-23) [R unless marked]:
+  - **No button leaves them.** All four face buttons and the stick belong to the dials, and nothing else is read.
+    The player gets out only by opening the vault. The digits therefore stay as they are; nothing sets them back
+    except loading the level.
+  - **Control passes to the vault**, as if it were the player character. The player himself is stopped (speed and
+    spin 0) and stays **where he is**: he is not moved to the marker 892. No movement of his is read. When the
+    vault is open (state 911) control goes back to him, and he turns to the vault's own x direction plus 1 radian.
+  - **Camera**: each vault holds its own camera placement (class 78; in High Class Heist OID 1409, looking at the
+    object 1407 beside the dials) [D]. The clip into the first dial switches it on; the opening clips switch it off
+    [D].
+- **Opening** [X 0x19AD68], in order: the episode's vault count + 1; the reward bit (4.3); the level's vault bit;
+  the bottle total is cleared; the movies unlock if this was the last vault; auto-save (not in Paris); the picture
+  object OID 895 (894 in Paris) appears; the reward's explanation dialogue plays. State 911 follows once both the
+  opening animation and that dialogue are over. A power-up just won is selected at once.
+- **Leaving** the opened vault when every vault of the game is open starts the vault ending
+  ([level-flow.md](level-flow.md) 10). [X 0x19A688]
 
 ### 4.3 Which reward a vault gives
 
@@ -271,7 +316,7 @@ That is 15 ordinary rewards and 4 blueprints for the 19 vaults of episodes 1 to 
 | 9 | 0x0200 | decoy |
 | 10 | 0x0400 | the rolling ball attacks what it touches |
 | 11 | 0x0800 | guard information in the binoculars |
-| 12 | 0x1000 | slow motion is not cut short by landing |
+| 12 | 0x1000 | slow motion also works on the ground, while Triangle is held [X] |
 | 13 | 0x2000 | casual hiding: laser sensors ignore the player |
 | 14 | 0x4000 | falling into a pit costs nothing |
 | 15 | 0x8000 | stun |
@@ -280,22 +325,54 @@ That is 15 ordinary rewards and 4 blueprints for the 19 vaults of episodes 1 to 
 - Bit 0x10000 does the same as 0x2000 and comes from finishing world 29, not from a vault. [R] Bit 0x20000 pulls
   clue bottles toward the player; nothing was found that gives it.
 - Opening also plays the explanation dialogue of that reward: the vault holds one per reward, picked by the bit's
-  place in a list of 28 at 0x26A9E0 (0x2, 0x4, 0x8, 0x10, 0x10000, 0x20, 0x40, 0x80, 0x100, 0x200, 0x20000, 0x400,
-  0x800, 0x2000, 0x1000, 0x4000, 0x8000, six zeros, 0x10000000, 0x20000000, 0x40000000, 0x80000000, 0x1). [X]
+  place in a list of 28 at 0x26A9E0 (no option holds them; OIDs below) (0x2, 0x4, 0x8, 0x10, 0x10000, 0x20, 0x40,
+  0x80, 0x100, 0x200, 0x20000, 0x400, 0x800, 0x2000, 0x1000, 0x4000, 0x8000, six zeros, 0x10000000, 0x20000000,
+  0x40000000, 0x80000000, 0x1). [X] The dialogues are **child objects of the vault with fixed OIDs** (added
+  2026-12-23) [R]. A child that is missing plays nothing:
+
+  | Bit | OID | Bit | OID | Bit | OID |
+  |---:|---:|---:|---:|---:|---:|
+  | 0x2 | 930 | 0x100 | 939 | 0x4000 | 946 |
+  | 0x4 | 932 | 0x200 | 940 | 0x8000 | 947 |
+  | 0x8 | 933 | 0x20000 | 941 | 0x10000000 | 948 |
+  | 0x10 | 934 | 0x400 | 942 | 0x20000000 | 949 |
+  | 0x20 | 935 | 0x800 | 943 | 0x40000000 | 950 |
+  | 0x40 | 936 | 0x2000 | 944 | 0x80000000 | 951 |
+  | 0x80 | 937 | 0x1000 | 945 | 0x1 | 984 |
+
+  0x10000 has none.
 
 ## 5. Master Thief Sprint (timed goal)
 
-- In a level whose task mask has bit 3 (19 levels [D]), after the key and the vault are done, an hourglass (class 90)
-  appears [R]. Its pickup deadline is world option 537 (values 8, 10 and 25 s seen in three worlds) [D] [R].
-- Picking up the hourglass starts the sprint: "Beginning Master Thief Sprint!" [D, string], the charm count drops to 0,
-  and a countdown starts from the world's option 538 plus 0.99 s (default 180 s; values on the disc include 180,
-  135, 95 and 115 s) [D] [R]. Each alarm triggered during the sprint doubles the countdown speed
-  (speed `2^n` for n alarms) [R].
-- Reaching the level's exit with time left completes it the first time (task bit 3 set, the remaining time stored as
-  the best time, a sprint counted for the world, auto-save) or improves the best time; running out of time fails
-  [R]. Best times show as "Best time: m:ss", or tenths under 1 s [D, strings].
-- Levels with the sprint done show a prompt to play the developer commentary for that level (the commentary table
-  of [audio.md](audio.md) 2.3) [R].
+[X 0x1DFEB8, 0x1E00B0, 0x1E02C8] unless marked.
+
+- **When the hourglass is there**: the level's task mask has bit 3 (19 levels [D]) and every other goal in the mask
+  is done. This is decided **when the level loads** [X 0x1DD7A0]: opening the vault does not make it appear in the
+  same visit. It also comes back after the sprint is won, to improve the time.
+- World option 537 (8, 10 and 25 s seen in three worlds [D]) is its pickup deadline. [R]
+- **Time limit**: the value at +4 of the level's row in the commentary table ([audio.md](audio.md) 2.3) if it is not
+  0, else the world's option 538 (default 180 s [R]; on the disc also 135, 95, 115 [D]). The timer starts at the
+  limit + 0.99 s.
+- **Taking it**: sound 109, charms to 0, a running dialogue is cut off, all charms on the ground vanish. The first
+  time the note "Beginning Master Thief Sprint!" shows for 5 s; later runs show "Best time: ..." while the remaining
+  time is still above the best one and no menu is open.
+- **Running**: each alarm doubles the timer's speed (`2^n` after n alarms). No dialogue starts. Pause offers "Restart
+  Sprint".
+- **Finish** is any exit that leaves the level; from an approach level only the exit to the hub.
+
+  | At the exit | Result |
+  |---|---|
+  | time left, first time | the remaining time is stored, level bit 3, the episode's sprint count + 1, prompt 27 |
+  | time left, more than the best | stored, prompt 29, auto-save |
+  | time left, not more | prompt 30 |
+  | no time left | prompt 28 if never won, else 30 |
+
+  **Correction:** the first win auto-saves **only when it completes all sprints of the game** [X 0x1E05E8]; the next
+  save is then the one on arriving in the next level ([save-format.md](save-format.md) 2).
+- The timer's text and sounds: [hud.md](hud.md) 4.
+- **Commentary**: a level whose sprint is won, and whose row has a voice track, shows "Press L1 for Bonus Commentary" [X
+  `0x24E140`] for 5 s after it loads (scale 0.6). L1 plays the track: everything else drops to half volume, the
+  speakers' names show for 15 s, no dialogue starts, and a death ends it.
 
 ## 6. Level and game progress
 
@@ -306,13 +383,12 @@ That is 15 ordinary rewards and 4 blueprints for the 19 vaults of episodes 1 to 
   positions. On the disc: `0xE` (key, vault, sprint) in 19 levels, `0x2` (key only) in 9, `0x0` in the 18 others
   (prologue, hub, bosses and the final world's levels).
 - **Keys.** Collecting a key sets bit 1 once, counts a key for the world, plays the key celebration, and auto-saves
-  [R]. A level whose key was collected loads without its key [R].
+  [R]. A level whose key was collected loads without its key [X 0x148598].
 - **Percent complete** [R]: one task per visit of each of the 43 levels outside the prologue world, one per goal bit
   in each level's task mask, and one per finished episode boss (5). On the disc that is 43 + 19 × 3 + 9 + 5 = 114
   tasks [D]. Display: 0 when none, 100 when all, otherwise `floor(100 × done / total)` clamped to 1..99.
-- **Endings** [R]: opening the last vault (all vault goals done) returns the player to the hideout and plays the movie
-  "The Thievius Raccoonus" and the credits; the other completion route plays "Ten Seconds" and the credits
-  ([movies.md](movies.md) 1.2).
+- **What completion gives**: no reward tied to 100 % itself was found. The rewards belong to its parts (all vaults,
+  all sprints, the final boss): [level-flow.md](level-flow.md) 10. [X 0x1602A0]
 
 ## 7. Saving
 
@@ -326,7 +402,7 @@ The game saves to the memory card in slot 1 [D, strings]:
 | Files written when the save directory is created | a 10-byte file with the directory's name; `icon.sys` (964 bytes); `sly.ico` (21,656 bytes); `save1`, `save2`, `save3` (6,656 bytes each); about 49 KB in all [R, sly-rs log] |
 | Prompts | "Do you want to create a Sly Cooper Save File?", "Auto-save has been disabled", "Game Saved", and others [D, strings] |
 
-Three save slots; the game auto-saves after a key, a vault, a sprint record and other milestones, and the pause menu
+Three save slots; the game auto-saves at the points listed in [save-format.md](save-format.md) 2, and the pause menu
 has "Save Game" and "Save and Quit" [D, strings] [R].
 
 ### 7.2 Contents of a save slot
@@ -335,9 +411,9 @@ Each `saveN` file holds one game-state record padded to 6,656 bytes [R]. Its log
 
 | Part | Content |
 |---|---|
-| Header | version number (18), record size, a check word (the reference stores the record size there; whether the original computes a checksum is not settled), total play time |
+| Header | version number (18), record size, a check word (a byte sum, [save-format.md](save-format.md) 6), total play time |
 | 6 world records | each: 9 level records (section 6), keys, vaults and sprints counted in the world, time spent, world flags (visited, finished) |
-| Game | current world and level, lives, charms, coins, game flags (first bottle, half the bottles, all bottles, first vault, second vault), reward mask, unlocked movies, more flags, last power-up selected |
+| Game | current world and level, lives, charms, coins, game flags (settings and milestones), reward mask, unlocked movies, watched movies, last power-up selected ([save-format.md](save-format.md) 1 and 6) |
 
 A new game starts in the prologue world with 5 lives, no reward bits and the last power-up "none" [R].
 
@@ -409,6 +485,7 @@ that affect it) [D]; every bottle option 288 = 1, option 110 = 24 [D]; charms op
 
 - (Settled: the vault combinations, section 4.2.)
 - What the fourth adaptive-difficulty record (`0x261DD0`) is for.
-- The exact byte layout of the save files and whether the record has a real checksum.
+- The exact byte layout of the level records in the save file (the header, the check word and the game part are
+  settled: [save-format.md](save-format.md) 6).
 - Which hit kinds options 91 and 115 encode (shared with the player-moves spec).
 - (Settled: which vault gives which reward bit, section 4.3.) Where reward bit 0x20000 comes from.

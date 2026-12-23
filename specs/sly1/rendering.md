@@ -190,7 +190,7 @@ this order:
 | 15 | 12 | masked areas, step 3 (kind 10) | less-or-equal / off | see 3.3 | submission |
 | 16 | 13 | translucent surfaces (14,089 meshes), plus anything faded (6.3) | less / two-step | per shader (3.2) | sorted far to near |
 | 17 | 14 | outlines of translucent meshes | less-or-equal / on | alpha over | submission |
-| 18 | 15 | particles (effects.md 1) | less / off, no culling | per emitter | per emitter |
+| 18 | 15 | particles (effects.md 1.6) | less / on only where the final alpha is ≥ 0x80, no culling [X] | per emitter | submission; no sorting, neither of emitters nor of their particles |
 | 19 | 16 | screen overlay meshes (kind 7): the binocucom markers, OIDs 28 and 35 to 40, present in all 46 worlds | always / off | none | submission |
 | 20 | 17 | map-screen pieces (kind 8, children of the class 103 object; 1,056 meshes in 44 worlds, 109 in The Hideout) | always / off | alpha over | submission |
 

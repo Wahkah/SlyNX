@@ -190,8 +190,8 @@ If walks can't be driven yet, put the character at the target and hold the run f
 |---:|---|---:|---|
 | 670, 671 | object, fade seconds, no-wait | 640, 630 | bring an object into the world / take it out |
 | 674, 675 | object, collision group | 3, 9 | switch a collision group on / off |
-| 676 | kind, flag | 100 | camera shake; holds the run 0.5 s |
-| 677 | seconds, strength kind, flag | 24 | pad rumble |
+| 676 | number (always 0), flag | 100 | camera jolt: [jolt-and-rumble.md](../sly1/jolt-and-rumble.md); holds the run 0.5 s |
+| 677 | seconds, pattern, flag | 24 | controller rumble: [jolt-and-rumble.md](../sly1/jolt-and-rumble.md) |
 | 678 | explosion group, source, contact object, scale | 6 | explosion |
 | 680 | sound number (16-bit), object, near range, far range, pitch, fade, volume | 18 | play a sound |
 | 648 | none | 67 | the next camera change is a cut |

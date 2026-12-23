@@ -10,7 +10,7 @@ sources:
       ce817858306efd711f08bbc14f393455280119cb00b894bdc9fb1fa47bcbb338
     used_for: where guard-family templates sit and their option values (every record, every depth); the pocket tables at the addresses given;
       the hit routine at 0x251C08, the ridden-guard code at 0x1F5AE0 to 0x1F6494 and 0x257D78, and the dodge-deck
-      code at 0x257A70 to 0x257CB0, the jump to a caught target at 0x1B9020 to 0x1BD6C8 [X]
+      code at 0x257A70 to 0x257CB0, the noises at 0x152E88, 0x1735B8 to 0x173E44 and 0x256CF8, the patrol route at 0x2561C0, the jump to a caught target at 0x1B9020 to 0x1BD6C8 [X]
   - kind: reference-project
     what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/guard.cpp, guard3.cpp, guardstart.cpp, detect.cpp, ainoise.cpp, aipursuit.cpp, aihit.cpp, pocket.cpp and game/gen (class and option correspondence tables)
     used_for: >-
@@ -152,9 +152,74 @@ against Sly 2's 1090 to 1094 (Sly 2 [guards.md](../sly2/guards.md) 4.3) [I from 
 | 1187 | float at +0x50 | 0 ×124, 0.25 ×107, 0.1 ×107 | lifetime in seconds (1093) |
 | 1188 | value type `0x103E` at +0x54 | 2 ×214, 3 ×129, 4 ×40 | kind (1094) |
 
-Option **1189** is the "make a noise here" method (two arguments; it returns an object of the run-time class
-183, value type `0x20B7`; wrapper `0x0010C5D8`) [X], Sly 2's 1095 [R]. The executable constants of Sly 2 section 10 and the fixed noise
-template IDs were not re-located in Sly 3 (open question).
+Option **1189** (script ID **226** on the template) is the "make a noise here" method: a place and an owner. It returns the
+running noise (run-time class 183; wrapper `0x0010C5D8`) [X], Sly 2's 1095 [R]. Defaults when an option is absent: heard,
+radius 1,500, height range −200 … 500, lifetime 0.25 s, kind 0 (`0x00173710`) [X]. The reach grows over a noise's
+life with the same three numbers as in Sly 2 (0.15, 1.1, −0.25 at `0x00321160`) [X].
+
+### 4.1 The fixed noises [X]
+
+Every world has these seven templates. They are made by the program at `0x00173C18`, so no world file holds them. The IDs
+are Sly 2's plus 87. The uses are found from the places that take each template [X for the place; R for what the place is,
+by Sly 2's counterpart].
+
+| Object ID | Radius | Lifetime | Other | Made by | Sly 2 |
+|---:|---:|---:|---|---|---:|
+| **793** | 1,500 | 0.25 s | | an object breaking (not when a guard broke it), entering a hiding spot, Murray's flop landing and his picking something up, his ball landing with a bounce of more than 850, most hits on a guard; a held guard once a second, as kind 3 | 706 |
+| **794** | 1,500 | permanent | seen, not heard | a thing a guard should look at | 707 |
+| **795** | 750 | 0.25 s | | a hit that throws a guard into the air | 708 |
+| **796** | 2,500 | 0.35 s | | a projectile ending, a thrown object landing (kind 1 [R]) | 709 |
+| **797** | **1,500** | 0.5 s | | a guard's alarm, made as kind 4 | 710 (4,000) |
+| **798** | 1,500 | permanent | kind 3 | not identified | 711 |
+| **799** | 1,000 | 0.25 s | | a hit on a crew member; medicine | 712 |
+
+- **A guard's alarm is much quieter than in Sly 2:** 1,500 instead of 4,000.
+- A guard can name an alarm of its own: option **299** (script ID 426), a noise template. It is used instead of 797
+  (`0x00256CF8`), again at most once a second and as kind 4 [X]. `npc_wolf` carries a template of kind 4 with radius
+  3,000, height ±2,500 and 0.5 s [D].
+- A script makes one of the first two with script ID **985** on the world object (stream 987, `0x0010AB00`): 0 for 793 or 1
+  for 794, a place, an owner [X].
+
+### 4.2 The noise of a moving crew member [X]
+
+Each crew member has a noise template of his own inside his package: object **770** (Sly 2's 684). Values [D]: heard, kind 3,
+radius **1,000**, lifetime 0 (it lasts one frame), height −340 … 300 for Sly and −250 … 250 for Bentley, Murray, the Guru,
+the Panda King and Penelope.
+
+There is **no noise per footstep**. Each frame (`0x00152E88`):
+
+1. **Would anyone hear it?** The noise is tried out at the member's place and taken away again. If a guard would take it, or
+   another listener reaches it, the *earshot* value rises by 2 a second, up to 1. If not, it falls by 4 a second. It is set
+   to 0 while the binocucom is open [R] or while a guard is in one of two states (17 and 49, not identified).
+2. **Earshot is on** from the moment the value reaches 1 until it is back at 0. A script holding the member turns it off [I].
+3. **Is he noisy?** Only in some states: running, and the states listed below. While earshot is on and he is noisy, the *noise*
+   value rises by 4 a second; otherwise it falls by 4 a second. A pause sets it to 0.
+4. While the noise value is 1, the noise is **made every frame**, with him as its owner.
+
+So a member who runs within earshot is heard after 0.5 + 0.25 = **0.75 s**, and one who walks slowly or sneaks is not heard.
+
+| Member | Noisy in state [X] | Meaning |
+|---|---|---|
+| Sly | 2, 6, 7 | running, fighting near a target, dodging [I: Sly 2's 1, 5 and 6, one higher] |
+| Murray | 1; 13; 5 in its sub-state 2; 10 once its phase is not 0 | running; Sly 2's charge (12) [I]; the others not identified |
+| Bentley | 1, 5 to 7, 15 | moving; the others not identified |
+| the Guru, the Panda King | 1 | moving [I] |
+| Penelope | 1, 4 | moving [I]; 4 not identified |
+
+Test vectors, crew member at distance 900 and the same height, an idle guard with no minimum kind:
+
+| Time running | Earshot | Noise value | Heard |
+|---:|---:|---:|---|
+| 0.4 s | 0.8, off | 0 | no |
+| 0.6 s | 1, on | 0.4 | no |
+| 0.75 s | 1, on | 1 | yes |
+
+### 4.3 A guard's own route [X] [D]
+
+Option **291** (script ID **418**) names the guard's patrol route: a command list (class 134, 4a), Sly 2's 273 [I from the use].
+44 records carry it, and scripts set it while playing. Setting a different list while he patrols ends the walk under
+way, and he starts on the new list (`0x002561C0`); null takes the route away. A list that names itself by a label and a jump
+(738, 739) goes round for ever.
 
 ## 4a. Guard command lists (class 134) and command `0x62` [X] [D]
 
@@ -597,6 +662,6 @@ hand ([animation.md](animation.md) 2.3). Both clips take 2.0 s.
 ## 6. Open questions
 
 1. The meanings of the new options (367, 376 to 379, 948) and the roles of 264 and 255.
-2. The noise templates' class, fixed IDs and constants in Sly 3.
+2. What makes noise 798, and the crew's unnamed noisy states (4.2).
 3. Which pocket record each world uses.
 4. Every [R] rule needs checking in the running game.

@@ -21,8 +21,13 @@ sources:
     used_for: >-
       the exit state machine and what firing does, the arrival-point options' effects, boot, the wipe sequence and
       the wipe-pair shuffle; the Sly 2 to Sly 3 class and option correspondence (rows scored 80 or more); marked [R]
+  - kind: disc
+    what: >-
+      the bodies of screen objects 874, 875 and 9904, and the executable's wipe routines 0x288C58, 0x288D60, 0x288DE8, 0x260758
+      and 0x261070 (2026-12-23)
+    used_for: section 7.1 and the order of the pairs in section 7
 reviewed_by: pending
-date: 2026-11-18
+date: 2026-12-23
 ---
 
 # Sly 3 level flow
@@ -309,13 +314,35 @@ As Sly 2 section 7, with these differences:
   the stored checkpoint** (a game-state field) **with wipe 875**. *Interpretation:* event 12 is the player's defeat
   [I]. Which checkpoint is stored follows the task rules of Sly 2 ([missions.md](../sly2/missions.md) 5) [R].
 - **Wipe 875** is a screen object (class 158, group `stock_swf`, present in every world) [D]. It has three
-  out/in animation pairs: the table at `0x003297A0`, 3 × (`s32` out, `s32` in) = (880, 881), (882, 883), (884, 885)
-  [X]. Each use takes the next pair of a shuffled order of the three; after all three, the order is reshuffled, and
+  animation pairs: the table at `0x003297A0`, 3 × (`s32` **in**, `s32` **out**) = (880, 881), (882, 883), (884, 885)
+  [X: `0x00288C58` plays the second of a pair before the load and the first after it; an earlier version had them the other way
+  round]. Each use takes the next pair of a shuffled order of the three; after all three, the order is reshuffled, and
   the pair just used is not allowed first [R] (the same rule as the dialogue line lists,
   [dialogue-and-voice.md](dialogue-and-voice.md) 1.1).
-- **Wipe 874** (class 158, `stock_swf`, 427 bytes, one element) and any other wipe object play their parts 886
-  (out) and 888 (in) [R]. The wipe sequence and coverage are Sly 2
+- **Wipe 874** (class 158, `stock_swf`, 427 bytes, one element) and any other wipe object play their parts **888
+  (out) and 886 (in)** [X] (an earlier version had these the other way round too). The wipe sequence and coverage are Sly 2
   section 9 [R].
+
+### 7.1 How each wipe looks and how long it takes (added 2026-12-23) [D]
+
+Black covers the whole screen and is drawn behind the figures. It goes from clear to opaque (out) or back (in) in a straight line over the
+whole time. The figures move in front of it. All positions are on the 640 × 480 canvas.
+
+| Wipe | Going out | Coming in |
+|---|---|---|
+| **874** (exits) | 888, **3.97 s**: plain black, nothing else | 886, **3.97 s**: the same backwards |
+| **875**, pair 1 | 881, **1.5 s**: the emblem grows in the middle from scale 0.2 to 4.5 at 0.58 s, shrinks back to 0.2 at 1.17 s and is gone; its opacity goes from 5 % through 75 % at the largest to 100 % | 880, **1.5 s**: the same movement, its opacity from 95 % to nothing |
+| **875**, pair 2 | 883, **1.5 s**: the emblem flies through from left to right, centre x from −360 to 1000 in about 1 s, y 230; scale 3.6 wide and 4.3 high at the edges, 4.2 and 5.0 in the middle | 882, **1.5 s**: from right to left, x 1000 to −360 by 1.0 s |
+| **875**, pair 3 | 885, **1.5 s**: two spinning stars, then the emblem, below | 884, **1.5 s**: plain black |
+
+- The emblem is the raccoon mask in blue (0, 51, 204) with lighter eyes and lower face, a shaded right side and a black outline. At scale 1
+  it is about 208 wide and 100 high.
+- **Part 885:** a white four-pointed star spins out of the middle to the lower left, from scale 0.25 to about 6 (0 to 0.48 s, ending near
+  (180, 273)). A second one does the same to the upper right (0.50 to 0.93 s, ending at (479, 143)). From 0.85 s a longer
+  star spins in the middle, stretched, up to about 12 times its size; in front of it the emblem grows from scale 0.15 to 4.5 at
+  1.43 s and turns almost white there. Both are gone at 1.45 s, and the black is full at 1.5 s.
+- Pairs 1 and 2 and part 885 carry an action with the number 272 (at 0.02 s, in 885 at 0.75 s): a sound [I]. 874 is silent.
+- As in Sly 2, "a load is under way" is true while a wipe goes out and false while it comes in, so the player can already move [X].
 
 ## 8. Test vectors [D]
 
@@ -379,6 +406,6 @@ Other vectors:
 2. *(Settled: option 845's script runs last when the point is applied, after event 5; table 5.2.)*
 3. The episode-1 save test (`0x0025E4A0`).
 4. The game-state flag that suppresses the restart, and which code raises event 12.
-5. The wipe animations' lengths (screen-object data, user-interface spec).
+5. *(Settled: how the wipes look and how long they take, section 7.1.)*
 6. The load-request flags (3, 2, 18 and others passed by the callers of `0x00289070`).
 7. All [R] statements need checking in play.

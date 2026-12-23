@@ -36,6 +36,15 @@ sources:
   - kind: reference-project
     what: earlier research, tools/sly2_world.py (script block reader)
     used_for: the node payload sizes; re-checked by parsing every world
+  - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b…6a73), class maps and option-table entries 227, 279, 311, 322, 427, 733, 759, 773, 941, 942, 1029, 1047, 1357; routines 0x00203CB8, 0x001F6030, 0x001BAED8, 0x001F1EB8, 0x00144068, 0x0020F0B0, 0x00195608 (2026-12-23)
+    used_for: the table of further script IDs and 5.1 in section 5 [X]
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/stepphys.cpp, guardstart.cpp, pocket.cpp, breakable.cpp, pad.cpp, actoraisplice.cpp, interactsplice.cpp, jt.cpp, ai.cpp (2026-12-23)
+    used_for: the meanings in the same table and 5.1 [R]
+  - kind: disc
+    what: calls of the script IDs in that table in all modules of all 43 worlds (2026-12-23)
+    used_for: the use counts and examples in the same places [D]
   - kind: disc
     what: 2026-11-18 action options survey (calls of script IDs 33 to 560 in all modules; option-table entries read after the hash check)
     used_for: the action-options paragraph of section 5
@@ -325,7 +334,7 @@ direction, subtract the matrix's own position afterwards. Test: a matrix that tu
 | 123, 124 | 3 | 5, 6 | hit-test a segment against a list of objects (4.3): 123 gives every hit as (object, hit position, surface normal); 124 gives the first hit as (object, surface normal) [R] | |
 | 125, 126 | 3 | 55, 51 | convert a position, a direction between object spaces | 115, 116 |
 | 129 | 2 | 96 | play a sound effect | 119 |
-| 130 | 2 | 265 | controller rumble | 121 |
+| 130 | 2 | 265 | controller rumble (pattern, seconds): [jolt-and-rumble.md](../sly1/jolt-and-rumble.md) | 121 |
 | 131 | 1 | 9 | read a saved progress value by a path: a quoted list of name symbols that names a save variable ([saving.md](saving.md)) [R]; counterpart of op 132, which writes one. (Not a sound operation.) | |
 | 133 | 1 | 209 | the definition of a symbol that the running module replaced: looked up from the parent of the running procedure's module frame; unfound gives operation 134, a no-op (4.3) | |
 | 137 | 0 | 802 | the on-screen **prompt** object of the HUD ([user-interface.md](user-interface.md)); scripts call its option 979 to show a prompt; class 154's options [R] | |
@@ -605,6 +614,51 @@ R for "alias"].
 - So "29, else 28" means "the OID this object is known by in its copy, else its own".
 - The neighbouring routine `0x001A6290` answers whether an object answers to a given OID: its own, or one of these
   aliases.
+
+**More script IDs that the disc's scripts use** (added 2026-12-23) [D for the entries and the call counts, X where a routine is
+named, R for the meanings]. Counts are static, over all 43 worlds.
+
+| Script ID | On | Stream option | Meaning | Uses |
+|---:|---|---|---|---:|
+| **1171** | a running guard command list (classes 155 and up, made at run time from a class-113 list) | 1357, read-only field +0x10 | **the guard that is running the list**. The handlers for events 2 (list started) and 3 (ended) are given the running list, and use 1171 to reach the guard and act on them. Not the treasure stands' stream option 1171 | 125 |
+| **353** | characters and guards (51 to 68) | 227, method, 2 arguments (part ID, at once) | changes the **body shape** the character stands and collides with: section 5.1 | 227 |
+| **405** | guards (56 to 67) | 279, method, 1 argument | **is state *n* on?** True or false; the numbers are those of guards.md 2.1 and 2.2 | 144 |
+| 435 | guards and other prize givers (56 to 67) | 311, getter `0x001F1EB8` | what is **left in the pocket**: a list of object IDs (a prize kind, or a coin), from the next entry to be taken to the last; the empty list when nothing is left. A look, not a take | 109 |
+| 756 | Sly (53) | 773, read-only field +0x1BCC | the **prize he has just taken** and holds up; the null object for coins and when he holds nothing | 87 |
+| 936 | props (98) | 1047, method `0x0010D158`, no arguments | **hits the prop**, as an accepted hit with no hitter and kind 0 (interactables.md 3.2) | 87 |
+| 930 | props (98) | 1029, read-only field +0x170 | the **contact kind** of the last accepted hit, as bits (characters.md 2.3) | 29 |
+| 742 | the crew (52 to 55) | 759, getter `0x00144068` | is the character **busy**: following a scripted order (446, a walk, a staged move) or steered by a script? | 72 |
+| 859 | the world object (op 117) | 941, getter `0x0020F0B0` | is a scene **holding the game**: a counter that scenes raise when they take the controls and lower when they give them back. True above 0. Not the pause menu | 60 |
+| 861 | the world object | 942, method `0x0010C2E8`, 1 argument | shows the "**this abandons the job**" mark on that object in place of its usual Circle mark. Works only while the object is one of the targets being offered to the player [X: `0x00195608`]; anything else does nothing. Called by the jobs' event-17 handlers on task event 61, for safe-house doors, exits and computers | 306 |
+| 529 | pads (83) | 427, read-only field +0x2F8 | **who pressed it**: the object that set the pad off, or the null object | 43 |
+| 446 | the crew (52 to 55) | 733, method `0x0010A940`, 2 arguments (object, offset) | **follow** that object at that offset, measured in the object's own frame. It drops any order he had. The null object ends it | 150, both kinds |
+| 446 | guards (56 to 67) | 322, method `0x00103F40`, 2 arguments (object, offset) | the guard's **post**: the place he returns to, moving with the object. If he is already going to his post, the new one counts at once | |
+| 560, 561, 562 | emitters (29) | 479, 480, 481 | stop, resume, stopped? : effects.md 1.2 | 47 each |
+| 519, 520 | interaction spots (35 to 37) | 1073, 1074 | let another character, or class of characters, use the spot: interactables.md 9 | none |
+
+- **What 742 and 859 are for.** The start-job markers ask both before they take the player: no job starts while a scene holds the
+  game or the character is still under orders. A port in which 859 is always false can start jobs in the middle of a scene; one
+  in which it is stuck on never starts any.
+- **What 756 is for.** Sly's own module uses it in the clip that shows the prize: the prize is drawn in front of its title card (script ID 178)
+  and then put away or removed [D].
+- **What 435 is for.** The glint over a guard asks whether the special item (OID 693) is still in the pocket, and tasks in six
+  packages compare the list with the empty list, to see that someone's pocket is empty [D].
+- **What 936 is for.** 49 different modules: chimneys and lights that fall apart in a scene, eggs, the hook turrets' boxes [D].
+
+### 5.1 The body shape: script ID 353
+
+A character has several closed shapes among the collision parts. One is its **body**, which stands on the ground and is pushed by walls.
+The others are patterns for it, moved by the clips, for lying down, crouching or crawling [R].
+
+- 353 names the pattern by its part ID. The body then takes that pattern's points [R]. An ID that no part has changes nothing [X: `0x00203CB8`].
+- **Second argument** true: at once. False: the body eases to the pattern, most of the way in a quarter of a second [R]. Every
+  call on the disc passes false [D].
+- Later the body keeps following that pattern, also while a clip moves it, until 353 names another [R].
+- **On the disc** [D]: 227 calls, all from clips' own modules: 215 in the swarming creatures' packages and 12 in `npc_boss_canada`. Either the clip's start (event 2)
+  sets the low shape and its end (event 3) the normal one, or its timed events do (event 4 with 20488: low, with 20496: normal).
+  The low shape is 19851 (102 calls), 32270 for the boss (6). The normal one is what the creature's option 226 names: 19853 (77),
+  32437 for the geese (24), 95241 for the monkeys and `npc_swarmer_ratso` (12), 32377 for the boss (6).
+- So without 353 a knocked-down creature keeps its standing body. It floats or stands out of the ground, and the player bumps into the air above it [I].
 
 **The class test** (added 2026-11-21) [D]. Script ID 3 maps to stream option 2 on every class. Its handler
 `0x00100228` asks whether the object's class number lies in a range that starts at the given number. So asking for 56

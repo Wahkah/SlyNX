@@ -36,8 +36,13 @@ sources:
   - kind: disc
     what: 2026-11-20 read of row 14 task, job and exit option lists (task 2414, job 2406, exits 2379, 2381, 2442, 2532, 2604)
     used_for: section 5.5, hack-station case [D]
+  - kind: disc
+    what: >-
+      the bodies of screen objects 777 and 778 (the same bytes in all 43 worlds), and the executable's wipe and screen routines
+      0x22B090, 0x22B198, 0x22B220, 0x212C50, 0x2121E8, 0x213830 (2026-12-23)
+    used_for: section 9.1
 reviewed_by: pending
-date: 2026-11-20
+date: 2026-12-23
 ---
 
 # Sly 2 level flow
@@ -386,8 +391,29 @@ A running job timer carries over a reload of the same job (missions.md 5).
   performed (section 7) with the screen covered → the "in" animation (ID 783, `0x30F`) plays over the new world →
   done. A request without a wipe, or when the wipe object is missing, loads at once. A new request while a wipe is
   covering is ignored.
-- Coverage for drawing = elapsed fraction of the out animation, 1 while loading, remaining fraction of the in
-  animation. The animations and their lengths are part of the screen objects ([user-interface.md](user-interface.md)).
+- Both wipes are ordinary screen movies ([user-interface.md](user-interface.md) 2 and 3), drawn from their keys. There is no separate
+  "coverage" value.
+
+### 9.1 How each wipe looks and how long it takes (added 2026-12-23)
+
+Times and shapes [D]; the order of events [X]. An animation is over at the key that carries action 7 (stop), a frame before its end.
+
+| Wipe | Going out (785) | Coming in (783) |
+|---|---|---|
+| **778** (jobs, episode starts, defeat) | **1.73 s**: black over the whole screen grows from clear to opaque. In front of it the **raccoon-mask emblem** starts at 10 times its size, faint (15 %), and shrinks to nothing in the middle of the screen while it becomes solid (1.72 s) | **1.75 s**: the same backwards. The emblem grows from nothing to 10 times its size and thins to 15 %, and the black clears |
+| **777** (back to the hub, story movies) | **none: the load starts at once** (below) | **3.97 s**: plain black clears evenly |
+
+- Everything changes in a straight line over the whole time.
+- The emblem at scale 1 is 279 wide and about 126 high on the 640 × 480 canvas, centred on (320, 240). It has two colours: dark
+  blue (24, 39, 94) for the mask, grey (115, 117, 124) for the eyes and the lower face.
+- The keys at the start of each half of 778 also carry action 0 with a number, 155 going out and 174 coming in: a sound [I].
+- **777 has no animation 785.** Its second animation, a 3.97 s fade to black, has the ID 16742, which nothing in the executable names. When a
+  screen is told to play an ID that it does not have, it counts as finished: the screen stops, and the wipe goes on to the
+  load. So a return to the hub **cuts** from the last picture to the load, and only the arrival fades. *Not checked in
+  play.*
+- The screens run on the real clock, so a paused game does not hold a wipe.
+- While a wipe goes **out**, the game's test "a load is under way" is true. While it comes **in**, that test is false: the
+  new world already runs and the player can move.
 
 ## 10. Ending [D]
 
@@ -470,7 +496,6 @@ Other vectors:
 
 ## 12. Open questions
 
-- The wipe animations' lengths (screen-object data) and whether 777 and 778 look different.
 - How the hub's job doors are closed or opened by task state (scripts and task world effects), and whether walking
   into a job door is the only way to start a job.
 - The exact flags of each kind of load request (same world, new game, task start) beyond those listed.

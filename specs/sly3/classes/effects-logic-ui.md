@@ -102,4 +102,8 @@ time, `u8` item count `i`, `u8` colour count `c`, `u8` slot count `w`, `u8`, `u8
 `u8`, `u8`, `u8`, `s32`, nine `f32`), `c` colour pairs (2 × `u32`), `w` × `u8`. [D for the sizes] *Interpretation:*
 keyframed 2-D animation (the user-interface movies, Sly 2's screen movies). [R]
 
+*Fields of a key, as in Sly 2 (added 2026-12-23)* [D for the values, I from the same movies in both games]: after the three counts come `u8` **stop** (1 = the animation is
+over here), `u8` and `s32` an action and its number (a sound). An item is: `u16` item number (0 = keep), `u8` slot, `u8` link (a mask),
+`u8` interpolate, `u8` colour pair (127 = none), `s32`, matrix. The `w` bytes are the slots to empty.
+
 External screen files begin `ZRB.` and a `u16` version, then the same element set and group tree. [R]

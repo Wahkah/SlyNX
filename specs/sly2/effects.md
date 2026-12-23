@@ -14,15 +14,18 @@ sources:
       151 to 158, 469 to 593 and 914 to 916 read as data (value type, flags, record offset, record selector);
       counts, values and test vectors below
   - kind: reference-project
-    what: SafeHouse @ c70803ce (2026-11-12), Sly2-Release/emitter.cpp, emitter.h, light.h, lightsw.cpp, lightsw.h, sky.cpp
+    what: SafeHouse @ c70803ce (2026-11-12), Sly2-Release/emitter.cpp, emitter.h, particle.frag, render.cpp, light.h, lightsw.cpp, lightsw.h, sky.cpp
     used_for: >-
       which internal record each option writes and what that record field does (the defaults, the emission,
       origin, velocity and drawing rules, the light formula, the sky rule); marked [R]
   - kind: reference-project
     what: sly2-decomp @ 33e2bab9 (2026-11-12), src/new_2584a8, src/new_258658, src/dzg-emitter
     used_for: cross-check of the emitter and explosion-group loaders (layouts in classes/effects-logic-ui.md)
+  - kind: executable
+    what: SCUS_973.16 (same hash), option-table entries 479 to 481 and routines 0x0015A150, 0x0015A160, 0x0015A170; calls of script IDs 560 to 562 in all modules (2026-12-23)
+    used_for: stopping and starting an emitter from a script (section 1.2) [X] [D]
 reviewed_by: pending
-date: 2026-11-17
+date: 2026-12-23
 ---
 
 # Sly 2 visual effects
@@ -75,6 +78,18 @@ and behaviour are those of the Sly 1 spec section named [R], and only the number
 | 477 | object ID | 361 emit together with this group | 1,347 |
 | 13 | float | (activation and cull radius of any object) | 4,914; 3,000 ×3,186, 4,000 ×714, 2,000 ×528 |
 
+**Stopping and starting an emitter from a script** (added 2026-12-23) [D for the entries, X for the routines]:
+
+| Script ID | Stream option | Effect |
+|---:|---:|---|
+| 560 | 479, no arguments | stops it for good: its pause has no end. Particles already flying live on [R] |
+| 561 | 480, no arguments (`0x0015A160`) | ends the pause: it emits again at once |
+| 562 | 481, getter `0x0015A170` | is it stopped? True while a pause runs (560's, or the random one of 474 and 475), and in the two emission modes 0 and 1 (option 471) when nothing is left to emit |
+
+All 47 uses are one pattern, in 20 worlds: a module's per-frame handler asks 562, calls 561 or 560 accordingly, and asks to be called
+again after a random time (op 107). That is how sparks from levers, phone taps and security boxes come in bursts, for example 0.5 to 1 s
+or 1 to 2.5 s apart [D]. If 562 always reads false, these emitters are stopped once and never start again.
+
 ### 1.3 Origin: changed
 
 | Option | Value | Meaning | On the disc [D] |
@@ -122,15 +137,24 @@ below are written only into the block that matches the current kind and payload 
 | Option | Value | Meaning | Sly 1 counterpart ([../sly1/effects.md](../sly1/effects.md) 1.5) | On the disc [D] |
 |---:|---|---|---|---|
 | 526 | object ID | shader of the sprites | 398 | 5,961 |
-| 529 | `vec3` curve | size over age | 399 | 5,964 |
-| 528 | float | seconds per cycle through the shader's frames | 403 | 2,604; 0.2 ×688, 0.5 ×575, 10 ×443 |
+| 529 | `vec3` curve | size over age: **half** the sprite's width (Sly 1 1.6); default (25, 0, 0) [X 0x2BDE30] | 399 | 5,964 |
+| 528 | float | seconds per cycle through the shader's frames; 0 = one cycle over the lifetime | 403 | 2,604; 0.2 ×688, 0.5 ×575, 10 ×443 |
 | 524 | enumeration | update style of the sprites [R] | 405 | 46, all 2 |
-| 525 | flag | (sprite flag) | — | 2,556; 1 ×2,409 |
+| 525 | flag | random first frame [R] | 404 | 2,556; 1 ×2,409 |
 | 527 | object ID | (reference object) | — | 46 |
-| 530, 531, 532 | enumeration, flag, range | payload 2: orientation style, random roll, spin range [R] | 407, 411, 410 | 1,594, 2,203, 3,231 |
-| 533 | float | payload 1: stretch factor while flying | 408 | 365; 5 ×135, 10 ×126 |
+| 530, 531, 532 | enumeration, flag, range | payload 2: **do not mirror the spin** (1), random first roll, spin range [R] | 409, 411, 410 | 1,594, 2,203, 3,231 |
+| 533 | float | payload 1: streak length factor; default 1 [X] | 408 | 365; 5 ×135, 10 ×126 |
 | 510 to 516 | | object particles: kind, the object to clone (511), two more object IDs, a float, a range, a size curve | 391, 392 | 37 to 269 each |
 | 517, 518 / 519 / 520 to 522 | | object-particle payloads 2 (object ID and a float), 3 (a byte), 8 (three floats) | — | 4 / — / — |
+
+**The sprite payload (option 523) is the orientation style**: 0 (default) facing the camera, 1 streak, 2 rolling,
+Sly 1's
+407. (Correction: the earlier text took 530 for the style.) Shape, streak length, roll direction, the unlit and
+unfogged colour, blend and depth writing are those of Sly 1 1.6: the vector-unit programs do the same work. [X] The
+colour pairs always blend evenly over the lifetime. [R]
+
+**Order:** particles are render pass **12** [X 0x13A444]: after the translucent meshes (10) and the light-and-shadow
+volumes of pass 11, before those of pass 13. Nothing is sorted.
 
 Colours from the body's colour list are used as in Sly 1 1.1, at most 32; each colour channel is halved
 (`(c + 1) >> 1`) before use, putting the 0..255 bytes on the 0..128 scale of the drawing hardware [R]. Without a
@@ -251,7 +275,7 @@ Per-world body counts (rows 0, 2, 3, 4, 5, 6): class 29: 122, 209, 122, 144, 115
 
 ## 6. Open questions
 
-- The meaning of options 525, 527, 556, the object-particle fields 510 to 522 and the payload numbers.
+- The meaning of options 527, 556, the object-particle fields 510 to 522 and the payload numbers.
 - Whether classes 32 and 33 differ in behaviour (they share every option).
 - Which option holds the sky's follow-height flag; what option 30 does on the sky.
 - Whether Sly 2 has screen flashes, lightning or world darkening, and where (no dedicated class found).

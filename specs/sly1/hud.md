@@ -15,7 +15,7 @@ sources:
   - kind: reference-project
     what: ProjectCane @ f77825d6 (2026-10-22), Sly1-Release, files blot, ctr, timer, binoc, prompt, save, gl
     used_for: timings, counting speed, text formats, placement rules; [R]
-date: 2026-11-14
+date: 2026-12-23
 ---
 
 # On-screen display (HUD)
@@ -100,9 +100,16 @@ Counters are drawn in font 2 (ui-and-menus.md 1.1) [R]:
 
 ## 4. Timer
 
-Shown during a Master Thief Sprint and timed minigames: `m:ss` in colour `#b2a83d` at scale 1.0, or tenths of a second
-as `0.%d` below one second (format strings `^10~b2a83d%d:%02d~.^.` and `^10~b2a83d0.%d~.^.` [X `0x24CDE0`,
-`0x24CDC8`]). [R]
+Shown during a Master Thief Sprint and timed minigames: the stopwatch picture `T` (font 2), then `m:ss`, or below 10 s
+seconds and tenths, `s.t` (format at `0x24CD50` [X]). [R]
+
+- **Ticking** (volume 1, distances 3000 / 300): once a second, sound 115 at even and 114 at odd seconds; below 10 s of a
+  countdown twice a second, 126 and 127. Sound 1 when it runs out; it hides 1 s later. [R]
+- It runs only while the player has control. [R]
+
+**Correction:** the texts `^10~b2a83d%d:%02d~.^.` and `^10~b2a83d0.%d~.^.` [X `0x24CDE0`, `0x24CDC8`] do not belong
+to the timer: they are the **best sprint time** in the totals panel ([ui-and-menus.md](ui-and-menus.md) 5), in
+colour `#b2a83d`, with tenths only below one second.
 
 ## 5. Prompts
 

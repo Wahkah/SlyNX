@@ -60,6 +60,14 @@ sources:
   - kind: disc
     what: every call of script IDs 979 to 983 in the 43 worlds' script modules (2026-12-23)
     used_for: the labels of section 2.2 [D]
+  - kind: disc
+    what: >-
+      screen objects 863 to 865, 869 and 872 to 874 parsed to their end and drawn from their keys, objects 686 and 687 in the
+      three characters, and the executable's routines 0x19D540, 0x19D660, 0x19D948 and 0x19DA78 (2026-12-23)
+    used_for: section 5.6; masks and cut-outs in section 3
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/binoc.cpp and splayer.cpp (2026-12-23)
+    used_for: section 5.6, what opens and closes the screens and which texts they get; the mask rule of section 3; [R]
 reviewed_by: pending
 date: 2026-11-21
 ---
@@ -237,7 +245,7 @@ and then sets the **fraction** of that label each time the value changes (982: f
 - **Sprite keys** (layout: classes/effects-logic-ui.md 4). A key changes the sprite's **slots** (each slot holds one
   dictionary item at a time):
   - a **placement** (50 bytes) is: `u16` item number (0 = keep the item the slot already holds), `u16` slot, `u16`
-    link (0 on every grid placement), `s16` colour-pair index (−1 = none), `u8` interpolate (1 = ease the slot's
+    link (0 on every grid placement; a **mask**, below), `s16` colour-pair index (−1 = none), `u8` interpolate (1 = ease the slot's
     matrix and colours toward its next placement in a later key), `u8` (0), `s32` (−1 on the grids), then the 3 × 3
     matrix, read as a 2-D affine transform: rows 1 and 2 are the axes, row 3 the translation in canvas units. It is
     the slot's transform, relative to the sprite that holds the slot [D layout and grid values; R meanings];
@@ -255,6 +263,12 @@ and then sets the **fraction** of that label each time the value changes (982: f
   - The grid data shows the colour pairs varying only in the lowest byte of the offset word (01 … FF) with the
     lowest byte of the scale word at 0x7F; which channel that byte drives (it behaves as a fade if it is alpha) is
     not settled [I].
+- **Masks** [D for the values, R for the rule]. A placement whose link is *d* (not 0) is not drawn. Its shape limits what is drawn in
+  the *d* − 1 slots after it: they show only inside it. From slot + *d* on, drawing is normal again. The compass strips and the zoom
+  bars of the binocular screens (5.6) use it, always with link 3, which limits two slots.
+- **Cut-outs** [D for the data, I for the rule]. A primitive of alpha 0 cuts a **hole**: where it lies, primitives of the same shape with a lower
+  draw layer do not show. Such a primitive is stored before the ones that it cuts. Murray's binocular frame (865) is a full-screen
+  plate on layer 0 with a clear strip on layer 1 before it: without the rule the whole picture is covered.
 - **Textured quads** (kinds 6 and 7) show a texture by ID; kind 6 is blended through the screen's alpha [R].
 - **Wide screens.** The game is 4:3. A port showing wider pictures should keep each screen's 4:3 canvas centred
   and extend only full-screen backgrounds [I].
@@ -339,8 +353,9 @@ All HUD screens are in `swf_ui` [D].
 | 1324 | tutorial hints (string 754 and its pair 755) |
 | 1325 | "The disc was removed…" (string 43) |
 | 1492 | memory-card activity ("Woops!", 1493). Shown during a save; hidden 1 s after the save ends [R] |
-| 872, 873, 874, 883 | the hints of strings 751 and 752 |
-| 863, 864, 865, 869 | binocucom overlays (argument texts 741, 742; magnification 732) |
+| 883 | the hints of strings 751 and 752 |
+| 863, 864, 865, 872 to 874 | the binocular frames and talk windows (5.6) |
+| 869 | the photo helper on the binoculars (text 733) |
 | 866 (class 130) | a screen driven by its ten arguments (options 1133–1142) [D] |
 | 777, 778 | full-screen wipes (778 is the iris-like wipe used by level changes) [R] |
 
@@ -376,6 +391,56 @@ to the ground and a ring on the ground.
 - **A marker also notices the player.** The current character coming within **300** raises task event 26 (0x1A) with the marker as its object; going beyond **500** raises event
   27 (0x1B). Option 1314 changes the pair (100, 200 on one marker of episode 1). Markers of kinds 0 and 2 do this only while no job runs. This is how a job starts at its start marker: the job's first task,
   which shows the marker while it is available (option 1279) and which the marker names in its option 8, hears event 26 ([missions.md](missions.md) 4.3).
+
+### 5.6 The binocular view (added 2026-12-23)
+
+The view itself is in [camera.md](camera.md) 6. Two screen movies lie over it: a **frame**, always, and a **talk window**, only in a radio talk [X, R].
+
+| Character | Frame | Enters / leaves | Talk window | Enters / leaves |
+|---|---|---|---|---|
+| Sly (class 53) | 863 | 0.57 / 0.42 s | 872 | 0.67 / 0.38 s |
+| Bentley (class 55) | 864 | 0.57 / 0.55 s | 873 | 0.67 / 0.38 s |
+| Murray (class 54) | 865 | 0.35 / 0.37 s | 874 | 0.67 / 0.38 s |
+
+**How the frames look** [D] (640 × 480 canvas):
+
+- **Sly:** dark blue-black outside a wide lens shape that runs over the left and right edges, with a teal edge. The blue raccoon mask
+  sits at the top middle. Long cross-hair lines leave the middle open, thin level lines cross the picture, and four pale triangles stand around
+  the middle.
+- **Bentley:** dark green plates at the top and bottom, the picture open to both sides. The turtle's head is in a round badge at the top middle.
+  A turquoise ring with four ticks and a green square stands in the middle, with a bar from it down to the lower plate.
+- **Murray:** a dark purple plate around a screen that narrows towards the bottom. The hippo's head is in a round pink badge at the top
+  middle. No cross-hair, only level lines.
+- Small lamps and dials blink and turn by themselves (loops of 0.6 to 1.1 s).
+
+**The three parts that the game moves** [X: `0x0019D660`, `0x0019DA78`], by setting the played fraction of a label (2.2) every frame:
+
+- **850, the compass:** fraction = (heading of the view + π) / 2π. Letters N W S E N slide under a small window at the bottom middle. So heading 0
+  (along +x) shows **S**, π/2 (+y) **E**, −π/2 (−y) **W** and ±π **N** [D for the letters].
+- **849, the zoom:** fraction = the zoom *u*, 0 to 1. A bar fills: Sly's along the upper edge from the middle outwards to both sides,
+  Bentley's around his badge from the bottom up, Murray's along the left side from the bottom up. With Sly the level lines and
+  the cross-hair also move apart; with u = 0 the cross-hair is a small mark in the middle.
+- **851, the alarm:** plays (a loop of 1.33 s) while the character's alarm value (+0x10EC) is 4, and is taken away
+  after it. The badge turns **red**, with a thin red ring that grows out of it. The value 4 is the one that also puts the character
+  gauge into its state 7 [R]: enemies are after him [I].
+
+**Texts of the frame** [X: `0x0019D948`, R], set once, when the view opens: the first game-filled string (text 741, index 0) is the name of the current job, the second (742, index 1) is the
+goal of its first task that is not done and has one. Both stay empty without a job. Their boxes, left, top and width [D]:
+741 (456, 428), 175 and 742 (206, 435), 232 for Sly; (140, 449), 175 and (330, 449), 175 for Bentley; (86, 9), 175 and
+(421, 9), 175 for Murray. The size is 18.
+
+**The talk window** [D]: two monitors stand above a text plate at the bottom. The large one on the left (31, 237) to (159, 365) shows the
+**speaker on the radio**, the small one on the right (511, 267) to (612, 368) **the character who looks** [X for Sly 3's same
+routine]. The subtitle (751) is in the box (125, 384), 395 wide, 91 high, size 24. The button to press (752) is at (586, 427).
+
+**The pictures in the monitors are live** [D for the data, I for the use]: each character carries two objects of class 45, **686** (seen as the other
+speaker) and **687** (seen as himself). Each is a small camera fixed to his body, about 80 to 160 units in front of it. Option 1060 is its field
+of view (0.797 Sly, 0.534 Bentley, 0.564 Murray, in radians); 1064 names what it draws (the character, for Sly also 316 and 317);
+1065 names the light that it uses.
+
+**Order of events** [R]: R3 plays the character's raise clip; at its end the view cuts to the binoculars, he is hidden and
+the frame enters. Task event 7 goes out (12 for a talk). Other sounds go down to 0.6 of their volume. Closing sends event 8
+(13), lets the frame leave and plays the lower clip.
 
 ## 6. Menus
 

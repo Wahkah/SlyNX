@@ -17,6 +17,11 @@ sources:
     used_for: >-
       the part (label) numbers, the meanings of the game-supplied strings, the Sly 2 to Sly 3 option correspondence
       (rows scored 80 or more), and the statement that Sly 3 runs Sly 2's screen runtime; marked [R]
+  - kind: disc
+    what: >-
+      screen objects 1038 and 1045 of the five characters that have them, parsed to their end and drawn from their keys; objects 772 and 773;
+      the executable's routines 0x1BE370, 0x1BE3D0, 0x1BE5A8, 0x1BE918, 0x1BEA30 and 0x1E8A38 (2026-12-23)
+    used_for: section 4.1
 reviewed_by: pending
 date: 2026-11-18
 ---
@@ -145,10 +150,11 @@ the game fills in at draw time). The shared screens, identified by their strings
 | 1466 | 158 | game strings 847, 848 | the memory-card dialog (message and its OK / Yes-No buttons) [R] |
 | 1467 | 158 | 56 "The disc was removed…" | disc error |
 | 1701 | 158 | game string 1702 | open |
-| 9904 | 158 | game strings 852, 853 | open |
+| 9904 | 158 | game strings 852, 853 | the full-screen **message card** about the 3-D glasses and other settings of a job (command `0x1C`, [scripts.md](scripts.md) 7.3): a black band opens in 0.4 s (886), closes in 0.3 s (888) [D] |
 | 9912 | 158 | 5586 "X take 1 pace", 5587 "O next clue/dig"; game string 834 | treasure-map steps [I] ([pickpocket-and-pickups.md](pickpocket-and-pickups.md)) |
 | 875 | 158 | no texts (17,871 bytes) | the restart wipe ([level-flow.md](level-flow.md) 7) |
-| 874, 1909, 9925 | 158 | no texts | open |
+| 874 | 158 | no texts | the wipe of the exits ([level-flow.md](level-flow.md) 7.1) |
+| 1909, 9925 | 158 | no texts | open |
 
 Game strings 834 to 843 show the screen's arguments (option 1225 + i) [R]. The button-icon escapes (`&2X&.`,
 `&2S&.`, …) are Sly 2's [D: they occur in the strings].
@@ -159,6 +165,35 @@ As Sly 2 section 2, with Sly 3's label numbers: **886 show, 887 idle, 888 hide**
 103); **891** is the idle used by a screen without 887. The restart wipe's pairs (880, 881), (882, 883), (884, 885)
 are labels of the same kind ([level-flow.md](level-flow.md) 7).
 
+### 4.1 The binocular view (added 2026-12-23)
+
+As Sly 2 ([user-interface.md](../sly2/user-interface.md) 5.6), drawn anew and brighter. Every character **carries his own two
+screens**, with the same IDs: frame **1038** (priority 15) and talk window **1045** (priority 18) [D]. Look them up inside the character.
+
+| Character | Frame | Zoom bar (part 972) |
+|---|---|---|
+| 24 Sly | blue, wide lens shape, the raccoon mask at the top; a cross in the middle, four triangles around it | along the upper edge, violet to light blue, from the middle outwards |
+| 25 Bentley | green plates above and below, the turtle's head at the top; turquoise ring with a green diamond in the middle | around his badge, violet to olive, from the bottom up |
+| 26 Murray | rose, a screen that narrows downwards, the hippo's head at the top; level lines only | both sides, blue to dark red, from the bottom up |
+| 29 the Guru | no instrument: a round hole in blue mist with a black ring and white rays; no text, no compass | — |
+| 30 the Panda King | dark red and gold, a panda's head at the top; a thin cross with four corners | both sides, gold blocks, from the bottom up |
+
+31 Penelope and 27899 Dimitri have no frame of their own [D].
+
+- **Times** [D]: the frame enters in 0.5 s (886) and leaves in 0.38 to 0.40 s (888). The talk window takes 0.67 and 0.43 s.
+- **Parts** [X: `0x001BE5A8`, `0x001BEA30`]: **973** compass (Sly 2's 850, the same rule and letters), **972** zoom (849), **974** alarm (851; Bentley's
+  frame has none). 974 plays while the character's value at +0x11C4 is 4.
+- **Text:** only the goal (game string 835, index 1) is shown, in the plate at the bottom: box (125, 440) to (125, 446), 395 wide, 31 high,
+  size 24, centred [D]. The job's name (834, index 0) is set but no frame shows it.
+- **Talk window** [D]: the large monitor on the left is about (26, 228) to (154, 356), the small one on the right (514, 259) to (615, 360). The subtitle (844) is in
+  the box (125, 384), 395 wide. The button (845) is by the small monitor.
+- **The pictures** [X: `0x001E8A38`]: the left monitor shows object **772 of the character who is speaking on the radio**, the right one object **773 of the character
+  who looks**. They are class-6 cameras in each character's own data: option 172 field of view, 194 what is drawn, 195 the
+  light [D].
+- **Another speaker during a talk** (`0x4D`) [X]: only while the window is at rest. In part 976 (0.5 s) one more layer lies over the left monitor's picture, and the picture is gone at 0.48 s. Then the
+  speaker changes. In part 977 (0.5 s) the new picture is under the same layer [D]. 975 is the picture at rest.
+- **Sounds** [X]: 50 on opening, 51 on closing. Game events 2 (a talk: 7) and 3 (8) go out with them.
+
 ## 5. Test vectors [D]
 
 - Object 1065 in v_ext: class 158, 95-byte body, options 1211 = 34, 1212 = 1, 1210 = 0; file record: sector 805,216,
@@ -168,7 +203,7 @@ are labels of the same kind ([level-flow.md](level-flow.md) 7).
 
 ## 6. Open questions
 
-1. The roles of 874, 1042, 1054, 1057, 1701, 1909, 9904, 9925, and of classes 159, 160, 162 to 166.
+1. The roles of 1042, 1054, 1057, 1701, 1909, 9925, and of classes 159, 160, 162 to 166.
 2. (Settled: the grids and their cell tables, [gadgets.md](gadgets.md) 2.)
 3. Options 1210, 1213, 1236, 1242, 1243.
 4. The game-supplied strings not listed in section 3 (the table has 178 entries [R]).

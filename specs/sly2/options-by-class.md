@@ -420,8 +420,8 @@ A class-116 object is a **coloured fade over the whole picture**: 141 records in
 | 986 | 1 on every record [D]; meaning open |
 
 - The order of the times is 983, **985**, 984, not the order of the numbers [X: `0x0015DD48`].
-- A colour is four bytes, red, green, blue, alpha, with alpha 128 = opaque. Each byte changes in a straight line [R].
-- When the three times are over, the fade removes itself [R]. Starting a fade that is running does nothing [R].
+- A colour is four bytes, red, green, blue, alpha, with alpha 128 = opaque. Each byte changes in a straight line [X].
+- When the three times are over, the fade removes itself, also when its last colour is opaque [X: `0x0015DCD8`]. Starting a fade that is running does nothing [R].
 - Usual record: from black with alpha 1 to opaque black in 0.2 to 0.8 s, held 0.1 to 0.5 s, and back in 0.2 to 0.5 s [D]. Some end
   opaque; they cover a change of place that something else ends (2310: 50 s held). 2333 is white instead of black [D].
 - The fade is drawn under the screen movies (the HUD and menus) [R], on the game clock.
@@ -540,7 +540,7 @@ the behaviour specs; "?" marks a class without an established role. Classes with
 | 120 attack action | 353 (422), 354 (379) [p1], 355 (171), 356 (271), 358 (47), 359 (96) [p1], 360 (4), 361 (78), 362 (14), 363 (28), 364 (393), 365 (29) |
 | 121 ? | 1344 (1), 1345 (1), 1346 (1) |
 | 123 ? | 1361 (2), 1362 (2) |
-| 124 ? | 1446 (2429), 1447 (1425), 1448 (1004) |
+| 124 walking link (guards.md 5) | 1446 (2429), 1447 (1425), 1448 (1004) |
 | 126 screen movie | 26 (6), 1122 (1250), 1123 (1573), 1124 (805), 1125 (129) |
 | 127 ? | 1123 (41), 1133 (41), 1135 (41) |
 | 128 ? | 1123 (41), 1124 (41), 1133 (41) |

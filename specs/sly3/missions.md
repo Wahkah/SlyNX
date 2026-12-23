@@ -20,6 +20,9 @@ sources:
   - kind: reference-project
     what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/game/task3.cpp, scptrun3.cpp, game/gen (class and option correspondence tables)
     used_for: the Sly 2 to Sly 3 correspondence (rows scored 80 or more) and the statement that Sly 3 runs Sly 2's task rules; marked [R]
+  - kind: executable
+    what: "SCUS_974.64 (hash above): the driven character's command table 0x00326B30, Bentley's state 8 and default ability, the bomb's fuse test 0x00277610; the state machine and clips of bentley_mine (2026-12-23)"
+    used_for: the bomb doors (2302, 2312)
 reviewed_by: pending
 date: 2026-11-19
 ---
@@ -476,8 +479,8 @@ macro group is therefore present in every world of the episode.
   makes Bentley's runner act relative to the marker.
 - **Commands:**
   - `0x60` (string, seconds) shows a hint (`0x0021E870`); `0x61` clears it (`0x0021E930`).
-  - `0x33` is a character's movement step along a path (it starts AI job kind 243); `0x34` is a step toward an
-    object's aim point (job kind 244).
+  - `0x33` is a character's whole walk along a path to its end (it starts AI job kind 243); `0x34` is a whole walk
+    to an object's aim point (job kind 244). [scripts.md](scripts.md) 7.3c has both.
 
 **Waits and rendezvous** [X, the commands' done-checks; jump table at `0x00326840`, by kind − 12]:
 
@@ -512,8 +515,7 @@ macro group is therefore present in every world of the episode.
   - Bentley runs `0x76`, then seven `0x36` steps through 139726 to 139732 (`0x36` = move a character to an
     object, or where it stands; the second argument 0 or 1 chooses), and the characters face each other again.
   - The scene ends there, and play goes on.
-- **How it is played** [I for the input, from gadgets.md]: the player, as Bentley, uses a bomb gadget (class 114,
-  on one of the L1 / L2 / R2 slots) by the door. The bomb's explosion hits the door. The hit raises event 12 on the
+- **How it is played**: script 2303 makes Bentley set his bomb by the door ("Control at the bomb door", below). The bomb's explosion hits the door. The hit raises event 12 on the
   door with a hit record whose hitter is the bomb, so the door opens and 2302 is done.
 - `0x76` (`wbbbb`, 1,331 uses) is still not established.
 
@@ -548,7 +550,7 @@ macro group is therefore present in every world of the episode.
   1. removes **139754**, a class-47 object of `v_gauntlet_rig` that 2314's 1416 keeps in states 0 and 1. It is the
      laser barrier [I];
   2. Bentley (25), under `0x76` (25, 0, …) … `0x76` (25, 1, …, 16), uses 139755 and walks 139756 → 139757
-     (`0x33` / `0x34`, speed 40);
+     (`0x33` / `0x34`, radius 40);
   3. requests **2314 → 2** (`0x1E`).
 - **`0x6F` / `0x70`** (handlers `0x00228FB8` / `0x00229040`) take or release a run-time **instance of a
   placement** (class 8, found by OID). `0x6F` takes the current instance (flag 1) or a new one, through
@@ -561,9 +563,12 @@ macro group is therefore present in every world of the episode.
 **Control at the bomb door (2302)** [D]: script 2303 contains no `0x13` and no game-object method 983. It only
 walks Sly (24) and Bentley (25), turns them to face each other (`0x77`), and steps Bentley with `0x36`, between
 `0x76` (25, 0, −1, −1, 0) and `0x76` (25, 1, −1, −1, 16). So **2303 does not hand the player Bentley**.
-*Interpretation:* Bentley is an AI partner here, and `0x76` toggles a scripted mode on him [I]. **Open
-question:** how a class-114 bomb comes to hit the door in play (Bentley's AI, or the player switching). Neither
-was traced. Nor was the gadget-slot pad path (gadgets.md).
+**How the bomb gets there** (answered 2026-12-23) [D] [X]: Bentley sets it himself, driven by the script, and the player goes on as Sly.
+  - 2303: he walks to 139733, says line 1264, then `0x5D`, 0.3 s, `0x5E`: triangle pressed and let go for him ([scripts.md](scripts.md) 7.3c). That puts his ordinary bomb
+    down where he stands, with the door in reach. He walks to 139734.
+  - 2313 is the same at the second door: path 139744, marker 139745, the bomb, marker 139746.
+  - The bomb goes off by its own fuse, about 2 s later, with nobody pressing anything. Its blast (300) hits the door, whose module opens it
+    and finishes 2302 or 2312 as described above. A bomb of the player's does the same.
 
 **Brawl spawners and related methods (v_gauntlet, 2322 / 2327)** [X; partial]:
 
@@ -1376,7 +1381,7 @@ where marked]:
 - **The boat** is object 139806 (class 47, `v_boat_player` module 0). Its state is kept in the controller 2003:
   **939 = maximum hull and 940 = current hull**. On each start (event 17) the hull is refilled to the maximum.
   - **Taking damage** (event 12, a hit on the boat, when the hull is above 0 and the player is not held):
-    - the camera shakes (built-in 138, (10, 0.5));
+    - the controller rumbles (operation 138, pattern 10 for 0.5 s; an earlier version said the camera shakes);
     - the hull loses the hit's amount (the hit record's 124), or all of it if the hit is fatal (125);
     - dropping below 25 % starts the warning object 150018;
     - at 0, effect 37190 plays, the boat removes itself, and Sly (24) and Bentley (25) get method 130 with (256, 0,
@@ -1431,7 +1436,7 @@ where marked]:
     - the next shot is allowed 0.1 s later, so 10 shots a second;
   - **heat** rises by 3 per shot (at most 100). At **100** the gun is **overheated** and stops firing;
   - while the button is not held, heat falls by 0.75 per frame. **Overheat ends below 80**;
-  - at heat ≥ 60, script 139807 runs (a small camera shake, built-in 138 (0, 0.01)); otherwise it is stopped;
+  - at heat ≥ 60, script 139807 runs (a light rumble, operation 138, pattern 0 for 0.01 s; an earlier version said a camera shake); otherwise it is stopped;
   - the first shot sets alarm 139838 on the hint script (the tutorial). The art script's 2749 / 2748 mark a
     shot and a reload [I].
 - **What makes the side tasks current** [D]:
@@ -4536,6 +4541,13 @@ start is checkpoint 163902. In both the triggers lie on two platforms at x 4,016
 | 4613, 4615 | climbs a pipe (circle) | 8104 | 163866 |
 | 4616, 4618 | climbs with wall hooks: circle to hold, stick down, then jump | 124433 | 163862 |
 | 4619 | — | 164942 | script 4620 |
+
+- **The points of the wire** (4599, 4601) are **posts** (class 37, object 18972) on top of the group
+  `spire_wire_twobulb`, about 78 above its origin, two in each copy (one for each of its modules). Three copies
+  stand at (3550, 742, 484), (4010, −12, 484) and (4507, 742, 484) [D].
+- **The hole** (4602, 4604) has a crawl space (class 25) at each side: 19748 at (153, 1368, −1775), marker 5142,
+  and 19750 at (161, −150, −1768), marker 5144; these are the places before the machine lifts the obstacle [D].
+  Rules: [interactables.md](interactables.md) 5c.
 
 No failure rule; while the job runs the floor 163885 is on, so a fall brings Sly back to the checkpoint [I].
 

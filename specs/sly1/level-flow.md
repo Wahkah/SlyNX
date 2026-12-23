@@ -23,7 +23,7 @@ sources:
   - kind: observation
     what: general knowledge of the game as played
     used_for: statements marked [O]
-date: 2026-11-18
+date: 2026-12-23
 ---
 
 # Level flow
@@ -123,6 +123,12 @@ Named arrival points (classes/markers-and-volumes.md 5); 399 in 41 worlds. [D]
   and the bits so far. Its state machine goes to "just triggered" (state OID 1352) or, if it was already
   triggered, to 1353; at load, an already-triggered checkpoint starts in state 1351. Its animations play and the
   controller rumbles (medium, 0.2 s) when hit. [R]
+- "Enters" means that the player's **origin** is inside a volume; "hits" means his cane attack. Touching the object does
+  nothing. [R]
+- **Its mesh is solid for the player.** The 43 checkpoints with option 130 are a post with a small collision hull of 5
+  surfaces, about 126 × 110 × 90 units, and nothing switches its contacts off; option 130 only makes it immovable
+  ([options-by-class.md](options-by-class.md)). The other 8 (worlds 1, 3, 11, 12, 21, 29, 30 and 38) have no collision
+  surfaces: they are volumes only. [D]
 - A triggered checkpoint re-arms only after the player has moved more than **1000 units** from the volume that
   triggered it. [R] Checkpoints disappear during the timed run. [R]
 - Options on every checkpoint: 91 = 14, 92 = 90.0, 93 = true (target settings), 101 = sound 129 (0x81),
@@ -225,8 +231,7 @@ Named arrival points (classes/markers-and-volumes.md 5); 399 in 41 worlds. [D]
 - The world-map wipe shows the episode map, moves a marker along the route from the current slot to the destination
   (the map's animation, played forwards or backwards), shows the collected totals, then loads the destination.
   The letterbox shows for 2 s (0.5 s for The Hideout). [R]
-- From the pause screen the map lets the player pick any slot already visited, plus the jobs opened by section 7.1;
-  the hub slot of episode 5 and slot 7 do not exist there. Map sounds: open 138, close 139, move 121/123. [R]
+- As a menu (from the pause screen and in The Hideout): [ui-and-menus.md](ui-and-menus.md) 6.
 
 ## 9. The exit graph (test vector)
 
@@ -303,14 +308,32 @@ Screen mask: OID 1367 in every world; the shape bytes (from the point count to t
   Hideout, with the boss's movie
   ([movies.md](movies.md) 1.2: Raleigh Hung out to Dry, Muggshot Busted, Mz Ruby Vexed, The Panda King on Ice). [D]
   for the movie references in worlds 11, 20, 29, 38
-- **Movie menu unlocking.** One bit per movie title (title index *i*, [movies.md](movies.md) 1.2). Entering an
-  episode for the first time unlocks its introduction (titles 4, 6, 8, 10, 12); completing it unlocks the boss
-  movie (5, 7, 9, 11). Collecting every key of the game (with every episode complete) unlocks titles 1, 13 and 15;
-  every clue-bottle vault unlocks 14 and 15; every timed run unlocks 2 and 3. Title 0 (The Secret Police File) is
-  seen in the prologue.
-- **Final ending.** After the last boss (world 45), the ending movie plays: title 13 "Ten Seconds" for a key-complete
-  game, title 14 "The Thievius Raccoonus" when every vault is open, followed by title 15 "Credits"; then the game
-  returns to The Hideout with an iris wipe.
+- **What unlocks the movies** (one bit per title, title index *i* of [movies.md](movies.md) 1.2) [X 0x1602A0, 0x160340,
+  0x1603E8]:
+
+  | Event | Titles |
+  |---|---|
+  | choosing episode 1, 2, 3, 4, 5 for the first time | 4, 6, 8, 10, 12 (introductions) |
+  | finishing episode 1, 2, 3, 4 | 5, 7, 9, 11 (boss movies) |
+  | **finishing episode 5** | 1 The Tokyo Police File, 13 Ten Seconds, 15 Credits |
+  | every sprint of the game | 2 The Making Of Sly Cooper, 3 Commercials & Outtakes |
+  | every vault of the game | 14 The Thievius Raccoonus, 15 Credits |
+
+  **Correction:** titles 1, 13 and 15 come with the final boss alone; keys are not needed. Title 0 (The Secret
+  Police File) is seen in the prologue; what sets its bit was not found. Finishing episode 3 also gives power-up bit
+  0x10000 ([pickups-and-progress.md](pickups-and-progress.md) 4.3).
+- **When a part counts as done**: a part (keys, vaults or sprints) is done when every level that has that goal in
+  its task mask has it; the keys also need all five episodes finished. [X 0x1602A0]
+- **The three endings** [X 0x160578]:
+
+  | Ending | When | What happens |
+  |---|---|---|
+  | final boss | about 3 s after the end of world 45 | iris wipe to The Hideout, "Ten Seconds", then "Credits" |
+  | all vaults | the player leaves the opened vault and every vault is open | "The Thievius Raccoonus", then "Credits" |
+  | all sprints | Continue on the result of the last sprint | The Hideout; no movie by itself: the two new ones are in the movie menu |
+
+  So the final boss always shows "Ten Seconds" and the vaults have their own ending. (Correction: the earlier text
+  let the final boss choose between the two.)
 - **Completion percentage.** Count one task per non-intro world (visited), one per task bit in its mask, and one per
   episode completed; percentage = completed × 100 / total, shown as 1 to 99 unless none or all are done. With the
   disc's task masks the total is 43 non-intro worlds + 28 key tasks + 19 vault tasks + 19 timed-run tasks + 5

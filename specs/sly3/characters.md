@@ -506,6 +506,9 @@ field's role is established. Walk and run were traced in the executable (12.3).
 | Sly +0x1EB0 / +0x1EB4 (Sly 2 +0x2000 / +0x2004) | **combat dodge**, left and right | 312, 313 (80, 81) | — | — |
 | Sly +0x1A74, +0x1A80, +0x1A8C; +0x1A50 | **swing on a hook**: the swing blend's three clips; the hang state machine | 213, 214, 215; 216 (54 to 57) | — | — |
 | shared table `0x342DD0` records 23 to 29 | **paraglide**: the opening clip, the five glide-blend clips, the glider's camera zone | 1727; 1728, 1729, 1730, 1732, 1731; 1733 | the same | the same |
+| climbing block +0x1010 | **pipe**: grip, still, slow, fast, turn; laid over the climb after the grip | 762, 763, 765, 766, 764; 760 (use [I]) | — | 763, 765, 766, 764 are in his group [D], but his mask has no pipe |
+| shared table `0x342DD0` | **rope**: still, slow, fast; sliding; **post** | 195, 196, 197; 287, 288, 289; 194 | — | — |
+| shared table `0x342DD0` | **crawl**: in, out, moving | 1711, 1712, 1714 to 1721 | the same | — |
 
 - **Attack** is not a lookup slot: the cane, chair and Murray attacks are the combo definitions' clips (class 148,
   options 1673 standing, 1676 moving, 1679 follow-up; section 5) [X].

@@ -11,12 +11,12 @@ sources:
       (77) and dynamic shadow (41) walked, including proxy-placed ones; option statistics per class; emitter
       curves, origin meshes and colour lists; darkening events; every test vector below
   - kind: reference-project
-    what: ProjectCane @ f77825d6 (2026-10-22), Sly1-Release/emitter.cpp, emitter.h, explo.cpp, expls.cpp, explg.cpp, flash.cpp, thndflash.cpp, light.cpp, sky.cpp, shadow.cpp, dysh.cpp, update.cpp, util.cpp, spaprops.cpp (option table entries 41 to 51, 348 to 504, 540, 541, 608, 1132 to 1139)
+    what: ProjectCane @ f77825d6 (2026-10-22), Sly1-Release/emitter.cpp, emitter.h, blip.cpp, blip.h, blip.vert, render.cpp, explo.cpp, expls.cpp, explg.cpp, flash.cpp, thndflash.cpp, light.cpp, sky.cpp, shadow.cpp, dysh.cpp, update.cpp, util.cpp, spaprops.cpp (option table entries 41 to 51, 348 to 504, 540, 541, 608, 1132 to 1139)
     used_for: >-
       meaning of the options and their defaults, the emission modes, particle motion, the lighting terms, the
       darkening and scale smoothing rates; behaviour marked [R]
 reviewed_by: pending
-date: 2026-11-13
+date: 2026-12-23
 ---
 
 # Sly 1 visual effects
@@ -43,10 +43,13 @@ After the placed part [D]:
   `f32` area each) and a centre point. Particles start on the triangles, chosen in proportion to their area; each
   point's normal is the normalised sum of the normals of the triangles that use it. 86 emitters (4 to 101 points,
   2 to 104 triangles over all emitters and explosion emitters). [D] [R]
-- **Colour list** (up to 32 kept): `u8` "ranges" flag, then packed RGBA colours (R, G, B, A bytes; A on the
-  0x80 = opaque scale). 863 emitters have one or more colours (most 1 or 2, up to 12); the flag is set in 19
-  lists. Each sprite takes a colour from the list (with the flag: a random blend between neighbouring entries). [D]
-  [R]
+- **Colour list** (up to 32 kept): `u8` "ranges" flag, then packed RGBA colours (R, G, B, A bytes; 255 is full
+  brightness and opaque). 863 emitters have one or more colours (most 1 or 2, up to 12); the flag is set in 19 lists. Each
+  particle takes a random colour of the list at birth. With the flag the list is read in pairs (first and second,
+  third and fourth …): a particle takes a random pair and goes from its first colour to its second as it ages
+  (option 401, below). [D] [R] **Correction:** the earlier text called this a random blend of neighbours, and put
+  opaque alpha at 0x80. When the list is loaded every channel, alpha too, becomes `(c + 1) >> 1` [X 0x13A1A4], so on
+  the disc 255 is full brightness and opaque, and 0x80 is half.
 
 ### 1.2 Emission
 
@@ -79,6 +82,26 @@ camera draw-distance ratio (1 unless a script changes it) — so normally exactl
 same distance at which it is drawn. The test is the straight distance from the emitter's world position to the
 camera eye, checked every frame. An emitter with no parent always emits. Emitters in a group (option 361) emit
 when any member qualifies (a member with no parent always does). [R]
+
+**A group is one emitter, drawn at every member** (option 361; the same for Sly 2's 477 and Sly 3's 611) [X: `0x155AB0`,
+`0x13AD80`] [R]. *Correction:* "emit together" doesn't mean that each member emits.
+
+- The members themselves never emit. The group has one emitter of its own, made at load with the settings of the first
+  member that is met. It makes `rate × dt` particles **in all**, once a frame, as long as one member is in the world and
+  near enough. No member is picked.
+- Its particles live in one shared space. The whole set is drawn once **for every member that is in the world**, inside
+  its own draw distance and in the picture. The same particles show at each.
+- The frame it is drawn in: the member's position with its **parent's** rotation, not the member's own. With a
+  reference object it is that object's position and rotation. The first member's own rotation is already in the
+  shared particles [R].
+- So the number of particles doesn't grow with the number of members; only the number of draws does.
+
+**Hidden and out of the world** [X: the same routines]. An emitter that is **out of the world**, or hangs from something
+that is, isn't updated: it makes nothing. **Hidden (option 125) isn't tested**, neither when particles are made nor when
+they are drawn. A hidden emitter still emits.
+
+- Sly's own fires are silent for the first reason: emitters 1543 to 1545 hang from object 1542 on his head, which is
+  taken out of the world at load until it is needed [D].
 
 ### 1.3 Where particles start (origin)
 
@@ -119,26 +142,96 @@ Most particles are camera-facing sprites. [R] [D for counts]
 | Option | Meaning | Default [R] | On the disc [D] |
 |---:|---|---|---|
 | 398 | Shader OID ([textures.md](textures.md)) | — | all 1,321 |
-| 399 | Size curve over age | (1, 0, 0) | 1,280; (83, 7, 0) ×95, (5, 10, 0) ×95 |
+| 399 | Size curve over age: **half** the sprite's width and height, in units (1.6) | (25, 0, 0) [X 0x261FA0] | 1,280; (83, 7, 0) ×95, (5, 10, 0) ×95 |
 | 390 | Alpha curve over age | (1, 0, −1) | 1,313; (1, 0, −1) ×114, (0, 2.5, −3) ×89 |
-| 401 | Colour curve | — | 10 |
+| 401 | Colour curve over age: how far from the first to the second colour of the pair, clamped to 0..1 | (0, 1, 0) [X 0x261FC0] | 10 |
 | 400 | Texture-frame curve | — | none |
-| 403 | Seconds per cycle through the shader's animation frames | — | 854; 0.7 ×187, 1.0 ×145 |
-| 404, 411 | Random first frame; random roll | off | 14, 14 |
+| 403 | Seconds per cycle through the shader's animation frames; at 0, option 402 on spreads one cycle over the lifetime, else curve 400 gives the frame | 0 | 854; 0.7 ×187, 1.0 ×145 |
+| 404, 411 | Random first frame; random first roll angle, −π to π (style 2 only) | off | 14, 14 |
 | 405 | Motion style (2 in all 12 uses) | — | 12 |
-| 407 | Orientation style: 1 or 2 | — | 158 |
-| 408 | Stretch factor while flying | — | 101 (1, 3, 6, 11) |
-| 410 | Spin range, radians per second | — | 57 |
+| 407 | Orientation style: 0 facing the camera, 1 streak, 2 rolling (1.6) | 0 | 158 |
+| 408 | Streak length factor (style 1 only; 1.6) | 0 | 101 (1, 3, 6, 11) |
+| 409 | 1: do not mirror the spin (style 2; 1.6) | 0 | — |
+| 410 | Spin range, radians per second (style 2 only) | 0, 0 | 57 |
 | 391, 392 | Particle type 1 = small **objects** instead of sprites, of the given object type | sprites | 39 |
 
-Alpha and size are clamped at 0. [I]
+Alpha is clamped to 0..1. The size is not clamped: a negative size draws the sprite turned by half a turn. [X]
+
+### 1.6 The sprite's shape, colour and drawing state
+
+Read from the drawing routine and its three vector-unit programs. [X 0x13AD80; programs at 0x215C68] They are the
+same in Sly 2 and Sly 3 except where those specs say so.
+
+**Shape.** `s` is the size curve's value now.
+
+- **Style 0, facing the camera:** a square with its centre on the particle, `2s` wide and `2s` high, always parallel
+  to the screen and upright. So the curve is **half** the width. The picture is upright and not mirrored. (Bitmaps are
+  stored bottom row first, [textures.md](textures.md): stored row 0 is at the bottom of the sprite.)
+- **Style 1, streak:** a strip `2s` wide that starts **at the particle** and reaches **ahead** of it along its velocity.
+  Its length is **speed × factor (408) × the frame's duration**: with factor 1 it covers the way made in one frame.
+  The original's frame is normally 1/60 s; use that fixed value when drawing at another rate. [I for the advice] When
+  the length is below √(2s) it is drawn `2s` long instead. (The original compares unlike powers there; between √(2s)
+  and 2s the strip is shorter than it is wide.) The strip turns about its own length to face the camera: its width lies
+  across both the velocity and the camera's viewing direction. The top of the picture is at the front end.
+- **Style 2, rolling:** as style 0, turned about its centre in the screen plane by the particle's roll angle. A
+  positive angle turns it **clockwise** on the screen. The angle starts at 0 (or random, 411) and grows by the spin
+  drawn from 410. Unless 409 is 1, the spin's sign is reversed for a particle that at birth moves toward the left of
+  the screen, so particles seem to roll the way they fly.
+
+A sprite with a corner far outside the view is left out as a whole.
+
+**Colour.**
+
+- The colour multiplies the **texture**: `texel × colour`, with 255 in the list as 1. The list **replaces** the
+  material's colour; an emitter without a list uses the shader's material colour ([textures.md](textures.md)) in
+  its place, treated in the same way. [X 0x139FB0]
+- Alpha = texel alpha × list alpha × alpha curve × the group's own fade.
+- Particles are **not lit, not fogged and not darkened** by the world's darkening. [X: the drawing primitive has fog
+  off, and no light or darkening value is sent.] A three-tone shader is drawn with its ambient (shadow) texture. [R]
+
+**State.** Blend: additive when bit 0 of the shader's blend flags is set, else alpha over. Depth test: only nearer
+pixels are drawn. **Depth writes:** pixels with final alpha ≥ 0x80 (opaque) write depth, all others only colour. [X
+0x139BB4] So solid particles do hide what is drawn later. No back-face culling. Texture filtering is linear. [R]
+
+**Order.** Particles are drawn after all translucent surfaces (pass 15, [rendering.md](rendering.md) 6). Emitters are
+drawn one after the other as they are submitted, and **nothing is sorted**: neither the emitters nor the particles of
+one emitter, which are drawn in the order in which they were made, in blocks of 44. [X] [R]
 
 ## 2. Explosions (classes 120, 121, 122)
 
 - An **explosion group** (class 120, 267 on the disc) holds a list of explosion objects. Setting it off sets off
   every member. [D for counts] [R]
 - An **explosion emitter** (class 122, 2,407; and class 121, 13) emits one burst of particles when set off, using
-  the explosion option set (421 to 476, the counterparts of 366 to 411) and these: [R] [D]
+  the options of the first table. They mean the same as the emitter options beside them, with the same defaults [R; the
+fields are the same]:
+
+| Explosion | Emitter | What |
+|---:|---:|---|
+| 421 | 366 | origin kind |
+| 422, 423, 424 | 367, 368, 369 | origin point; box corners 1 and 2 |
+| 425, 426 | 357, 370 | reference object, shape object |
+| 427 | 371 | direction kind |
+| 428, 429, 430 | 372, 373, 374 | direction (one field, three uses) |
+| 431, 432 | 375, 376 | start offset range; velocity frame |
+| 433, 434 | 377, 378 | speed range; vertical factor |
+| 435, 436, 437 | 384, 385, 386 | tilt range; particles per ring; random share |
+| 438 | 388 | skip range |
+| 439 | 412 | add a skeleton bone |
+| 446, 447 | 379, 380 | acceleration; damping |
+| 448, 449, 450 | 381, 382, 383 | curl; its axis; its frame |
+| 451, 452 | 387, 389 | lifetime; birth delay range |
+| 453 | 390 | alpha curve |
+| 454, 455 | 391, 392 | particle type; object type |
+| 456 to 460 | 393 to 397 | object particles: trail type, scale range, size curve, group type, expansion |
+| 461, 462 | 398, 399 | **shader; size curve** |
+| 463, 464 | 400, 401 | texture-frame curve; colour curve |
+| 465, 466, 467 | 402, 403, 404 | one cycle over the lifetime; **seconds per cycle**; random first frame |
+| 468, 469 | 405, 406 | motion style; target curve |
+| 470, 471 | 407, 408 | **orientation style; streak factor** |
+| 472, 473, 474 | 409, 410, 411 | no spin mirroring; **spin range**; random first roll |
+| 475, 476 | 413, 414 | bullets: does damage, ricochets |
+
+These exist on explosions only, or differ in their use:
 
 | Option | Meaning | On the disc [D] |
 |---:|---|---|
@@ -148,7 +241,7 @@ Alpha and size are clamped at 0. [I]
 | 451 | Lifetime, s | all; 0.1 to 8 |
 | 433 | Speed range | all; (400, 550) ×232 |
 | 435 | Tilt range | 2,215; (0, 3.14) ×592 |
-| 454 | Particle type (1 = objects) | 1,377; 1 ×1,209 |
+| 454 | Particle type (0 sprites, 1 objects) | 1,377; 1 ×1,209 |
 | 477, 478, 479, 480 | Sound: sound ID ([audio.md](audio.md) 3.6), start distance, full-volume distance, volume | 386 sounds, IDs 34 to 742 (44 ×105); distances 1000 / 200 typical; volume 2 typical |
 | 483, 484 | Secondary explosion OID and rate | 16 |
 | 485 to 487 | Debris radius, elasticity, friction | 68, 64, 53 |

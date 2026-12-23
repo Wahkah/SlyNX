@@ -113,11 +113,11 @@ descriptor size is 0: then read the 48-byte header first and use 48 + data size.
 | Offset | Size | Type | Meaning |
 |---:|---:|---|---|
 | 0 | 4 | u32 | World id the commentary belongs to |
-| 4 | 4 | f32 | Duration in seconds |
+| 4 | 4 | f32 | **Time limit of the level's Master Thief Sprint**, in seconds; 0 = use the world's option 538 ([pickups-and-progress.md](pickups-and-progress.md) 5) [X 0x1DFEB8]. (Correction: not the track's duration) |
 | 8 | 32 | `desc32` | The VAG file |
 | 40 | 4 | u32 | Virtual address of a NUL-terminated text (the speakers' names, one per line) |
 
-12 of the 33 entries have a duration of 0.0 [D].
+12 of the 33 entries have a limit of 0.0 [D].
 
 ## 3. Effect banks
 

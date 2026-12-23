@@ -37,6 +37,24 @@ sources:
   - kind: executable
     what: SCUS_973.16 (SHA-256 a511a94b…6a73), the class-98 contact test 0x001BADF0, the volume update 0x00149440, the barrel choice at 0x00198158 to 0x001981D0, option-table entry 832 (2026-12-23)
     used_for: sections 3.2, 4 and 5 where dated 2026-12-23 [X]
+  - kind: executable
+    what: SCUS_973.16 (same hash), routines 0x001BAED8, 0x00184028, 0x00184040, 0x00183F08, 0x00183F50, 0x00184238, 0x00194688, 0x00194A40, 0x001938C0, constants 0x002BF660 (250), 0x002BF664 (1000), 0x002BE900 (1000) and option-table entries 1029, 1047, 1068 to 1084; the disc's values of 1069, 1073, 1074, 1081, 1082 and 1084 on classes 35 to 37 (2026-12-23)
+    used_for: script IDs 930 and 936 (section 3.2) and who may use a spot, how near and which one answers (section 9) [X] [D]
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/jt.cpp, breakable.cpp (2026-12-23)
+    used_for: the defaults of a spot's set and what a scripted hit leaves out [R]
+  - kind: disc
+    what: "all 43 worlds: classes 9, 11, 12, 13, 19, 27, 38, 39, 40 with options, lengths and counts; the climbing, rope and side-step clips of the three characters (2026-12-23)"
+    used_for: section 5b, everything marked [D]
+  - kind: executable
+    what: >-
+      SCUS_973.16 (hash above): the start values of classes 11, 12, 13, 19, 27, 34, 38, 39; the search 0x0019B110 with its
+      constants 0x002BF8E0 to 0x002BF90C; the climb set-up 0x0019DE10, limits 0x0019E110 and thresholds 0x0019E1E0;
+      the edge-hang numbers 0x002BF740 and 0x002BF8A4; the Circle choice on the ground 0x001938C0 (2026-12-23)
+    used_for: section 5b, everything marked [X]
+  - kind: reference-project
+    what: "SafeHouse @ c70803ce, Sly2-Release/jumptgt.cpp, jump.cpp, jumpledge.cpp, climb.cpp, climbsurf.cpp, interact.cpp, jt.cpp (2026-12-23)"
+    used_for: section 5b, everything marked [R]
 reviewed_by: pending
 date: 2026-12-23
 ---
@@ -227,6 +245,12 @@ holds at most 32 events of at most 64 items each [R].
   Both are set when a hit is accepted, before the prop's deferred hit runs. That hit raises script event 16 first,
   then runs the current event's items. So an event-16 handler always sees 929 as the hitter, and 929 is null only
   when no hit has been taken yet.
+- **Two more script IDs on props** (added 2026-12-23) [X: `0x001BAED8`]: **930** (stream option 1029, field +0x170) is the contact kind of
+  the last accepted hit. **936** (stream option 1047, no arguments) hits the prop from a script: it sets 929 to the null object and 930 to 0,
+  then queues the same deferred hit as an attack. So event 16 is raised, the current event's items run and its hit count goes up, whatever the
+  contact bytes and trigger classes say. It doesn't touch 935. As the player is not the hitter, nothing drops and nothing shakes [R].
+- **What scripts do with 930** [D]: outhouses, drums, vats and fences choose the way they break by it, for example at once for `0x20000` and after 0.2 s
+  for anything else, or a different sound for the kinds in the mask 2174.
 - **Default contact bytes** (added 2026-11-26) [D]. A class-98 prop's init (`0x001BAB50`) sets the response byte of
   every hit kind to **8** (a hit), then kinds `0x80001` (bits 0 and 19) to 0 (calls of `0x001F7918` at `0x001BAB70` and
   `0x001BAB84`). So a prop that no script has sealed can be broken by any attack. Scripts change the bytes with script
@@ -237,15 +261,17 @@ holds at most 32 events of at most 64 items each [R].
   1. the combined response byte of the contact's kinds has bit 8 set and bit 4 clear. With any other byte the contact is
      taken but does nothing;
   2. if the prop has trigger classes, the hitter is the prop itself or belongs to one of them, whatever the on/off flag.
-     A prop without trigger classes takes hits from anyone.
+     A prop without trigger classes takes hits from anyone. A guard or prop in flight counts by its **own** class
+     (characters.md 2.4).
 - A hit runs the current event's items, then counts toward the event's hit count; when the count is reached, the next
   event becomes current. After the last event the prop raises script event 5 and tells the tasks (task event 0x11).
 - An event with a hit count of −1 (or 0) never advances, and its show/hide, add/remove and collision items are not
   run: it only plays its explosions, drops and other effects on every hit (a prop that clanks after it is wrecked).
 - Each hit makes **noise** from the fixed noise template 706 (radius 1,500, [guards.md](guards.md)) at the prop,
   unless a guard hit it.
-- **Drops, camera shake and rumble** happen only for hits by the current player character, by certain hit kinds, or
-  (drops) by gadget hits; a guard knocking a prop over drops nothing.
+- **Camera shake and rumble** happen only for hits by the current player's character. **Drops** happen for those too, and
+  for a hit whose kind is exactly `0x100`, `0x10000` or `0x20000` or whose hitter is of class 59 [R]. A guard knocking a prop over
+  drops nothing. The shake and the rumble (0.3 s, the item's pattern): [jolt-and-rumble.md](../sly1/jolt-and-rumble.md).
 - Events have IDs: the special IDs 1,545 and 1,546 mean "the first event" and "past the last". Scripts can move a prop
   to any event; moving backwards undoes the items in reverse.
 - A copied prop starts in its source's state at the moment the copy is made.
@@ -320,6 +346,216 @@ prison hub [D].
   largest `f32`, no limit. The jump also needs the player within 600 of the barrel [X] (*whether that distance includes
   the height was not checked*). The TNT barrels set 300 when released and −5000 when lit, which closes them
   ([episode-3.md](episode-3.md) 7) [D].
+
+## 5b. What Circle catches in the air, and climbing (added 2026-12-23)
+
+Nothing in this section has been measured in play. The terms are those of Sly 3's
+[interactables.md](../sly3/interactables.md) 5b, so the two can be compared line by line.
+
+### 5b.1 The classes
+
+| Class | What it is | Different records [D] | Its line or point | User set at start [X] |
+|---:|---|---:|---|---|
+| 11 | climbing pipe or ladder | 224 | a curve, 57 to 12,154 long (half of them under 993), none closed | **1: Sly only** |
+| 13 | walkable or sliding rope, rail | 307 | a curve, 82 to 13,333 long, one closed | 7: all |
+| 39 | post or spire top | 155 | a point | 7: all |
+| 19 | **hook** Sly swings or hangs on | 68 | a point | 7: all |
+| 12 | ledge to press against | 40 | a curve, 27 to 4,142 long, 8 closed | 7: all |
+| 9 | climbing surface | 9 | a mesh ([classes/paths-and-volumes.md](classes/paths-and-volumes.md) 4) | it has none |
+| 27 | crawl space | section 9 | a volume | 7: all |
+| 38 | fixed spot | 12, all in `p_prison_ext_bomb_bridge`, removed at start | a point | 7: all |
+| 34 | wall to press against | 0 | — | 7: all |
+| 40 | a point that is caught **without** Circle | 1, in `c_heist_log_buoy` | a point | — |
+
+**Class 40 is not the hook.** All swinging and hanging is on class 19.
+
+The user set holds one bit per character: 1 Sly, 2 Bentley, 4 Murray. That a rope allows all three does not help
+Bentley and Murray, because the search itself offers ropes, posts and hooks to Sly alone (5b.2).
+
+How many a world holds when it starts, one per placement [D]. Counted are the packages that the world keeps in place, those of
+its jobs included, and everything placed in them; what a job places later is not. Rows without any are left out.
+
+| Row | Level package | 11 pipe | 13 rope | 39 post | 19 hook | 12 ledge | 9 surface |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 0 | `jb_intro` | 0 | 7 | 0 | 0 | 0 | 0 |
+| 2 | `f_nightclub_exterior` | 35 | 22 | 1 | 0 | 10 | 0 |
+| 3 | `f_nightclub_cellar` | 3 | 13 | 0 | 0 | 1 | 0 |
+| 4 | `f_nightclub_disco` | 10 | 23 | 0 | 0 | 3 | 0 |
+| 5 | `f_nightclub_heist` | 0 | 20 | 0 | 0 | 0 | 0 |
+| 6 | `f_nightclub_moulinrouge` | 10 | 17 | 0 | 0 | 0 | 0 |
+| 8 | `i_palace_ext` | 6 | 44 | 83 | 0 | 32 | 0 |
+| 9 | `i_palace_int` | 13 | 2 | 8 | 0 | 15 | 0 |
+| 10 | `i_palace_basement` | 0 | 2 | 3 | 0 | 3 | 0 |
+| 12 | `i_temple_ext` | 48 | 34 | 49 | 0 | 11 | 0 |
+| 13 | `i_temple_int` | 4 | 10 | 23 | 0 | 0 | 0 |
+| 14 | `p_prison_ext` | 71 | 44 | 122 | 18 | 1 | 0 |
+| 15 | `p_prison_int` | 4 | 2 | 6 | 9 | 0 | 0 |
+| 17 | `p_castle_ext` | 77 | 23 | 89 | 19 | 2 | 0 |
+| 19 | `p_castle_waterrails` | 0 | 4 | 0 | 1 | 0 | 0 |
+| 20 | `p_castle_guardbreak` | 0 | 0 | 1 | 0 | 0 | 0 |
+| 21 | `p_castle_wolftomb` | 4 | 0 | 0 | 0 | 0 | 0 |
+| 22 | `p_castle_heist` | 4 | 0 | 0 | 0 | 0 | 0 |
+| 25 | `p_castle_ewokhall` | 1 | 0 | 0 | 0 | 0 | 0 |
+| 27 | `c_train_ext` | 29 | 20 | 22 | 28 | 1 | 0 |
+| 28 | `c_train_cabins` | 0 | 0 | 0 | 2 | 1 | 0 |
+| 29 | `c_train_a` | 1 | 0 | 1 | 0 | 0 | 0 |
+| 30 | `c_train_b` | 5 | 0 | 1 | 4 | 2 | 0 |
+| 31 | `c_train_c` | 1 | 0 | 1 | 0 | 2 | 0 |
+| 32 | `c_sawmill_ext` | 26 | 36 | 59 | 54 | 0 | 7 |
+| 33 | `c_sawmill_mulch` | 2 | 9 | 5 | 4 | 0 | 0 |
+| 34 | `c_sawmill_burn` | 2 | 10 | 2 | 1 | 1 | 0 |
+| 35 | `c_sawmill_lighthouse` | 10 | 0 | 0 | 0 | 1 | 0 |
+| 36 | `c_sawmill_bearcave` | 2 | 0 | 4 | 2 | 0 | 2 |
+| 37 | `c_sawmill_boss` | 0 | 4 | 0 | 0 | 0 | 0 |
+| 38 | `a_blimp_ext` | 55 | 118 | 67 | 11 | 0 | 0 |
+| 39 | `a_blimp_int` | 10 | 28 | 11 | 0 | 0 | 0 |
+| 42 | `a_blimp_engine_room_jt` | 0 | 0 | 24 | 0 | 0 | 0 |
+| 43 | `a_blimp_boss_final` | 17 | 29 | 13 | 0 | 0 | 0 |
+| | all | 450 | 521 | 595 | 153 | 86 | 9 |
+
+**Options** [D for the values, X for the fields' places, R for the meanings]. "Default" is what an object without the option has.
+
+| Class | Option | Meaning | Default | On the disc |
+|---:|---:|---|---|---|
+| all but 9 | see below | **height allowance**: how far the character may be above the target | no limit | |
+| 11 | 838 | the direction a climber faces, given at the pipe's first point | (1, 0, 0) | on 213 |
+| 11 | 839 / 840 | sound on gripping / on letting go | 8 / 9 | 6 and 7 on 60 |
+| 11 | 841 | a flag, meaning not established | | 1 on 20 |
+| 11 | 844 | height allowance | no limit | 1,000 on 10523 (row 12); 200 on 67927 and 67931 (row 17) |
+| 11 | 849 | **user set** | 1 | 7 on ladder 11216 (`c_ladder_train`, rows 29 and 30) only |
+| 13 | 858 | **the rope is a slide** | no | on 50 |
+| 13 | 859 / 860 / 861 | a slide's top speed / its share of gravity / a curve the stick is compared with instead | 1,000 / 1 / none | never |
+| 13 | 864 / 869 | height allowance / user set | no limit / 7 | 800 (4), 1,000 (4), 1,500 (1) / never |
+| 39 | 852 / 857 | height allowance / user set | no limit / 7 | 1,400 (4), 100 (1) / never |
+| 19 | 1011 | kind of hook; 3 = Sly hangs still on it (state 22) instead of swinging | | 3 on 62 of 68 |
+| 19 | 1016 | where Cross sends him from a kind-3 hook (5b.8) | none | on 59 |
+| 19 | 1019 / 1024 | height allowance / user set | no limit / 7 | 500 on 17 / never |
+| 12 | 806 | which ends of the ledge have an end pose: bits 1 and 2 | 3 | 0 on 18 |
+| 12 | 808 | camera zone | none | on 18 |
+| 12, 11, 39, 19 | 811, 845, 853, 1020 | the Circle mark is shown on it (section 9, option 1081) | | 1 on 4, 3, 4, 4 |
+| 38 | 816 / 825 | the interaction it starts / user set | | 13 / 1 on all 12 |
+| 40 | 870 | how far beside the point he may pass | 100 | 200 |
+
+Switching off: any of them is out of play while it is not in the world (option 26 or a script). A hook also has a switch of its
+own, on at the start [X].
+
+### 5b.2 The catch in the air
+
+**Circle**, pressed on a frame in which the character is in the air and not already flying to a target, hanging or
+gliding, starts one search (`0x0019B110` [X]). The press is used up only if a target is found [R]. An ordinary jump does **not**
+aim by itself, apart from the two classes at the end of this section.
+
+| Target | Class | Who | Limits | Added to the cost | Upward speed |
+|---|---:|---|---|---|---|
+| post or spire | 39 | Sly | height allowance | −250 | relaunch |
+| rope, nearest point | 13 | Sly | height allowance; lands from 50 to length − 50 | none | relaunch |
+| hook | 19 | Sly | switched on; height allowance; within 1,000 | none | as it is |
+| climbing surface | 9 | Sly | within 1,000 | none | relaunch |
+| Murray, hands raised to throw | — | Bentley | — | −500 | relaunch |
+| pipe | 11 | by the user set | height allowance; within 1,000; from 50 to length − 50 | +1,250 | as it is |
+| ledge, wall | 12, 34 | by the user set | height allowance; ledge from 30 to length − 30 | × 1.25, then +500 | as it is |
+| fixed spot | 38 | by the user set | height allowance | −250 | as it is |
+
+[X] for every number in the cost column, for the user test and for the 50, R for the rest.
+
+1. **Relaunch.** The new upward speed is the larger of the present one and 700 + 0.5 × the present one, the second never above **700** [X].
+2. **Fit, for everything but hooks and pipes.** The flight time T is the time at which he comes *down* to the target's height. If
+   he cannot get that high there is no target. The target is led by its velocity × the smaller of 0.15 s and T. The cost is ½ × T × (size of the
+   horizontal acceleration at the start + size of it at the end) [R].
+3. **Fit, for hooks and pipes.** His own path, unchanged, only has to pass within his **reach** of the point (Sly: 200, with the cane),
+   between 0.25 and 3 s from now. Inside the reach the cost is the distance − the reach, so never above 0; outside it he has to be pushed sideways, which costs more. If the path is more
+   than the reach too high or too low there is no target [R].
+4. The cost must be **below 2,500** before the last-but-one column is added [X].
+5. **Clear path.** The path is checked in steps of 0.1 s. Something solid in the way rejects the target, unless it is within 100 of the end [R].
+6. **In flight** the target is followed and the path worked out again on every frame. When the cost of the rest of the path goes above **10,000** he falls [R].
+
+On arrival Sly goes into state 8 on a pipe, 7 on a rope, post, ledge or fixed spot, 3 on a hook (22 if its kind is 3) and 21 on a
+climbing surface; Bentley on a pipe into 13, Murray into 20 [R].
+
+**Caught without Circle** [R]: hiding barrels (88; free, top not below him) and class 40, within 600 horizontally, cost below 1,500, his path passing
+within 100 of the point (25 when he is not rising; option 870 for class 40).
+
+**From the ground** Circle works on a pipe or hook within **250**: Sly reaches out with the cane, the others with a hand, and
+are drawn onto it. On a ledge or wall it starts pressing against it, on a crawl space the crawl [X: `0x001938C0`]. Ropes and posts can't be taken from the
+ground.
+
+### 5b.3 Pipes and ladders
+
+- **Holding on.** The point 45 ahead of and 40 above the body's middle is kept on the pipe's line; all three characters have the same
+  numbers [X: `0x0019DE10`]. The body stands along the pipe and faces along option 838, which is turned along with the pipe where it bends.
+  So he hangs on the side that 838 points away from [R].
+- **Speed** comes from the clips [D], mixed by how far the stick is pushed [R]:
+
+| | Slow clip | Fast clip | Speed |
+|---|---|---|---|
+| Sly | 173: 150 in 1.0 s | 174: 135 in 0.5 s | 150 to 270/s |
+| Bentley | 681: 140 in 1.0 s | 682: 140 in 0.5 s | 140 to 280/s |
+| Murray | 681: 135 in 1.0 s | 682: 135 in 0.5 s | 135 to 270/s |
+
+- **Direction.** The stick is compared with the way the pipe runs **on the screen**. He starts at a push over 0.35, stops under 0.25,
+  and turns back only when the stick points the other way by more than 0.7 [R].
+- **Ends.** Head up, the held point stays from 100 after the start of the line to 35 before its end; head down, from 35 to
+  100. A closed pipe has no ends [X: `0x0019E110`]. He slows to a stop there. He does not climb off at the top, and does not step off at the floor [R].
+- **Head up or down.** On a steep pipe (upright part of its direction over 0.5) he turns until his head is up. On flat stretches he turns towards the way he
+  goes. Turning has its own clip (172 for Sly, 0.3333 s) [R] [D].
+- **Leaving.** Only **Cross**, remembered for 0.25 s and not taken during the grip clip: jump kind 2, up at 700. It has no sideways
+  push of its own; the stick steers it like any jump. No button lets him drop [R]. When the pipe leaves the world he falls.
+
+### 5b.4 Ropes
+
+- The feet are kept on the line. Sly walks with clips 148 and 149: 114.8 in 3.0 s and 340.5 in 0.5333 s, so **38 to 638/s** by the stick [D] [R].
+- The stick is compared with the rope's horizontal direction in the world, or with option 861's curve; the thresholds are those of the pipe [R].
+- On an open rope he slows down and is held 50 before the end he walks towards. He doesn't fall off [R].
+- **Cross** within 0.1 s is an ordinary jump (kind 1). No button lets him drop [R].
+- **Square and Triangle** strike with the cane while he stands on a rope or a post, as on the ground [R].
+- **A slide** (option 858) has no walking. Gravity pulls him along the line, up to option 859, and at an open end he falls off [R].
+
+### 5b.5 Posts and spires
+
+The feet are kept on the point. The stick only turns him. **Cross** within 0.1 s is an ordinary jump (kind 1); he can't step
+off. A moving post carries him; when it leaves the world he falls [R].
+
+### 5b.6 Ledges: two different things
+
+- **Hanging from an edge** has nothing to do with class 12, and needs no button. While **falling**, he grabs any solid edge
+  between a floor (upright part of its normal over 0.7) and a steep side when he comes down onto it, if the space 60 back and 70 up is clear.
+  He hangs 37 out from the edge and 25 below it [X for the four numbers, R for the rest]. **Cross** after 0.25 s is jump kind 3, up at 800, and with
+  no stick 100 forward. He can't move along the edge, and falls when the edge goes away [R]. The
+  reference tests no character here, so all three hang [I].
+- **Class 12** is a ledge to press against, taken from the ground or by the catch. Circle has to be **held**; letting go of it ends it. The stick moves him sideways at the
+  side-step clips' speed (Sly 160 in 1.3333 s, 120/s [D]), up to 30 before an open end. Cross within 0.1 s is an ordinary jump [R].
+
+### 5b.7 Climbing surfaces
+
+He is held off the mesh by option 771's first number (Sly 53 [D]) and faces it. The stick moves him over it in all directions, up being
+up the surface; at its open edges he stops [R]. **Cross** (remembered for 0.25 s) jumps off it, jump kind 18, up at 900. **Square** lets go and he falls [R].
+
+### 5b.8 Hooks
+
+- **Swinging hook** (6 of 68): the swing, its release with Cross and the reach are in [characters.md](characters.md) 9.1.1.
+- **Hanging hook** (option 1011 = 3; 62 of 68, nearly all in Canada). Sly hangs still (state 22), his body kept 60 behind and 50 below the hook's point in the
+  hook's own frame (option 772 on Sly [D]), and leans with the stick, left or right [R].
+  **Cross** (remembered for 0.25 s) throws him towards the hook's **target, option 1016**: the next hook, an object or a curve, on 59 of them [D]. Leaning turns the
+  target point by up to 0.5 rad to that side; on a curve it picks the place along it. Without a target he aims 300 above and 50 behind the hook. The
+  speed is multiplied by how far the stick is pushed. This is jump kind 12 [R].
+- **Square** lets go of either kind: he falls [R].
+
+### 5b.9 Several in reach
+
+- **In the air** the lowest cost wins, after the additions of 5b.2. The target he has just left costs **1,000** more [X]. In practice a pipe is taken only when
+  nothing else fits (+1,250), and a post before a rope at the same effort (−250). The stick plays no part in the choice, except that a rope's landing speed follows it [R].
+- **On the ground** the rule of section 9 applies: the best four are kept by priority and distance, and Circle takes the first
+  one it can use within 250.
+
+### 5b.10 What differs from Sly 1
+
+| | Sly 1 ([player-moves.md](../sly1/player-moves.md)) | Sly 2 |
+|---|---|---|
+| jump off a pipe | 798 up | 700 up |
+| jump off an edge | 912 up | 800 up |
+| place on an edge | 37 out, 25 below | the same |
+| pipe ends | hands 35, feet 100 | the same |
+| turning back on a pipe | needs a stick change of 0.5 | needs the stick 0.7 the other way |
 
 ## 6. Barriers (class 86)
 
@@ -398,6 +634,12 @@ gets the wrong damage or speed:
 | 19728 `tank_bullet` | the same tank package's second gun | −20, 4,000 | −20, **3,000** | |
 | 50708, 50715 | `npc_rc_boss` (episode 6) | 0, 2,000 | the same | |
 
+**The helicopters' bombs do not use script ID 492.** Their 2 s come from the placement's option **410**, the homing flight
+time (scripts.md 7) [D: placement 100661, block 100663]. It sets when the bomb reaches its target, not when it ends; it
+ends on contact, or once slower than 50. Script ID 492 (option 389) is called only by [D]: the hand-thrown bombs
+(2 s), the Contessa's shots, the biplane bomber of episode 5 (4 s), the robot tank (`robot_tank`) and module 111 of
+`a_blimp_macro` (3 s each).
+
 Option 406 is the speed at launch and 409 the speed it changes to in flight (scripts.md 7); 12734, 72831 and 19728 set
 both to the same number, so theirs is constant. The guards' second, homing bullet `p_vulture_guard_bullet_hs` is not replaced: −2, 2,000.
 
@@ -424,8 +666,9 @@ the jump would take at most 1.25 s, otherwise by moving it there at once with a 
 
 ## 9. Other classes
 
-- **Class 27** (38 records, one per level rig on average): a volume whose only data is option 1182, an object ID (all
-  38), and option 1189 on 3 [D]. **It is a crawl space** (added 2026-11-26) [R unless marked]:
+- **Class 27** (99 different records: 38 placed on their own in the level rigs, the other 61 inside tables, racks, cars and the like, 48 of them in
+  reactive props) [D]: a volume whose only data is option 1182, an object ID (all 99), and option 1189 on 56 [D]. The table of section 1
+  counts only the 38. With the tables in it, a palace or prison hub is full of crawl spaces, and most of them are furniture. **It is a crawl space** (added 2026-11-26) [R unless marked]:
   - **Entering.** When the player presses Circle, the Circle-button choice goes through the tracked targets within
     250 units. A class-27 volume starts **interaction kind 8, the crawl**.
   - **Event 5.** The crawl starts in state 7 (crouching in). Entering that state stops the character, plays the
@@ -436,9 +679,33 @@ the jump would take at most 1.25 s, otherwise by moving it there at once with a 
   - So events 5 and 6 come from the player's own crawl, not from entering the shape or a timer.
   - Example (row 4, `f_nightclub_disco_rig`) [D]: crawl space 124027's module 9 adds volume 133043 on event 5 and
     removes it on event 6. The volume therefore exists only while Sly is crawling there (missions.md 4.3).
+- **Classes 35 to 37, interaction spots: who may use one** (added 2026-12-23) [X: `0x00184028`, `0x00184040`]. A spot holds a set of the three characters:
+  - option **1073** (an object) adds that character. On the disc: Sly (7) on 12 spots, Bentley (8) on 10, Murray (9) on 6 [D];
+  - option **1074** (a class) adds 53 Sly, 55 Bentley or 54 Murray; 52 stands for all three. On the disc, class 35: 52 on 30, 54 on 8,
+    53 on 8, 55 on 5; class 37: 52 on 11 of 15 [D];
+  - option **1084** writes the whole set as bits: 1 Sly, 2 Bentley, 4 Murray. On the disc: 1 on 10 spots, 2 on 3, 3 on 2 [D];
+  - a spot with neither is **for everyone** [R]. Class 36 (lifting bars and the like) starts with Murray in the set, and all 204 records say 54 as well [D] [R];
+  - several of these add up. The spot is offered, and Circle works, only for a character in the set [R].
+- **Interaction spots: how near, and which one answers** (added 2026-12-23) [X: `0x00183F08`, `0x00183F50`, `0x00184238`, `0x00194688`,
+  `0x00194A40`, `0x001938C0`; R for the prompt and the mark]:
+  - **The distance** is measured in space, height included, from the character's own position to the spot's. The character's position is the middle of the
+    body, not the feet: about 75 above the floor for Sly, 68 for Murray (characters.md 2.3).
+  - **Option 1069 is not the reach itself.** Circle works up to **1069 + 150**, the edge included. So valve spot 80398 (20) answers within 170,
+    one with 35 within 185, the common 150 within 300, 400 within 550.
+  - **Without 1069 it is 200**, so the reach is 350. That goes for 42 of the 157 class-35 records.
+  - The spot must also be in the world, allow this character, and be within its own option 13 (1,000 when not set, as on every spot of the disc).
+  - **The choice.** For every target in range the game works out: distance − (1069 − 100) for a spot, plain distance for other targets (pipes, hooks, ledges, crawl
+    spaces …). It drops those above 1,000 and keeps the best **four**: higher option 1081 first, then the smaller number. Those four are then sorted by
+    that number **alone**. Circle takes the first one it can do something with, up to 250. So with two spots in reach the one with the
+    smaller **distance − 1069** answers, not simply the nearer one.
+  - **Option 1081** is this priority, default 1 for spots, not an on/off switch. It also decides the mark: a target with priority 1 gets the Circle mark, one with
+    0 or −1 doesn't, but can still be used. The exception is the first of the four when it has a prompt: it gets the mark too. On the disc: 0 on 10 class-35 spots, −1 on 11 of the 15
+    treasure stands [D].
+  - **Option 1082** is the prompt, a string ID. Only the first target's prompt is shown, up to a **plain distance of 250** whatever the
+    spot's 1069, and not over another prompt. So at valve spot 80398 the text shows from 250, but Circle works from 170. On the disc: 21 spots, strings 837 to 842 [D].
 - **Class 22** (13 records): plain volumes with no options [D]; read by scripts as shapes (a script asks whether a point
   is inside) [R].
-- **Class 9** (8 records in 3 worlds): climbing surfaces Sly climbs on (a dedicated state, [characters.md](characters.md))
+- **Class 9** (8 records in 3 worlds): climbing surfaces Sly climbs on (section 5b.7)
   [R]; layout in [classes/paths-and-volumes.md](classes/paths-and-volumes.md) 4 [D].
 - **Dispensers.** No class dispenses objects. A "dispenser" (the newspaper boxes, the TNT barrel drop) is a prop whose
   script places a fresh copy of a package when the previous copy is used up; the copy and the dispenser's script tell
@@ -467,9 +734,7 @@ the jump would take at most 1.25 s, otherwise by moving it there at once with a 
 ## 11. Open questions
 
 - Option 422 on pads, option 1189 and the role of class 27, and the "unknown flag" fields of volumes (436 to 438).
-- The exact rule that decides which hits produce drops, shakes and rumble (the hit kinds involved).
 - Whether contact value −10 is one unit of health, and what −1000 does (instant defeat is assumed).
-- The camera-shake and rumble strengths of props.
 - The launch pads' target points and elevation values live in their scripts; they are not decoded here.
 - Live counts do not multiply records nested inside other solid bodies, and ignore per-level conditions on records.
 - Every [R] statement needs checking in play.

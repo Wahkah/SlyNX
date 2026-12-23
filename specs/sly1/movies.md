@@ -17,7 +17,7 @@ sources:
     what: ISO/IEC 13818-1 (MPEG-2 systems, program stream) and ISO/IEC 13818-2 (MPEG-2 video)
     used_for: pack, PES and video header parsing
 reviewed_by: pending
-date: 2026-11-13
+date: 2026-12-23
 ---
 
 # Sly 1 movies
@@ -60,9 +60,14 @@ named by its descriptor **identity**.
 World numbers are indices in the world table ([disc.md](disc.md) 5). Worlds reference movies with a `desc32` in an
 animation event (event kind 51, 11 references) or a dialogue object (event kind 7, 2 references) (see
 [object-stream.md](object-stream.md)). Those descriptors point at **second copies** of the movies at other sectors;
-each copy is byte-identical to the table's file with the same identity. The four unreferenced movies, and the
-logo at start-up, are started by the executable (title screen, menus and the ending; *which screen plays which is
-not determined from the data*). The titles are what the game's movie-viewing menu shows.
+each copy is byte-identical to the table's file with the same identity. The executable starts the four unreferenced
+movies and the start-up logo: "Commercials & Outtakes" from the movie menu, the other three from the endings
+([level-flow.md](level-flow.md) 10) and the movie menu [X]. The titles are what the game's movie-viewing menu shows.
+
+**Skipping** [X 0x18F260 to 0x18F330, 0x18F884]: a movie can be skipped **only if it has been watched before**. When
+a movie ends, its title's bit is set in the slot's "watched" word ([save-format.md](save-format.md) 1). L1, L2, R1,
+R2, Triangle, Select or Start then skips it; Cross, Circle and Square do not. Finishing episode 5 also sets the bit
+of title 1, and completing all sprints those of titles 2 and 3, so these can be skipped at once.
 
 ## 2. Container
 
@@ -162,5 +167,5 @@ payload begins `FF A0 00 00 53 53 68 64 18 00 00 00 01 00 00 00 80 BB 00 00 02 0
 
 ## 6. Open questions
 
-- Which screens start the four movies no world references, and when the start-up logo plays.
+- (Settled: which screens start the four movies no world references, 1.2; the logo, [level-flow.md](level-flow.md) 6.)
 - Whether music and effects are paused or only muted during movies.

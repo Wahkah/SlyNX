@@ -8,7 +8,7 @@ sources:
     what: SCUS-97198 image (SHA-256 b7d46b478efd1455f2142c00a0c81c3cf900bf46a72d0808e6d8bc477d25f49a), all 46 world files; executable SCUS_971.98 (SHA-256 d4ba3ce30047ffb2a825ef13d37a48c4df63aa57977157a194f66bd0b859796c)
     used_for: >-
       every dialogue (822) and speaker (97) object walked, including those placed through proxies; event-kind,
-      talk-parameter and text-length statistics; option values on dialogues and speakers; every test vector below
+      talk-parameter and text-length statistics; option values on dialogues and speakers; every test vector below; the trigger, call and skip routines at the addresses given
   - kind: reference-project
     what: ProjectCane @ f77825d6 (2026-10-22), Sly1-Release/dialog.cpp, dialog.h, speaker.cpp, binoc.cpp (subtitle reveal), sound.cpp (voice streaming), spaprops.cpp (option table entries 966 to 999)
     used_for: >-
@@ -18,7 +18,7 @@ sources:
     what: the game as played (general knowledge of its presentation)
     used_for: statements marked [O]
 reviewed_by: pending
-date: 2026-11-13
+date: 2026-12-23
 ---
 
 # Sly 1 dialogue, subtitles and voice
@@ -118,27 +118,39 @@ When a panel shows a speaker, the speaker's idle state machine is sent to goal s
 
 ## 6. When dialogues play
 
-States: enabled → triggered → playing → done; plus "unable to call" and "unavailable" for radio dialogues already
-played or blocked. [R]
+[X 0x150790 to 0x1519D8] unless marked. This is also the game's **hint system**: a hint is a dialogue of kind 0 or 1.
 
-- **Trigger** by script (option 974; 975 untriggers) or automatically once on load when option 968 is set and no
-  screen wipe is running. [R]
-- A triggered dialogue starts when the player character is in a state that allows it; if it cannot start within
-  **5 s**, it returns to enabled. [R]
-- Only one dialogue plays at a time. A new triggered dialogue cuts short the playing one unless the playing one is
-  **crucial** (option 969; set on 1 dialogue). [R] [D]
-- **Played** flag: set when a dialogue finishes or is cut short; stored per level with the save data, keyed by the
-  anchor OID (option 976, default the dialogue's own OID). A played confrontation never plays again; a played radio
-  dialogue becomes "unable to call". Up to 4 **equivalent** dialogues in other levels (option 973: level key and
-  OID) count as played too. [R]
-- Dialogues do not start, and waiting ones reset, while a timed-challenge screen, the commentary prompt, commentary
-  audio, or an outgoing screen wipe is active. [R]
-- Ending: when the last event has run, the overlay closes; remaining script-call and letterbox events are still
-  carried out if a dialogue is cut short. [R]
+| State | Meaning |
+|---:|---|
+| 0 | idle, can be triggered |
+| 1 | triggered, waiting for the player to be in a state that allows it |
+| 3 | playing |
+| 4 | played to the end [I] |
+| 5 | **waiting for L1**: Bentley's picture with a pulsing L1 symbol calls the player |
+| 6 | as 5, but it cannot be answered at the moment |
 
-**Skipping.** Option 970 marks a dialogue as not skippable. [R] How the original game lets the player skip lines
-is not specified here (*to be observed*). The vault-combination dialogue must never be skippable: it is the only
-place the vault code is told. [R] [O]
+- **Trigger** by script (option 974; 975 untriggers), or once on load when option 968 is set and no screen wipe is
+  running [R].
+- **A dialogue never played before plays by itself. One already played goes to state 5 instead** and plays again
+  only if the player presses L1. A played confrontation (kind 2) does not come again at all. (Correction: a played
+  radio dialogue is not lost; it calls.)
+- States 1, 5 and 6 give up after **5 s** and return to 0.
+- Only one dialogue waits and one plays at a time. A new one cuts short the playing one, unless that one is **crucial**
+  (option 969; set on 1 dialogue [D]).
+- A trigger is **refused** while a Master Thief Sprint runs, while commentary is offered or playing, and during an
+  outgoing wipe.
+- **Played** flag: set when the dialogue stops, whether finished or cut short; stored per level with the save data,
+  keyed by the anchor OID (option 976, default the dialogue's own OID). Up to 4 **equivalent** dialogues in other
+  levels (option 973: level key and OID) count as played too. [R]
+- Ending: the overlay closes; remaining script-call and letterbox events are still carried out if a dialogue is cut
+  short. [R]
+- **The call**: the L1 symbol is drawn at 0.55 ± 0.05 of its size, pulsing at 8 rad/s. [R]
+- With no dialogue waiting, L1 or R1 opens the binocucom.
+
+**Skipping** [X 0x173EDC, in vehicles 0x192AC8]: **L1 or R1 ends the whole dialogue**, but only if it has been
+played before and is not marked with option 970. No way to skip a single line was found, and a first hearing cannot
+be skipped. The vault-combination dialogue must never be skippable: it is the only place the vault code is told. [R]
+[O]
 
 ## 7. Voice playback
 
@@ -149,8 +161,9 @@ place the vault code is told. [R] [O]
 
 ## 8. Commentary
 
-The developer commentary (audio.md 2.3: 33 entries, one per level id, each a VAG and a duration) is played from the
-level's commentary prompt; while it plays, dialogues are held back (section 6). [R] [D for the table]
+The developer commentary (audio.md 2.3: 33 entries, one per level id) is played with L1 in the first 5 s of a level
+whose sprint is won ([pickups-and-progress.md](pickups-and-progress.md) 5); while it plays, dialogues are held back
+(section 6). [R] [D for the table]
 
 ## 9. Test vectors
 
@@ -162,6 +175,6 @@ level's commentary prompt; while it plays, dialogues are held back (section 6). 
 
 ## 10. Open questions
 
-- How the original lets the player skip a line or a whole dialogue.
+- (Settled: skipping, section 6.)
 - Exact panel layout and camera numbers for the picture panels (options 989 to 999) on screen.
 - The "binocucom" overlay's own drawing (camera and overlay specs).

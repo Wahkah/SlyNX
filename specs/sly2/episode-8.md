@@ -151,7 +151,7 @@ Clock-La flies. No play. On event 16 the job restarts. Then briefing 3378 is ope
 | 17297 (−2249, −6107, −185) | 3396 |
 | 17301 (−2245, 6105, −223) | 3397 |
 
-  Only hits of kind `0x10000` hurt them. The first hit raises an alarm and calls three pelicans (none at 17296). **The third
+  Only hits of kind `0x10000` hurt them: a guard, swarmer or prop in flight, thrown or knocked away (characters.md 2.4). The first hit raises an alarm and calls three pelicans (none at 17296). **The third
   hit** breaks it: three stages, each with the default count of one [R]. Only then does the box's task become current, and it is done at once.
 - **3398** (added 2026-12-23) waits for Murray at the door's own spot (r 100) and his presses; nothing else sets it, and it does not end by waiting.
 - **3402** needs no act of its own: it counts as done for 3403 from the start (option 1271). So 3403 can follow as soon as Sly works the switch 18592. A test must go on to
@@ -263,6 +263,10 @@ Clock-La flies. No play. On event 16 the job restarts. Then briefing 3378 is ope
 
 ## 10. `m8_boss` (3471): Showdown with Clock-La
 
+**Row 43 is reached in normal play** (added 2026-12-23) [D; R for when it fires]. Job 3466's own exit (option 1259) is 3332, a warp to
+world `0x003`, sector 16036375 = row 43. It fires when Carmelita's Gunner is won. The warp is in the macro package, so
+every world of the episode has it. A world list or dump without row 43 is incomplete: this fight is played there.
+
 | Task | Player | What the player does | What completes it (→ 2) |
 |---|---|---|---|
 | 3472 `t8_debris_fall_intro` | Sly | – ; entrance 13293 (−12754, 0, 86318) | sequence 3323, on a replay 3324 |
@@ -315,5 +319,5 @@ Clock-La flies. No play. On event 16 the job restarts. Then briefing 3378 is ope
 ## 12. Open questions
 
 1. (Closed: event 31 and the eye missiles, section 10.)
-2. Exactly which thrown things give a hit of kind `0x10000` (section 5).
+2. (Closed 2026-12-23: what gives a hit of kind `0x10000`, characters.md 2.4.)
 3. How fast doors, cylinders and the beak sink between presses (sections 5, 7 and 10).

@@ -5,6 +5,15 @@ side: reference
 status: draft
 sources:
   - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73), 0x1F7A68 and its callers, 0x1F7950 (2026-12-23)
+    used_for: section 2.4 [X]
+  - kind: disc
+    what: every collision part, option 391, option 53 and class-36 spot of all 43 worlds (2026-12-23)
+    used_for: section 2.4 [D]
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/so.cpp, murraycarry.cpp, aihit.cpp, aijobs.cpp (2026-12-23)
+    used_for: section 2.4 [R]
+  - kind: executable
     what: SCUS_973.16 (SHA-256 a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73), option-table entries 47, 362, 364, 365 at 0x2AC880 + 40 × ID and their routines; the knock-back routine at 0x1A16C8 (hit-kind tests at 0x1A170C and 0x1A1714) and its floats at 0x2BFACC to 0x2BFAD4 (2026-11-18)
     used_for: what option 364 stores; contact kind 0x8000
   - kind: disc
@@ -385,7 +394,9 @@ forward [I: calculated, not measured in play].
 - The part goes off when the clip ends or is replaced, even if its off event wasn't reached [D].
 
 - **Kinds not from the gang's parts:**
-  - `0x100`: thrown and fired objects (projectiles and carried objects, option 391's default);
+  - `0x100`: projectiles (classes 79 to 82, option 391's default). Corrected 2026-12-23: a lifted and thrown guard or
+    prop does not send it; see 2.4;
+  - `0x10000`: a body in flight (2.4);
   - `0x40000`: the sleep dart;
   - the guards' and creatures' parts (section 2.1).
 - **Contact bytes.** Script ID 125 (stream option 53, routine `0x001F7918`) sets, for each of the 26 kind bits in its
@@ -401,6 +412,53 @@ forward [I: calculated, not measured in play].
   - The damage is the contact value whatever the byte: for example −10 for Sly's cane and −20 for Murray's punches.
   - Before damage, a guard's reaction can also change the amount: four times more in its shrunk modes, none with its
     "ignore damage" flag, an immediate knockout for a surprise hit (guards.md 7).
+
+### 2.4 Kind `0x10000`: a body in flight (added 2026-12-23)
+
+No collision part on the disc carries kind `0x10000`, and no option 391 sets it [D: every collision part and option 391 of
+all 43 worlds]. **A body gets it while it is flying** [X: `0x001F7A68`, the only routine that gives it, and its eight
+callers]:
+
+- While a body is "in flight", those of its collision parts that have kind 0 (its ordinary solid parts) have kind
+  `0x10000` and contact value **−10**. Parts with a kind of their own, such as a guard's strike part, keep it.
+- **It ends at the body's first contact with anything, the floor included.** That contact is still sent. Then the parts go
+  back to kind 0, and the body **hits itself** once: kind `0x20000`, value −20, sender itself. This is what breaks a
+  thrown pot where it lands. The order is: the struck object first, then the body itself.
+- So a body that touches the floor before the target no longer hurts the target, even if it slides on into it.
+
+**What starts it:**
+
+| Cause | Which bodies | Tag |
+|---|---|---|
+| Murray throws what he carries | whatever he can lift: a guard, a swarmer or a prop; there is no difference between them | [X] `0x001B7A50` |
+| A guard or swarmer reacts to a hit (states 5, 6 and 7, guards.md 2.2) | the struck guard himself, **0.1333 s** after the reaction starts, if his option 332 is 1: every guard but the pig, every swarmer but the spider, and the Contessa | [X] `0x0017967C`, `0x00179328`; [D] for 332 |
+| A marker of value 54 in a guard's clip | rat and goose, clips 422 and 19767, at 0.1333 s | [X] `0x00174E78`; [D] |
+| Script ID 179 set to 2 (stream option 70) | on a clip's script event 17007: Carmelita, Dimitri, Jean Bison, the chopper swarmer. `i_ruby_cushion` sets 3488 to 0 | [D] |
+
+- So Murray can also break such an object by **knocking a guard into it**, without lifting him.
+- **Putting down or slamming** is another mode: the parts do not get `0x10000`. At its first contact a guard then takes kind
+  `0x40000`, value −50, with Murray as sender; a prop takes the same `0x20000`, −20 as above [X: `0x001F7950`].
+- **The sender is the flying body**, not Murray. For a trigger-class list (interactables.md 3.2) a thrown guard or swarmer
+  (class 57 to 67) therefore counts as **class 56**, and a thrown prop as class 98.
+- **Projectiles** (class 79 to 82) in free flight do not use this. Only the ammunition that Murray lifts by hand does
+  (19874, class 79), as well as its own `0x100` at the end.
+
+**What Murray can lift** [D: objects with a class-36 spot]: all five guard species; the swarmers rat, ratso, pelican,
+goose, goat, wolf and monkey; Rajan and the bear cub; the ammunition 19874; and about 50 kinds of prop (barrels, oil drums, crates,
+chairs, tables, benches, potted plants, rocks, stumps, pillows). Which of them a scene lets him lift is the spot's own affair.
+
+**What takes it** [D: option 53 on class-98 props, prop records of all worlds]: 363 set a hit byte for a mask that names it
+together with other kinds (346 of them mask `0x1017E`, with the ordinary attacks). Only **four** single it out: `f_powerbox_hanging` (row 2),
+`f_powerbox` (row 7), `a_powerbox_hanging` (row 38) and `jb_window_murray` (prologue).
+
+| Prop | Bytes at load, in order | Trigger classes | What breaks it |
+|---|---|---|---|
+| 125050 `f_powerbox_hanging` (row 2, `m1_brawl`) | every kind 1; then `0x10000` 9 | none | only a body in flight |
+| 28176 `a_powerbox_hanging` (row 38) | the same | none | only a body in flight |
+| 125050 `f_powerbox` (row 7) | every kind 4; `0x7E` 8; `0x10000` 8 | 54, 98, 56 | Murray's own blows (kinds `0x2` to `0x40`), a flying prop, a flying guard |
+
+(Byte 9 is 8, a hit, plus 1.) A port that applies these bytes at load must first let thrown and knocked-away bodies send
+`0x10000`. Otherwise the two hanging boxes cannot be broken at all.
 
 ## 3. Sly (class 53): delta from Sly 1
 
@@ -489,6 +547,8 @@ From the air (jump not of kind 0, 11, 15, 16): Square or Triangle within 0.15 s,
   on landing (item table).
 
 ### 4.6 Lifting, carrying, throwing [R]
+
+(What the thrown body does to what it hits: 2.4.)
 
 - **Lift** (state 4) of an object or guard ahead, then **carry** (5): walking with the load uses a separate gait;
   Circle or Cross release, the throw aims (state 15).

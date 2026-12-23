@@ -10,7 +10,7 @@ sources:
   - kind: reference-project
     what: ProjectCane @ f77825d6 (2026-10-22), Sly1-Release, files spaprops, brx, lo, spliceobj and the per-class files
     used_for: the meaning of each option listed in section 2 and the default values; [R]
-date: 2026-11-13
+date: 2026-12-23
 ---
 
 # Options by class
@@ -110,7 +110,7 @@ Names are ours. Values are in game units, seconds, radians unless noted. "Defaul
 | 127 | mass |
 | 128 | material (collision.md 6) |
 | 129 | own gravity vector (default: the world's, physics.md 2) |
-| 130 | does not interact (no collisions with other solids) |
+| 130 | immovable: its force and torque are both locked, so nothing pushes or turns it. **It stays solid** (correction: earlier text said it has no collisions) |
 | 131, 132 | constraint on its force, torque (lock axes) |
 | 133 | collide as a sphere of this radius |
 | 134, 135 | buoyancy (default 0.5), viscosity (default 1.0) |
@@ -138,7 +138,7 @@ See camera.md 3 (851 to 871).
 | ID | Classes | Meaning |
 |---:|---|---|
 | 203, 210, 211 | water | current velocity; wake sound on/off; splash droplets on/off |
-| 212 to 247 | breakables, fragile breakables, pieces | what breaks with it (*add*), what remains, break speed thresholds (default 300) and spin (default 3), hits to break, coins dropped and their offset, the break sound, the break explosion, piece fade time (default 1.25) and lifetime (default 10) |
+| 212 to 247 | breakables, fragile breakables, pieces | what breaks with it (*add*), what remains, speed and spin of the pieces (interactables.md 4.1), hits to break, coins dropped and their offset, the break sound, the break explosion, piece fade time (default 1.25) and lifetime (default 10) |
 | 251 to 279 | buttons, trigger volumes | animations to play when pushed and released (*add*), what may push it (*add* objects or classes), re-push delay (default 1 s), button type, silent, replay animations, saved with checkpoints, must exit before re-trigger, send change events, a dialogue to play |
 | 281 | actors | playable |
 | 289, 290, 299, 300 | alarms, sensors | breakables and sensors linked to an alarm (*add*); objects that do or do not trigger a sensor (*add*) |
@@ -147,6 +147,57 @@ See camera.md 3 (851 to 871).
 | 701 to 708 | guards | flashlight object, detection flags and switches, state override, barriers it respects (*add*) |
 | 709, 710, 711 | actors | height of the base above the feet (default 35), spin ratio, gravity ratio (physics.md 2) |
 | 712 to 720 | bombs | detonation radius (against objects and against the player), detonation and damage kinds, touch damage, mass limits, explosion scale |
+
+**Small classes.** Meanings [R], values and counts (clones counted) [D]; "–" means never less than unlimited.
+
+| ID | Class | Meaning | Values |
+|---:|---|---|---|
+| 337 to 340 | 118 hook | 338 upward speed added to the jump off it; 339, 340 grab and release sounds | 340: 134 on 33, 5 on 15 |
+| 341 | 118 | radius in which the cane catches it (units) | 6 to 25 |
+| 342, 639, 1031 | 118, 111, 129 perch | 1: the place is not remembered as one the player can be thrown back to after damage | 6, 2, 28 records |
+| 343, 1030, 1035 | 118, 129, 113 rail | the player's jump may aim at it only when he is at most this far above it | 300; 400; 500 (10) or 400 (3) |
+| 1032 | 113 | slippery: he slides along it without friction, and falls off an open end | 28 |
+| 1033, 1034 | 113 | greatest speed (default 1000), gravity factor along it (default 2) | 2 each |
+| 643 | 112 pipe | the direction the climber faces the pipe from (local) | 72 |
+| 644, 645 | 112 | grab and release sounds | 6 and 7 on 30; 133 and 134 on 6 |
+| 602, 603, 604, 605 | 78 camera placement | object it belongs to; eye, view direction and up (local) | 147, 99, 99 |
+| 616 | 117 target marker | attacks that it answers: a mask. 16 is bombs and shots | 30 (260), 2 (126), 14 (97), 6, 18, 4 |
+| 617 | 117 | its radius (units), for those attacks | 25 to 80 mostly |
+| 618 | 117 | 1: tested as a sphere against the cane's effect; the object it hangs on then takes the hit | 126 |
+| 626 | 127 hiding point | radius kept while he is flat against it (default 50) | 65 to 330 |
+| 633 | 111 hiding curve | how he hides: 0 flat against the wall, 1 ducked behind it | 1 on 132, 0 on 3 |
+| 634, 635 | 111 | a camera tunnel holds while he hides there (default on); which one | 635 on 54 |
+| 636 | 111 | the ends round which he can look: 1 start, 2 end (default 3) | 0 on 8, 2 on 2, 1 on 1 |
+| 638 | 111 | from the **air** he can only take it from at most this far above it, measured from his origin; not asked on the ground (–) | 100 on 39, 500 on 2 |
+| 631 | 127 | the same for a point | 500 on 4 |
+| 627 | 127 | as 633: 0 flat, 1 ducked | 1 on 1 |
+| 637, 630 | 111, 127 | guards see him there all the same | on none |
+| 614, 615 | 54, 55 hazard | height of the throw to safety; 1: he is put there at once, facing the target | 250 or 200; 8 |
+| 619 | 56 checkpoint | a further volume that triggers it, by OID | 3 |
+| 752 to 756 | 65 rat | 752, 753 distance and speed while it scurries; 755 speed while it flees; 754, 756 distance per animation frame in each | 500, 350, 500, 7, 20 |
+| 763 to 770 | 94 swinging part | below | 229 |
+| 837 | 128 jump location | object that ignores contact with him while he stands there | 7 |
+| 838 | 98 waypoint | seconds to wait there | 0.5, 1, 2 |
+| 1003 to 1012 | 141 wave | below | 170 |
+| 53 | all placed | 1 always updated, 2 never, 0 by distance and visibility. Scripts write it (script 87) 62 times in 41 worlds | |
+
+**Swinging parts (class 94):** tails, chains and cloth: a chain of this class, each the child of the one before. Each
+joint is a point that follows the one before it at a fixed distance. [R]
+
+- It is pulled back to its placed direction by angle × option 763 (stiffness, default 50), and slowed by 764 (default
+  25) × its own speed and 765 × its speed against the joint before it.
+- It never bends more than 766 (rad, default 2.1; 0.75 on 161) from the part before.
+- 768 is a constant pull (units/s²), 767 the number of steps per update (default 1), 770 the end point of the last
+  part (default (100, 0, 0)). 769 = 1 lets the first part turn too; otherwise a single part does nothing.
+- While a clip turns the first part, the clip wins, and the swing starts afresh when it ends.
+
+**Waves (class 141):** move the points of the meshes that name one. Each 1003 begins a wave, and the options after it
+belong to that wave; several add up. [R]
+
+- With direction n (1005, default (0, 1, 0)), length of a wave L (1006), frequency f (1007, per second) and phase p
+  (1008, in turns), a point x is at angle a = 2π × (x·n / L + f × t + p). It moves by 1009 × cos a + 1010 × sin a
+  (units).
+- 1009 defaults to (0, 0, 1). 1011 and 1012 shift the texture coordinates in the same two ways.
 
 ### 2.7 Values of options cited by other specs
 
@@ -162,7 +213,7 @@ From the disc values [D] and the reference's use of them [R]:
 | 79, 81 | `p` (min, max) radians | pan and tilt limits (for example (−1.5, 1.5)) |
 | 91 | `h` bit mask: 2 cane sweep, 4 smash, 8 rush, 16 bomb, 32 electric shock; −1 leaves the mask unchanged | which attacks can hit this object as a target |
 | 110 | `h` bit mask, applied to sweep, rush and smash together | how the object reacts to the cane; 111, 112, 113 set the same for sweep, rush, smash separately, 114 for bombs, 115 for shocks. Bits (tentative [R]): 2 the hit rebounds off it (the player recoils), 4 it absorbs the hit with no effect, 8 it is pushed by the hit, 16 it takes the hit (breaks, is collected, is damaged), 32 special reaction (for example a stun) |
-| 130 | `b` | 1: does not take part in collisions with other solids (1,864 records, all set to 1) |
+| 130 | `b` | 1: immovable, as if 131 and 132 were both 1 (1,864 records, all set to 1) [X 0x1BB000]. Contacts are not affected: the object is still stood on and bumped into. The options that switch contacts off are 139 to 141 |
 | 131, 132 | `h`: 0 free, 1 locked, 2 / 3 / 4 move (or turn) only along its local x / y / z axis, 5 / 6 / 7 move (or turn) only in the plane across its local z / y / x axis | constraint on the object's translation (131) and rotation (132) |
 | 709 | `f` (0 to 80; default 35) | height of the actor's base point above its feet |
 | 710 | `f` (0.5 to 2) | spin ratio: scales how fast the actor turns |
@@ -195,7 +246,7 @@ carry options; 1,334 class/option pairs occur. [D]
 | 20 tank | 41 (4), 42 (4), 709 (4), 710 (4) |
 | 21 vehicle ? | 41 (1), 42 (1), 133 (1), 804 (1) |
 | 22 turret | 130 (3), 1041 (3) |
-| 23 vault | 110 (20), 130 (20), 145 (20), 1046 (20), 1047 (120) |
+| 23 vault | 110 (20), 130 (20), 145 (20), 1046 (20), 1047 (120), 1048 (20: the button volume), 1049 (20: the vault's own dialogue) |
 | 24 puffer ? | 101 (1), 102 (1), 103 (1), 129 (1), 134 (1), 135 (1) |
 | 25 vehicle | 101 (2), 102 (2), 103 (2), 129 (7), 281 (8), 1080 (8), 1081 (8) |
 | 26 vehicle variant ? | 129 (1), 281 (1), 1080 (1), 1081 (1) |

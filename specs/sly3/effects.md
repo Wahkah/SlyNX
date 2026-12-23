@@ -11,10 +11,11 @@ sources:
       ce817858306efd711f08bbc14f393455280119cb00b894bdc9fb1fa47bcbb338
     used_for: option counts and values; value types and fields from the option table at 0x32CA80 [X]
   - kind: reference-project
-    what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/game/gen (class and option correspondence tables)
+    what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/game/gen (class and option correspondence tables); pe.cpp, pe.h,
+      emitter.cpp
     used_for: the Sly 2 to Sly 3 correspondence of classes and options (rows scored 80 or more); marked [R]
 reviewed_by: pending
-date: 2026-11-19
+date: 2026-12-23
 ---
 
 # Sly 3 effects
@@ -37,9 +38,7 @@ Read [../sly2/effects.md](../sly2/effects.md) first. Layouts: [classes/effects-l
 
 The effect object is new in Sly 3: most particle effects (7,172 effects, 17,768 components) are effects, not Sly 2
 emitters. Sly 2's emitter behaviour (emission, origin, launch and motion, drawing; Sly 2 1.2 to 1.6) applies to the
-emitter classes [R]. The components carry options 552 to 603, which have no Sly 2 correspondence [R]; their
-meanings are open, except 558, the component's **position kind** (value 3: an emission mesh follows the options,
-[classes/effects-logic-ui.md](classes/effects-logic-ui.md) 2) [X] [D].
+emitter classes [R]. The components carry options 552 to 603, explained in 4.1.
 
 ## 2. Continuous emitters (class 27)
 
@@ -86,18 +85,39 @@ meanings are open, except 558, the component's **position kind** (value 3: an em
 | 645 | object at +0xC | 1 | 143447 ×1 | — |
 | 649 | float pair at +0x14 | 1 | (0.6,1) ×1 | — |
 
-617 is the emitter's position kind (3: an emission mesh follows; 36 emitters) [X] [D]. Options with a Sly 2
-counterpart keep Sly 2's meaning (Sly 2 1.2 to 1.5) [R]:
+617 is the emitter's position kind (3: an emission mesh follows; 36 emitters) [X] [D].
 
-- 609 (472) emission rate range;
-- 611 (477) emit together with this group;
-- 621 (487) the object whose surface emits;
-- 628 (494) start offset along the direction;
-- 630 (496) launch speed range, 631 (497) vertical speed factor, 632 (498) acceleration;
-- 636 (502) tilt range;
-- 660 (526) the sprites' shader, 661 (527) a reference object.
+### 2.1 What the emitter and explosion options mean
 
-The other options have no correspondence; their meanings are open.
+The settings record has Sly 2's layout, so an option means what the Sly 2 option for the same field means (Sly 2 1.2 to
+1.6), with the same defaults [R] [X for the fields]. **Correction:** the "—" in the last column of the tables only says
+that the reference's list of correspondences has no entry.
+
+| What | Class 27 | Classes 30, 31 | Sly 2 emitter |
+|---|---:|---:|---:|
+| origin kind; box corners | 617; 619, 620 | 670; 672, 673 | 483; 485, 486 |
+| object whose surface emits | 621 | – | 487 |
+| direction kind; direction | 624; 625 | 676; 677 | 490; 491 |
+| start offset; velocity frame | 628; 629 | 680; 681 | 494; 495 |
+| speed; vertical factor | 630; 631 | 682; 683 | 496; 497 |
+| acceleration; **damping** | 632; **633** | 692; **693** | 498; 499 |
+| curl; its axis | 634; 635 | 694; 695 | 500; 501 |
+| tilt; random share | 636; 638 | 684; 686 | 502; 504 |
+| **lifetime** | **639** | **696** | 505 |
+| head start; pre-age | 640; 641 | 687; 697 | 506; 507 |
+| **alpha curve** | **642** | **698** | 508 |
+| **orientation style** (0 facing the camera, 1 streak, 2 rolling) | **657** | **712** | 523 |
+| motion style; random first frame | 658; 659 | –; 714 | 524; 525 |
+| shader; reference object | 660; 661 | 715; – | 526; 527 |
+| **seconds per frame cycle** (0 = one cycle over the lifetime) | **662** | 717 | 528 |
+| **size curve** (half the width; default 25) | **663** | **718** | 529 |
+| do not mirror the spin; random first roll; **spin range** | 664; 665; **666** | 719; 720; **721** | 530; 531; 532 |
+| **streak length factor** | **667** | **722** | 533 |
+| particles per burst | – | 689 | 555 |
+
+676 and 695 do not occur on the disc and are placed by their neighbours [I]. 717 is 10 (34 uses) or 6 (2), 720 is 1
+(60). [D] 609 is the emission rate, 611 the group that emits together. 643 to 649 and 699 to 704 set up object
+particles (Sly 2 509 to 522).
 
 ## 3. Explosion emitters (class 31) and parts (class 30)
 
@@ -232,12 +252,93 @@ Components (class 192, 2468 bodies):
 | 603 | type 0x1026 at +0x0 | 29 | 0 ×29 | — |
 | 565 | float pair at +0x40 | 14 | (30,30) ×14 | — |
 
+### 4.1 What the effect options mean
+
+An effect plays its components together. Each component is one stream of particles: a set of properties and a list of
+commands. [R, read there from the executable]
+
+**The effect** (539, kind): 0 plays once when triggered, 1 runs at its object, 2 is shared by all clones of the
+object, 3 follows the camera (rain: each particle that leaves the box is put back in at the other side). 541 is the
+object it is emitted from, 542 for kind 3 the one its particles move with; −1 is the effect itself.
+
+**When it starts** [X: `0x001FE6B0`, `0x001FE728`, `0x0025D940`]:
+
+- Kinds **1, 2 and 3** start when the object comes into the world (at load for one that is in it), and end when it
+  leaves. Setting one off again while it runs does nothing.
+- Kind **0** never starts by itself. Each setting off (command `0x41`, a script, a clip, a hit) makes a **new, separate
+  run**. The earlier one goes on, so the two play at once. A run is over when its commands are done and its last
+  particle is gone.
+- **A script** sets an effect off with script ID **226** on the effect object (stream 540, wrapper `0x001073A0`). It takes no
+  arguments and returns the run, a separate object with its own options. On a *placement* or a *clip* 226 is another method.
+- **A clip** does it with event **kind 17** ([animation.md](animation.md) 2.3): (effect object, second object, scale). The effect
+  is looked up near the clip's owner. For a class-45 effect only the first value counts. For any other object the
+  event is a burst: the second object is where it comes from (−1: the effect itself) and the scale applies when it is not 1.
+- **Explosions** (classes 28 to 31) are not run but *burst*: script ID **256** (stream 668, no arguments, `0x00107C48`) bursts one
+  with everything as authored; **713** (stream 669, `0x00107CC0`) takes six values: a number, an object, two vectors and two factors.
+  Scripts use each of them in only one place that was found [D], so nearly all bursts come from command `0x41`, clip
+  event 17 and the code of the object itself (a break, a projectile's end).
+- In kinds 1 and 2 nothing new is made while the object (for kind 2: every clone) is out of the picture [R].
+- **Kind 2 is one stream**, made in the clones' own space, and the **same particles are drawn at every clone** in
+  the world, with the clone's position and rotation. At most **32** clones are drawn, the first that came into the
+  world [R].
+
+**Commands**, played in the order written; the next starts when one is over:
+
+| Option | Command |
+|---:|---|
+| 552 (range) | burst: that many particles at once |
+| 553 (range, s) | emit at a rate drawn from the range (particles per second) for that long; −1 = for ever |
+| 554 (sound, start distance, full distance, volume, pitch) | play a sound |
+| 555 | stop |
+| 556 (range) | wait for a time drawn from the range |
+| 557 (n) | not a command: how often the list is played; 0 once, negative for ever |
+
+**Properties** (classes 191 and 192):
+
+| Option | Meaning | Default |
+|---:|---|---|
+| 558 | origin kind: 0 a point, 1 a box, 2 a curve object, 3 the emission mesh that follows the options ([classes/effects-logic-ui.md](classes/effects-logic-ui.md) 2) [X] | 0 |
+| 559; 560, 561; 562 | the point; the box corners; the curve object | 0 |
+| 563, 564, 565 | direction kind; direction; start offset along it | 0; (1, 0, 0); 0 |
+| 566 | start as if it had been running already | 0 |
+| 567 | velocity frame, as 495: 0 the emitter's own motion is added, 1 turned with it too, 2 as it is | 0 |
+| 569, 570 | speed range; vertical factor | 750, 750; 1 |
+| **571**, 572 | **damping**; acceleration | −1; (0, 0, −1500) |
+| 573, 574 | curl; its axis | 0; (0, 0, 1) |
+| 575, 576 | tilt range; random share | 0, 0; 1 |
+| **577** | **lifetime**, s | 1 |
+| 578, 579 | head start; pre-age | 0, 0 |
+| **580** | **alpha curve** | (1, 0, −1) |
+| **581** | **size curve**, half the width | (25, 0, 0) |
+
+**Sprites** (class 191 only):
+
+| Option | Meaning | Default |
+|---:|---|---|
+| **582** | **orientation style**: 0 facing the camera, 1 streak, 2 rolling | 0 |
+| 583 | motion style (524) | 0 |
+| 584 | shader | – |
+| 585 | random first frame | 0 |
+| **586** | **seconds per frame cycle**; 0 = one cycle over the lifetime | 0 |
+| 587 (r, g, b, a, r2, g2, b2, a2) | one colour of the list, 0 to 255 (255 = the texture's own brightness, opaque). It may be given up to 32 times, one drawn per particle. **A negative r2 means that there is no second colour.** Otherwise the particle goes evenly from the first to the second over its life. The first 587 decides this for all [X 0x1FDD98] | the shader's colour |
+| 588 | solid group: alpha curve taken as 1, drawn twice (below) | 0 |
+| 590, 591, **592** | style 2: do not mirror the spin; random first roll; **spin range** | 0; 0; 0, 0 |
+| **593** | style 1: **streak length factor** | 1 |
+
+**Objects** (class 192 only): 594 the kind of object particle, 596 the object to copy, 597 a second object, 598 the
+range its scale is drawn from.
+
+**Drawing** is Sly 1 1.6 (same programs [X]), in pass 11: after the translucent meshes (9) and the light-and-shadow
+volumes of pass 10, before those of pass 14. Nothing is sorted. One difference: in Sly 3 pixels at equal depth also
+pass. With **588** the stream is drawn in pass 12 for depth only (where the texture's alpha is ≥ 0x7E) and then in
+pass 13 in colour, so that its particles hide each other instead of showing through. [X 0x20143C, 0x1493B0]
+
 ## 5. Sky (class 110)
 
 39 bodies in 21 worlds; the only option on the disc is 32 = 1 on 10 [D]. Behaviour: Sly 2 3 [R].
 
 ## 6. Open questions
 
-1. The effect components' options (552 to 603) and how an effect object starts, runs and ends its components.
-2. The emitter options without a Sly 2 correspondence.
-3. Option 539 of the effect object (0, 1, 2 on most): *interpretation:* a trigger or loop mode [I].
+1. The effect components' options 568, 589, 595 and 599 to 603, and the exact meaning of the object kinds of 594.
+2. (Settled: section 2.1.)
+3. (Settled: section 4.1.)

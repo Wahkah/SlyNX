@@ -17,7 +17,7 @@ sources:
   - kind: reference-project
     what: >-
       ProjectCane @ f77825d6 (2026-10-22), Sly1-Release, files jt, jt.h, jump, jump.h, step, steprun, stephide,
-      steppipe, steppower, stepzap, stepcane, blend, act
+      steppipe, steppower, mine, decoy, bomb, stepguard, stepzap, stepcane, blend, act
     used_for: >-
       jump rules and constants, gravity ratio, timers, input mapping, the lookup-list roles, damage selection, the
       marker interval used for the run speed, what raises and tests the hands-off count; values with an executable
@@ -112,7 +112,9 @@ So the left stick's deflection used by the running rules (section 2, "u") is thi
   not a port error. The curve is strongly non-linear; a check against the running game is still welcome.
 - The same blend and marker rule, with the same two segment pictures (OIDs 190 and 191 carry identical root motion
   and markers), drives running along a rail. [D] [R]
-- Sneaking (while flattened or hidden in shadow) caps the deflection at 0.5. [X] 0x274E58
+- Sneaking caps the deflection at 0.5 [X 0x274E58], only in the fourth hiding mode of section 5.5. *Correction:* it was
+  said here to hold while flattened too, and "in shadow". Sidestepping along a wall has its own speed (5.3), and no
+  rule asks whether he stands in shadow.
 - Turning: the speed is multiplied by clamp(1 − |Δθ|, 0, 1), Δθ (radians) between the facing and the stick's
   heading (physics.md 5.1). [X 0x274B30] [R]
 - **Turn rate** [X] [R]: the facing turns toward the target heading by four-value smoothing (physics.md 4.3) of the
@@ -219,6 +221,15 @@ row is from the reference]. Vertical: gravity plus the terminal-fall term (physi
   by the pendulum's phase; the swing jump is in section 3. [D] [R]
 - **Perch points and jump guides**: a jump near a perch point is aimed at it (section 3) with drive mode 4 of
   physics.md 4.4 (a timed curve that lands exactly on the point). [O] [R]
+- **On a perch** the player is in the hiding state (6), kind 5; a rope or rail is kind 4 of the same state. [X] [R]
+  - **His feet are on the point**, not his origin: his base point is held there, so the origin is 90 above it. The jump
+    itself aims his origin 75 above the point. [R] In world 20 the perches at z 3109 put his origin at 3199, well above
+    the pit's edge at 3118.
+  - **He can swing the cane** (Square) there, and on a rope: the standing sweeps, as on the ground. In the other hiding
+    kinds (flatten, duck, barrel) he cannot, nor in the air, on hooks and pipes. [X 0x1C6928] World 20's roof buttons
+    are struck this way. A Square press is remembered for 0.35 s, so one made just before landing still swings. [X]
+  - He stands still and turns with the stick. Letting go of Circle does not end it; Cross jumps off. If the perch leaves
+    the world he falls. [R]
 
 ## 5. Wall and hiding moves
 
@@ -231,6 +242,93 @@ row is from the reference]. Vertical: gravity plus the terminal-fall term (physi
 
 Entering or leaving a flattened pose smooths over 0.3 s [X 0x274E48]; the minimum sidestep speed while flattened is
 25 units/s [X 0x274E4C].
+
+Sections 5.1 to 5.6 were added on 2026-12-23. Values with [X] were read in the executable (choosing: 0x1CDFB8; the
+place on a curve: 0x169E20, 0x169FC0; on a point: 0x16A320; at a basket: 0x16A910; moving: 0x1CFFD0).
+
+### 5.1 What makes him hide: the choice on the ground
+
+- **Button** [R]: Circle, **held**. It is asked every frame while he stands, runs or sidesteps, so he may walk up to a
+  wall with Circle already down. Before hiding come, in this order: a jump, a fall, the rush.
+- **What is compared** [X]: his world position (his **origin**, not his feet) with every object that is in the world:
+
+| Object | Measure | Taken when |
+|---|---|---|
+| hiding curve (111) | distance **in space** to the nearest point of the curve | below the best so far |
+| hiding point (127) | \|distance in space to the point − option 626\| | the same |
+| hiding basket (58) | \|distance to its origin − its own radius (option 640, default 50)\| | the same |
+| hook, and pipe (nearest point of its curve) | distance − 250 | below 0 **and** below the best so far |
+| vault | distance below 250, all clues collected, vault not yet opened | always, before all others |
+
+- The best so far starts at **150** [X 0x274E00]. So a curve, point or basket is taken from less than 150 away, a hook
+  or pipe from less than 250. A hook or pipe within reach practically always wins over a hiding place, since its value is
+  negative. **Neither his facing nor the stick is asked, and no line of sight.**
+- Option **638** isn't asked here. It only counts when he aims at the curve **from the air** (5.6).
+- A script-driven move can name one object. Then only that one is looked at, at any distance. [R]
+- A basket taken from the ground is **ducked behind from outside**, not climbed into: he gets in only by jumping on it
+  ([interactables.md](interactables.md) 7). [X]
+
+### 5.2 Where he stands
+
+The curve has a direction (its points in order). **He stands on its right-hand side**, seen from above, looking along it. [X]
+
+| | Flat (633 or 627 = 0) | Ducked (1) |
+|---|---|---|
+| distance from the curve | 20 | 70 |
+| distance from a point (127) | option 626 + 20 | option 626 + 70 |
+| distance from a basket | – | its radius + 70 |
+| facing | **away** from the curve or point: his back is to the wall | **toward** it: he looks at his cover |
+
+- Round a point or basket he takes the place on the circle at the angle where he is now.
+- On a curve it is the nearest point, but never less than **30** units from either end of an open curve. A closed
+  curve has no such limit.
+- Only the **horizontal** position is pulled to that place. His height stays that of the floor under him.
+- He is pulled there with a smoothing time of 0.3 s and at most at the speed of 5.3, and turns to the facing meanwhile.
+  Until he is within 0.25 rad of it he is in the turning state. [X 0x274E54]
+
+### 5.3 Moving along it
+
+- **Speed** [R]: the speed of one segment of the set times the rate at which the set is played while he sidesteps. Flat: the root speed of
+  segment **163** × **2.0**. Ducked: segment **172** × **1.75**; these segments have no root motion, and the speed is that of the
+  left foot at the start of the segment, relative to the body.
+- **Stick**: the cosine of the angle between the stick's heading on the ground (camera already taken into account) and
+  the direction of the curve, × **1.5**, limited to ±1, then × the stick's deflection. Below **0.2** it is 0. The result ×
+  the speed is the wish: positive along the curve, negative back. Round a point or basket "along" is anticlockwise from above. So pushing
+  straight at or away from the wall doesn't move him. [X 0x274E50]
+- What the pull of 5.2 already uses of the speed isn't left for the wish: together they never exceed the speed. [X]
+- **Ends** of an open curve: he slows down with the same smoothing and stops 30 units before the end. **Corners** need no rule: the place and
+  the facing are taken from the nearest point anew each frame, so he follows them, and round a sharp one he turns. [X]
+- Below **25** units/s he stands still. [X 0x274E4C]
+
+### 5.4 Looking round an end, leaving, and being hidden
+
+- **Looking round** [X]: he has come to rest at an end (his speed is below 25), and the stick still asks for more than 25 beyond it, and
+  option 636 has the bit of that end: 1 start, 2 end. Then he plays the look. Flat: segments for the right at the start and for
+  the left at the end; ducked: the other way round. There is none on points and baskets. It lasts as long as the stick is held.
+- **He stays hidden while he looks, and while he moves**: the rule of [guards.md](guards.md) 4.3 asks only for the
+  way of hiding and his facing.
+- **Leaving** [R]: letting go of Circle, at once. He stands where he is. **Cross doesn't jump** from a wall or cover; but a press
+  is remembered for 0.1 s, so Cross just before letting go of Circle jumps. He also leaves by falling, when for
+  more than 0.1 s there is no ground within 60 units under his feet, and by being hurt. Square does nothing.
+- The camera treats it as its own case: its home direction is his facing, or option 634/635's tunnel holds.
+
+### 5.5 With nothing near: the fourth way of hiding
+
+- With nothing in reach, Circle does **nothing** unless reward bit **0x2000 or 0x10000** is owned (pickups-and-progress.md 4.3). [X 0x1CE51C]
+- With one of them he crouches on the spot (the ducked standing pose), at 35 % opacity (reached in 0.5 s), and counts as **hidden from every side**, until Circle is let go.
+- Only with bit **0x2000** can he also move, with the run's blend and the deflection × 0.5. Without it he can't move. [X 0x1D0574]
+- That is the only place "in shadow" could have come from: there is no test of light or shade anywhere in it. [X]
+
+### 5.6 From the air
+
+- Circle must be newly **pressed** in the air. He then picks a landing among hooks, pipes, spires, rails, points and
+  curves: the lowest cost wins. The cost is the flight time × the mean of the horizontal speeds needed at its start and at its end
+  [X 0x1CE590]; 2,500 or more is out of reach. For curves and points it is taken × 1.25. Then are added: 500 for a curve or a
+  point, 1,250 for a pipe, −250 for a spire, 0 for a rail, and 1,000 for the object he has just jumped from. [X 0x274E10 to 0x274E3C] [R]
+  A way that something blocks is left out. With nothing found only sound 126 plays.
+- Here option **638** (curve) and **631** (point) count: the thing is left out if his origin is **more than that far above** the
+  nearest point of it. Without the option there is no limit. [R]
+- He flies to the place of 5.2, 75 units above it, and is then in the hiding state. Baskets aren't among these targets. [R]
 
 ## 6. Attacks and buttons
 
@@ -271,7 +369,22 @@ toward the best attack target (target markers, default radius 25): the one close
 point, (175, 0, 0) for the sweep, (250, 0, 125) for the rush, (125, 0, 0) for the smash in the player's frame,
 with both points predicted 0.15 s (sweep) or 0.25 s ahead, within 300 units (550 for a character, which gets a
 250-unit bonus), and within ±1.6 rad of the heading for a moving sweep, ±1 rad for the rush, any direction for a
-standing sweep or a smash. [R]
+standing sweep or a smash. [R] [X 0x274BD0 to 0x274C08 for the values]
+
+More on aiming (added 2026-12-23) [R]:
+
+- **The smallest distance wins, not the smallest angle.** The angle is only a limit. The distance is that from the predicted
+  hit point to the line between the target's present and its predicted place. The target's radius (option 617) plays **no part**
+  in the choice.
+- **Which target answers which attack**, option 616, one bit each: **2** sweep, **4** smash and dive, **8** rush and rolling
+  ball, **16** bombs, shots and explosions. Bit 1 marks what the cane hooks on to. The default is 30: all four.
+- **Turning**: standing sweep, rush and smash set the wanted heading straight at the target's predicted place, by the whole
+  angle, and he gets there at his ordinary turn rate. A **moving** sweep doesn't turn him. **No attack moves him toward
+  the target**: a rush only goes where he then looks.
+- **Height**: the sweep is a blend of a low and a high swing: share of the high one = (height of the target above his
+  origin + 50) ÷ 110, limited to 0 to 1; without a target 1.
+- **Option 617 counts when it hits**: with 618 = 1 the target is a ball of that radius, and is hit when it touches the
+  attack's effect object. Without 618 only the contact of solid shapes counts. Bombs and shots test that ball too.
 
 - After a smash, the contact window lasts 0.25 s. [X 0x26399C]
 - A dive landing affects objects within 300 units and knocks coins loose within 500 units. [R]
@@ -339,12 +452,56 @@ not detect him, and crushers do not hurt him. [R] Only these raise it [X: the se
 
 ## 8. Power-ups
 
-| Power-up | Effect | Tag |
+**Choosing** [X 0x1D29C8 to 0x1D3000]: **L2** goes to the previous and **R2** to the next power-up owned, in this
+order, with wrap: dive, ball, slow motion, mine, speed-up, decoy, stun (list at `0x274F38`, names at `0x274F58`).
+Its name shows for 3 s as a note (scale 0.6), 8 s when none was selected before. It cannot be changed while a
+power-up is in use (slow motion on, rolling, a rush or dive, a decoy, stun or mine being placed) or while the
+binocucom is open. The choice is saved.
+
+| Power-up | Bits | How it is used and what it does [X] |
 |---|---|---|
-| slow motion | game time × 0.25 while active (clock-and-loop.md 3) | [R] |
-| speed-up | game time × (1 + 0.5 u) | [R] |
-| decoy, mine | spawn their objects (classes 76, 63); segments 339 to 342 | [D] [O] |
-| rolling ball | see below | [R] [X] |
+| dive | 0x0002, 0x0010 | the rush (0x0002) and the dive in the air (0x0010), section 6 |
+| ball | 0x0004, 0x0400 | while Triangle is held; below |
+| slow motion | 0x0008, 0x1000 | game time × 0.25 (`0x274F88`). With 0x0008: Triangle in the air, until landing. With 0x1000 also on the ground, while Triangle is held |
+| mine | 0x0040 | on the ground: Triangle places it (class 63), Triangle again sets it off; it fades in 0.5 s when another power-up is chosen |
+| speed-up | 0x0080 | game time × 1.5 (`0x274F84`) while Triangle is held; eases back to 1 afterwards |
+| decoy | 0x0200 | on the ground: places the decoy (class 76). It goes when it has taken its number of hits, when the player is more than 2,000 units away, or when another power-up is chosen; sound 103 |
+| stun | 0x8000 | the animations of all guards stop; they go on after 3 s |
+
+Slow motion and speed-up are off while a dialogue plays in the overlay. Player animations: segments 339 to 342
+(8.2). [D]
+
+**More on the power-ups** (added 2026-12-23) [R unless marked]. Mine, decoy, stun and rush start only while he
+stands or runs on the ground. Each clip runs to its end before he moves again; Cross doesn't break it off.
+
+- **Rush**: clip 261, 60 frames: **550 units in 1 s**, at the speed of the clip's root [D]. It ends with the clip,
+  and he stands. There is no waiting time: Triangle can start the next one at once.
+- **Mine**: one object, a child of the player, **OID 402 in all 41 levels** [D]; so there is **never more than
+  one**. It is only added to the level and taken out again.
+  - *Placing*: clip 341 (130 frames), the mine is out at frame **58** [D]. *Setting off*: clip 342 (90 frames), the
+    blast at frame **50** [D]; he turns toward the mine first. The distance to the mine does not matter.
+  - *Correction:* it does **not** drift toward targets. It runs in its own forward direction at up to **50**
+    units/s while it spins at **10** radians/s and stays upright, so it wanders in a small circle (radius about 5).
+    Both build up in the first 0.25 s, and end for good at its first contact, or in water. [X: values at
+    `0x00275188` to `0x002751C0`]
+  - *Blast*: option 714 = 1 [D], so contact never sets it off, nor does another bomb's blast. Nothing else is set,
+    so the bomb's own defaults hold: radius **200**, for the player as well [X `0x0013B4D8`]; push up to 800
+    units/s for solids under mass 5,000; attack bit **16** (bombs); blunt damage to player characters, him
+    included. The strength is one hit: what a hit does is for the target to say.
+- **Decoy**: a child of the player, **OID 337 in all 41 levels** [D]; one at most. Placing a second one destroys
+  the first. Clip 339 (120 frames), with script steps at frames 40 and 85 [D].
+  - *Hits*: the number is option 1176; no decoy on the disc has it, so **the first hit destroys it** [D]. A harmful
+    contact, a blow, or water counts as a hit. His own attack destroys it too.
+  - *Guards*: only guards whose enemy is the player, and only while their group isn't attacking. The guard tests
+    the decoy with **its ordinary senses** ([guards.md](guards.md)): there is no distance of its own. If he notices
+    it, it becomes his enemy, and that of **every guard of his group**. They attack it instead of the player until
+    it is gone or the attack is over.
+- **Stun**: clip 340 (88 frames); it takes effect at frame **43** [D], when a lightning flash (class 145, a child
+  of his) lights up too. Neither the code nor the clip's script plays a sound.
+  - All guards of the level are stopped, at any distance (256 at most): their clip stands still, and they neither
+    decide nor turn to look. That includes the kinds built on the ordinary guard, **bosses of that kind too**.
+    Sensors, alarms, turrets and shots go on.
+  - It ends **3 s** later. No waiting time; using it again while it lasts does **not** lengthen it.
 
 **Rolling ball** [R]: Triangle held turns the player into a ball of radius **50 units** [X 0x262E30] (segment 282).
 Both other values are speeds in units per second:
@@ -366,10 +523,9 @@ Both other values are speeds in units per second:
   pit uses the charm (reaction 229 or 231) and the player is put back; only without a charm do they cost a life.
   [R] This replaces the earlier [I] guess.
 - **Power-ups from vaults** (pickups-and-progress.md 4.2): each power-up needs bits of the reward mask [R]: dive
-  attack 0x0012 (0x0002 rush on the ground, 0x0010 dive in the air), rolling ball 0x0004, slow motion 0x1008, mine
+  attack 0x0012 (0x0002 rush on the ground, 0x0010 dive in the air), rolling ball 0x0404, slow motion 0x1008, mine
   0x0040, speed-up 0x0080, decoy 0x0200, stun 0x8000; bit 0x0020 pulls coins toward the player and 0x20000 clue
-  bottles. Which vault gives which: pickups-and-progress.md 4.3. The power-up in use is chosen with a button and
-  saved as the last power-up selected (save-format.md).
+  bottles. Which vault gives which: pickups-and-progress.md 4.3. Choosing one: section 8.
 
 ## 8.2 Animation OIDs by state
 

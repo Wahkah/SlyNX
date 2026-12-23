@@ -14,6 +14,9 @@ sources:
       tables read from the executable and checked against the scripts; every top-level command script (class 135)
       parsed to its declared size; all test vectors
   - kind: disc
+    what: Sly 3 executable SCUS_974.64, the routines named in 5.2, and every script that calls them (2026-12-23)
+    used_for: section 5.2
+  - kind: disc
     what: Sly 2 executable SCUS_973.16 (SHA-256 a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73)
     used_for: the Sly 2 built-in table, compared entry by entry with Sly 3's to support the ID correspondence
   - kind: reference-project
@@ -28,8 +31,14 @@ sources:
   - kind: reference-project
     what: earlier research, Games/tools/sly3_world.py (script block reader) and Games/Sly3-RE-notes.md
     used_for: the cell payload sizes; re-checked by parsing every world
+  - kind: executable
+    what: SCUS_974.64, the start of a runner 0x0022BF40, the choice of a command's object 0x00226BE0, the lookup 0x00226770, command 0x14 at 0x002273F8, the start of a script 0x00225EE8 (2026-12-23)
+    used_for: section 7.3, which object a command acts on [X]
+  - kind: executable
+    what: "SCUS_974.64 (hash above): the driven character's command table 0x00326B30, Bentley's state 8 and default ability, the bomb's fuse test 0x00277610; the state machine and clips of bentley_mine (2026-12-23)"
+    used_for: commands 0x5D and 0x5E (7.3c)
 reviewed_by: pending
-date: 2026-11-18
+date: 2026-12-23
 ---
 
 # Sly 3 world scripts
@@ -255,7 +264,7 @@ given, Sly 2 section 4.2 and 4.3 apply unchanged [R]; otherwise the meaning is o
 | 131, 132 | 3 | 19, 24 | objects hit by a segment: all, first | 123, 124 |
 | 133, 134 | 3 | 108, 94 | convert a position, a direction between object spaces | 125, 126 |
 | 137 | 2 | 116 | play a sound effect | 129 |
-| 138 | 2+ | 109 | controller rumble | 130 |
+| 138 | 2+ | 109 | controller rumble (pattern, seconds): [jolt-and-rumble.md](../sly1/jolt-and-rumble.md) | 130 |
 | 139 | 1 | 27 | stop a sound | 131 |
 | 140 | 2 | 8 | set a **progress (save) variable**: the first argument names it, the second is the value [R: Sly 2's 132 in the reference's correspondence table] | 132 |
 | 141 | 1 | 225 | symbol value in the running procedure's defining environment | 133 |
@@ -468,7 +477,7 @@ marked [I].
 | 283 | speech (146) | 33 | method (−1: any) | true while a line is being spoken |
 | 272 | sound (135) | 12 | method | stop it. On a screen object (1218) 272 starts the clip for a state |
 | 278 | sound (141) | 8 | method (near, far) | the distances of its fall-off |
-| 245 | camera (170) | 60 | method, strength | jolt the camera; 0.5 and 1 are usual |
+| 245 | camera (170) | 60 | method, number | jolt the camera: [jolt-and-rumble.md](../sly1/jolt-and-rumble.md). The number (0.5 and 1 are usual) changes nothing |
 | 328 | camera (198) | 10 | method (place, radius) | true if this ball is in view |
 | 759 | the camera (1465) | 12 | method (axis, value, −1) | feed one of the free camera's inputs |
 | 1279 | task and job (1396, 1375) | 22 | read | true while it is the current one |
@@ -477,6 +486,73 @@ marked [I].
 **Still unnamed.** Another 260 IDs are used by one to seven modules each and are not listed by script ID anywhere in these
 specs. Most are described under their stream option in the spec of their class, because the class map (section 5) gives the
 option for a script ID.
+
+### 5.2 More methods that the scenes call [X; D for the calls]
+
+"Returns nothing" is meant literally: the scenes never use a result.
+
+**Any solid object**
+
+| Script ID | Option | Arguments | What it does |
+|---:|---:|---|---|
+| 111, 112 | 44, 45 | part ID | **show, hide** the meshes of this object that carry the part ID (`0x0023FE38`, `0x0023FEC0`). Only its own parts, not those of objects attached to it. Returns nothing |
+| 113 | 46 | kinds | hides all its meshes of certain kinds (`0x0023FF30`) |
+| 114, 115 | 47, 48 | part ID | the same for its **collision** parts: on (`0x00240000`), off (`0x00240080`). What is seen does not change. 111, 112, 114 and 115 do what the commands `0x3A` to `0x3D` do |
+| 127 | 53 | contact kinds, response | one and the same method on every solid, whatever its class: see [interactables.md](interactables.md). The object gets a table of its own at the first call; others of its kind keep theirs |
+
+**Trigger volumes (class 21)**
+
+| Script ID | Option | Arguments | What it does |
+|---:|---:|---|---|
+| 109 | 410 | a point in the world | **true if the point is inside the closed shape** (`0x0027F258`). The point is taken into the volume's own frame, so its turn and its **height count**. It asks nothing else: not who is there, nor whether the volume is in the world |
+| 570 | 480 | object | adds the object to the list of those who count for this trigger, as option 480 does at load (`0x0015C2B8`). At most 8; null and objects that are no solids are ignored. It holds at once |
+
+**Paths (classes 9 to 12)**
+
+| Script ID | Option | Arguments | What it does |
+|---:|---:|---|---|
+| 1243 | 1330 | a point in the world | finds the **nearest point of the path** (`0x0022F2E0`) and returns a new object of class 188. Its properties: 36 the place, 644 the direction of the path there, 1249 the distance along the path, 1251 the path itself; 1250 is another number of the place (not established) |
+
+**Guards**
+
+| Script ID | Option | Arguments | What it does |
+|---:|---:|---|---|
+| 415 | 288 | class | adds a class to his **enemies** (`0x00254400`): anyone of it ranks above every other target ([guards.md](guards.md) 4g). Room for 2; more are ignored. The scenes give 61 |
+| 417 | 290 | — | empties that list |
+| 395 | 268 | situations, four clips | sets his four clips for moving in four directions in these situations, as option 268 does at load, and at once (`0x002535F0`). How a clip is chosen: "Four directions" in [../sly2/guards.md](../sly2/guards.md) (option 244 there). Usual call: situation 13 with 8940, 8938, 8944, 8942 |
+| 722 | 735 | path or place, forwards, face, value, flag | on a **list of guard commands** (class 134): appends "follow this path" (kind 6), the same as option 735 ([guards.md](guards.md), the table of command lists). The list grows at its end; nobody starts walking by it. The −1s mean "none". The flag is stored the other way round. The scenes build a list this way and then hand it over with command `0x62` |
+| 723 | 736 | object, speed, −1, −1, flag | the same for "go to the object" (kind 7) |
+
+**Characters**
+
+| Script ID | Option | Arguments | What it does |
+|---:|---:|---|---|
+| 773 | 766 | object or null | he **reaches for the object** with his hand (interaction 5, `0x00154B48`). Null ends it, but only if that is what he is doing |
+| 851 | 788 | — | read: the loot he carries, or null |
+| 854 | 791 | — | he **loses the loot he carries** (`0x00155F28`). If he has none, nothing happens. Otherwise task event 70 is sent with the loot, the loot is gone, and the saved note of what he carries is cleared |
+| 855 | 792 | another character | the two **exchange** what they carry (`0x001561F0`); either may have nothing |
+| 1501, 1502 | 1657, 1658 | — | on a **combo** (class 148): puts it into its character's list of combos, or **takes it out** (`0x001399A0`). Out of the list it can't be done. Calling twice does no harm |
+| 1685 | 1889 | — | the Panda King (56): **as if L1 were held**, whatever the player does. He begins to load, and keeps a full pack. The limit of 1 s for a full pack still holds |
+| 1686 | 1890 | — | ends that. If he is loading, or holds a full pack, and at least one firework is loaded, **he fires at once** (`0x001EA9B8`). 1683 is the number loaded, 1682 the size of the pack ([missions.md](missions.md) 11.7) |
+
+**The rest**
+
+| Script ID | On | Option | Arguments | What it does |
+|---:|---|---:|---|---|
+| 852 | loot stand (35) | 1273 | loot ID or −1 | **puts this loot on the stand** (`0x0014ED90`). What lay there goes away first; −1 leaves it empty. The choice is kept in the save |
+| 628 | explosion (45) | 544 | part ID | looks in the explosion's own list for the emitting part with this ID and returns an object of class 190 for it, or null (`0x001FE950`). Its properties are the part's options; writing one changes this explosion only from then on. The scenes write 644, the direction |
+| 290 | music (194, from operation 124) | 153 | number of a piece | **plays this piece on top of the others** (`0x00248130`): the one playing until then stops and waits below it. If the piece is already waiting, it is taken out and goes on at the top. Returns the sound (class 193), or null if it could not start. At most 8 pieces. The scenes give 0, 6, 10, 25 and 36 |
+| 291 | the same | 154 | number of a piece | the counterpart: takes the piece off |
+| 1168 | screen object (158 to 161) | 1235 | 3 × 3 matrix | **places it on the screen** (`0x00262708`): the first two columns turn and scale it, the third moves it. Every call on the disc only moves it: (0, −215), (450, 350), (320, 240), (−370, 280), (0, 0) |
+| 1774 | ship (88) | 2000 | a list of 13 numbers | **replaces its ladder of speed factors by the angle to the wind** (`0x00218FC8`; [vehicles-and-minigames.md](vehicles-and-minigames.md) 7.5.2), from into the wind to running before it |
+
+The three ladders that the scenes set [D]:
+
+| When | 0° to 180° in steps of 15° |
+|---|---|
+| normal | 0.3, 0.5, 0.743, 0.9, 1.1, 1.2, 1.55, 1.5, 1.45, 1.4, 1.35, 1.3, 1.3 |
+| slowed (states 1947 and 1948) | 0.3, 0.5, 0.6, 0.65, 0.7, 0.73, 0.75, 0.75, 0.725, 0.7, 0.675, 0.65, 0.65 |
+| some ships at their start | 0.6, 0.7, 0.8, 0.9, 1.1, 1.2, 1.55, 1.5, 1.45, 1.4, 1.35, 1.2, 1.2 |
 
 ## 6. Events
 
@@ -592,13 +668,13 @@ in section 9.
 | `0x11`, `0x17` | 758, 1,691 | stop, start another script |
 | `0x12` | 868 | activate one object, by its class (7.3) [X] |
 | `0x13` | 1,331 | a job command |
-| `0x14` | 674 | set the default target object |
+| `0x14` | 674 | set this runner's target object (7.3) [X] |
 | `0x15` | 6,171 | call this script's module with message 4 and a value (script hook) |
 | `0x16` | 2,134 | play an animation on a character, or apply an animation-segment object to an object (7.3) |
 | `0x18` | 5,390 | set the runner's **lookup scope** (+0x1C): later object IDs in this run are found inside that object; −1 restores the script's default (7.3) [X] |
 | `0x19` | 5,248 | drive an object's state machine to a goal (snapping when the byte is set) |
 | `0x1A`, `0x1B` | 314, 226 | show, hide a screen object |
-| `0x1D` | 1,127 | a time-scale ramp |
+| `0x1D` | 1,127 | set or ramp the time scale (7.3c) [X] |
 | `0x1E` | 3,679 | set a task's state as at a checkpoint |
 | `0x1F` | 4,387 | hold or release the player (7.3b) |
 | `0x20` | 564 | a **label**; does nothing when reached (7.3) [X] |
@@ -606,18 +682,18 @@ in section 9.
 | `0x22` | 5,950 | place the target on an object, or start an interaction (7.3) [X] |
 | `0x26` | 46 | a climbing character moves along its pole, pipe or rope to the point nearest an object (7.3c) [X] |
 | `0x28` | 15 | give a character a gadget action on an object (7.3c) [X, I] |
-| `0x29` | 1,114 | set the target character's interaction object |
+| `0x29` | 1,114 | the target puts his hand on an object, or lets go (7.3c) [X] |
 | `0x2A` to `0x2D` | 40, 16, 137, 16 | throw, touch, hold or let go, put down (7.3c) [X, R] |
 | `0x2F` | 15,281 | wait a random time between a minimum and a maximum |
 | `0x30` | 5,135 | walk a character toward an object until within a radius |
 | `0x31`, `0x32` | 1,136, 65 | set, clear a flag of the run that the walking commands read (7.3c) [X, R] |
-| `0x33`, `0x34` | 955, 348 | a character's movement step along a path or to an object's aim point |
+| `0x33`, `0x34` | 955, 348 | walk the target along a path; walk him to a point (7.3c) [X] |
 | `0x36` | 1,962 | move a character to an object, or where it stands |
 | `0x38`, `0x39` | 5,083, 4,545 | add an object to the world, remove it (fading in or out) |
 | `0x3A`, `0x3B` | 132, 149 | show, hide one part of an object (7.3c) [X] |
 | `0x3C`, `0x3D` | 93, 99 | switch the solids of one part of an object on, off (7.3c) [X] |
 | `0x3E` | 66 | take every object of a class out of the world (7.3c) [X] |
-| `0x3F` | 957 | jolt the camera (waits 0.5 s) |
+| `0x3F` | 957 | jolt every camera (waits 0.5 s): [jolt-and-rumble.md](../sly1/jolt-and-rumble.md) |
 | `0x40`, `0x41` | 715, 469 | rumble the controller; set off an effect (7.3c) [X] |
 | `0x43` | 987 | play a sound on an object (7.2a) [X] |
 | `0x44` | 15 | stop that sound (7.3c) [X] |
@@ -635,7 +711,7 @@ in section 9.
 | `0x62`, `0x63` | 2,441, 353 | give a guard commands |
 | `0x68` | 472 | fire an exit |
 | `0x69` | 360 | put the player back at the nearest mission waypoint (7.3) [X, partly I] |
-| `0x6A` | 79 | a movement of the player character's own set (7.3c) [X, partly I] |
+| `0x6A` | 79 | put on or take off a costume (7.3c) [X] |
 | `0x6B` | 97 | give an object a hit (7.3c) [X] |
 | `0x6C` | 172 | show a menu of dialogue choices and go to the label of the one chosen (7.3) [X] |
 | `0x6E` | 41 | close the target character's binocucom |
@@ -656,6 +732,22 @@ a placement (class 8), its current instance is used (`0x001FBEC0`). Example [D]:
 2363 / 2377 / 2395 each run `0x18` with their apartment's safe placement (93391 / 93417 / 140048) before
 `0x12` 15342 (missions.md 4.1a).
 
+**Which object a command acts on** (added 2026-12-23) [X: `0x00226BE0`, `0x0022BF40`, `0x002273F8`]. Before every command except `0x00` the
+runner works out the command's object. The first of these that is set counts:
+
+1. the **command's own object ID**, if it is not −1, looked up in the scope of `0x18`. It holds for this command only. If the
+   object is not found, the command has **no** object; the steps below are not tried;
+2. the target that `0x14` set **in this runner**;
+3. the object that the runner's own `0x00` names, looked up once in the whole world (not in the scope) when the runner starts;
+4. the object that the script was started with (script +0x58), if any.
+
+- `0x14` takes its object from its own object ID. It changes this runner only, and with −1 (or an object that is not found) it clears
+  step 2, so step 3 counts again.
+- **A new runner does not take over the target** of the runner that starts it, neither from `0x14` nor from that runner's `0x00`. A nested `0x00` with −1
+  begins with step 4. What it does take over is the **lookup scope** of `0x18`.
+- Example [D]: script 2288 has `0x00` with 25; its commands with −1 act on Bentley by step 3.
+- Objects in a command's **arguments** are looked up on their own in the scope and have no such fallback.
+
 **`0x20`, `0x21`: label and go to** [X]. `0x20` shares the switch's do-nothing entry (`0x002293DC`). `0x21`
 (`0x002277A4` → `0x0022BF08`) searches the script's command tree, children included, for the `0x20` whose argument
 equals its own (`0x00226828`) and makes that the runner's next command.
@@ -672,12 +764,13 @@ equals its own (`0x00226828`) and makes that the runner's next command.
   constraints and the iced state stay as they were. So this isn't the "put to rest" operation of
   [../sly2/physics.md](../sly2/physics.md) 4.
 
-**`0x45`: how long a camera key holds the script** [X] (`0x00229C40`, `0x0022BB78`). After the field of view come the
-time of the move and the time to stay. A key first waits until the runner's previous key is over. Then it starts, and the
-script goes on **at once**. It is over after move + stay seconds; with a stay of 0 it has no end of its own, and the
-next key doesn't wait for it. A runner whose commands are done stays until its last key is over. Example [D]: script 2708
-places the truck, gives a key of 0 + 7 s, places the truck again in the same frame, then gives a key of 2.3 + 1.8 s.
-The command after that runs 7 s after the start.
+**`0x45`: a camera key** [X] (`0x00229C40`, `0x0022BB78`): its arguments, the way from key to key, cuts, and how the follow
+camera takes over are in [camera.md](camera.md) 5a. The two times after the field of view are **hold** (rest in this pose) and **move**
+(the way to the next key's pose). *Correction:* they were called "move" and "stay" here, the wrong way round. For the script it comes
+to the same: a key first waits until the run's previous key is over, then starts, and the script goes on **at once**. It is over after hold + move
+seconds; with a move of 0 it has no end of its own, and the next key doesn't wait for it. A run whose commands are done stays
+until its last key is over. Example [D]: script 2708 places the truck, gives a key of 0 + 7 s, places the truck again in the same
+frame, then gives a key of 2.3 + 1.8 s. The command after that runs 7 s after the start.
 
 **`0x6C`: dialogue menu** [X] (`0x00228DE0`; its wait and its result from `0x0022A200`). Arguments: a menu line, a
 list of choice lines and a list of labels of the same length. The choice lines this script run has already used are
@@ -691,36 +784,82 @@ this order, using the first match:
 
 | Class | What activating does |
 |---:|---|
-| 93 (contact trigger) | calls a method of its sub-object at +0x21C |
-| 21 | calls a method of its sub-object at +0x20C |
+| 21 (trigger shape), 93 (contact trigger) | **as if somebody had just entered it** (`0x0015BF28`): script event 5, then all the steps of entering: task requests, alarms, the script of 491. 93 also plays its sound (`0x0015C958`). Nobody is put on its list of who is inside |
 | 39, 40 | applies the checkpoint (`0x00280010`) |
 | 24 (exit) | fires the exit |
 | **138** | **starts the screen fade** (`0x0017D7D0`), below |
-| 77, 113 | each has its own start routine (`0x0019E1F8`, `0x002775B8`) |
+| 77 | takes its group's states set for being used, if it has any, and raises script event 5 (`0x0019E1F8`): a use without a user |
+| 113 (thrown item) | sets it off (`0x002775B8`): state 3, or state 5 for an item whose kind (option 1199) is 10. State 3 is also what a hit on it leads to |
 | 33, 71, 80 | act together with the run's target, and only when that is a character (class 51): a method of the object with the character (33), `0x001E8E40` (71), `0x001716F8` (80, the safe) |
 | any other | raises script event 5 on the object (`0x0013BC80`) |
+
+**Which of them are needed** [D]: over all worlds the 876 commands go to 138 (669), 40 (69), 80 (36), 71 (31), 33 to 35 (51: a stand and a
+carry-use point act like a use point), 133 (13) and 47 (7; both only event 5). **None goes to 21, 24, 39, 77, 93 or 113.**
 
 Script 2061's argument 2062 is a class-138 object, so that command **starts a screen fade**. Class 138 (863 bodies,
 group `h_macro` and others) is the Sly 3 form of Sly 2's fade object [R]. It holds three colours and three times:
 
 | Option | Field | Meaning [R] | Commonest values [D] |
 |---:|---|---|---|
-| 1074, 1075, 1076 | +0x40, +0x44, +0x48 | start, middle and end colours (packed RGBA) | 0x01000000 ×764; 0x80000000 ×494; 0x01000000 ×780 |
-| 1077, 1079, 1078 | +0x4C, +0x50, +0x54 | the fade-in, hold and fade-out times in seconds (in field order) [I for the order] | 0.02 ×295; 0.05 ×295; 0 ×305 |
-| 1080 | +0x5C | a kind (1 ×835, 2 ×27, 0 once) | |
+| 1074, 1075, 1076 | +0x40, +0x44, +0x48 | start, middle and end colours (red, green, blue, alpha from the lowest byte; alpha 128 = opaque) | 0x01000000 ×764; 0x80000000 ×494; 0x01000000 ×780 |
+| 1077, 1079, 1078 | +0x4C, +0x50, +0x54 | the fade-in, hold and fade-out times in seconds, in field order [X] | 0.02 ×295; 0.05 ×295; 0 ×305 |
+| 1080 | +0x5C | drawing order (1 ×835, 2 ×27, 0 once), below | |
 
 Starting does nothing while the fade's in-world flag (bit 0 of byte +0x2F) is set. Otherwise it writes the game
 time (`0x0036BB98`) to +0x58 and adds the object to the world [X]. While in the world, the fade
 covers the screen. Over the first time it blends from the start colour to the middle colour, then holds the middle
 colour, then blends to the end colour over the third time. When all three times have passed, it removes itself
-[R: Sly 2's behaviour].
+[X: `0x0017D1D8`, `0x0017D270`]. More [X unless marked, 2026-12-23]:
 
-**`0x16`, arguments `wwb`: animation, object, flags; the command's flag byte makes the run wait** [R], with the
-dispatch [X]. If the second argument is a character (class 51), the first argument is a **clip ID**. The clip plays
-on that character as its script animation, with flags `b | 1` and priority 5. With the wait flag, the run waits for
-the clip to end. Otherwise the first argument is an **animation-segment object** (class 130). It is applied to the
-second argument when that is a class-47 object, or applied on its own when it is not. With the wait flag, the run
-waits until the segment retracts.
+- Each of the four channels changes in a straight line. The fade runs on the **game** clock, so a pause holds it.
+- It is a flat colour over the whole picture of every player's view. Kind 1 is drawn last in the view, over the whole 3-D picture;
+  kind 0 is drawn before it; kind 2 moves further back in the order while a screen movie of priority 32 or more is
+  shown (the wipes have 32). The HUD and the menus are drawn over it [R].
+- An end colour that is still opaque does not stay: the fade goes when its time is over. Fades of that kind (3626, 3765: held 3 s)
+  cover until something else, such as an exit's wipe, takes over [I].
+- *Usual values* [D]: black with alpha 1 to opaque black in **0.2 to 0.5 s**, held **0.2 to 0.6 s**, and back in 0.2 to 0.5 s: a cut hidden in
+  black. White instead of black: 3301, 3615, 3790, 3791. Long ones: 3294 and 3505 (3 s, held 4 s), 3320 (4 s, held 8 s).
+- **6225 and 6227** stand in every character's own data: a white **flash**, 60 % and 25 % opaque, that rises in 0.02 s, stays
+  0.05 s and is gone at once.
+
+**`0x16`, arguments `wwb`: animation, object, flags; the command's flag byte makes the run wait** [X: `0x00227454`, `0x00156578`,
+`0x00136908`; rewritten 2026-12-23]. 2,134 uses.
+
+*On a character (class 51 to 57):*
+
+- The first argument is the ID of a **clip or a state machine** (class 132), looked up nearest to the character; −1 ends what he
+  is playing. A state machine starts in its own first state.
+- The character goes into the state "script clip" (5): whatever he was doing ends, and the player has no say. His clip is
+  replaced. The clip's root motion moves him.
+- **Blending in: always**, because the command sets the flag 1 itself. Each joint starts from where it is and turns to the clip's (moving) goal
+  with three-value smoothing: 15 rad/s, 0, 0.5 s, plus the goal's own speed. From then on it is locked to the clip. That is no
+  fixed time: it takes √(angle ÷ 15) seconds, so 0.18 s for half a radian and 0.26 s for one. Positions: 1,500 units/s, 0, 0.5 s in the same way
+  ([../sly1/physics.md](../sly1/physics.md) 4.3, which also has the options that scale it) [R for "positions"].
+- A clip that has a marker **461** arrives in time: the joints are on it by that marker at the latest.
+- **When the clip ends** he goes to standing (state 0) by himself, and the standing clip is blended in the same way [X for Bentley, I for the others]. If
+  the player was not held by `0x1F`, he has control again at once.
+- **A clip that loops or holds never ends** (flags below). He goes on with it until another command gives him something else to
+  do (a clip, a walk, −1), or **until the run stops, if the run was waiting for it**: then he goes to standing. If it was not
+  waiting, he keeps the clip after the script is over.
+
+*On anything else:* the first argument is a clip (class 130). It is applied to the object if that is a solid (class 47 to 67 and others), otherwise on its own,
+to the objects that it names. Here the flag 1 is only set when the script gives it: without it the parts **jump** to the clip.
+At its end a clip that neither loops nor holds is taken away; the parts stay where it left them unless another clip has
+them. A run that waits, waits until then, and takes the clip away if it is stopped itself.
+
+| Flags | Uses with waiting, without | Meaning |
+|---:|---|---|
+| 0 | 782, 147 | once, no blend (on a character: once, blended) |
+| 1 | 396, 121 | once, blended |
+| 8 | 237, 14 | loop, no blend |
+| 9 | 430, 203 | loop, blended |
+| 33 | 16, 0 | hold at the end, blended |
+| 4 | 5, 0 | as 0, and the parts are put on the clip in the same moment |
+
+*Segments.* A clip has no "from … to" here: it plays from its beginning, at its own speed (its speed and difficulty options). Where a
+scene needs a start, a loop and an end, these are three clips in three commands: the first with 1 and waiting, the loop with 9 in a block of its own or
+without waiting, then the end with 1. Each one blends into the next. Of two clips on the same joint the one with the higher
+priority drives it; with equal priority, the newer.
 
 **`0x69`, no arguments: acts on the run's target** [X]:
 
@@ -748,21 +887,25 @@ are in the order of the arguments.
 
 | ID | Arguments | What it does | Over when |
 |---|---|---|---|
-| `0x1C` | screen object (class 158), kind | shows a wipe (9904 in every use). Kind 1 is skipped while a certain flag of the game state is set | the wipe is over |
+| `0x1C` | screen object (class 158), kind | shows the message card 9904 (in every use), and the run waits for the player's answer. Kind (77 uses: 1 ×37, 2 ×5, 3 ×7, 4 to 6 ×8 each, 7 ×4): **1** asks whether to play the next part with the 3-D glasses (square: with, triangle: without) and is skipped while a certain flag of the game state is set; **2, 3**: square starts a load through `0x00289198` (which world was not followed), triangle goes on; **4 and up** close with X. The game is paused while the card is up. Buttons count only 0.1 s after the card has opened [X: `0x002276DC`, `0x00222E48`; texts 147 to 153 for kind 1: I] | the card is closed |
+| `0x1D` | start, slope, curve, lowest, highest, seconds | sets the time scale (below) | the seconds have passed |
 | `0x23` | — | cuts the camera: no blend to the next view [R] | at once |
 | `0x26` | object, distance | the target, while on a pole, pipe or rope, moves along it to the point nearest the object | he is within the distance, measured along the curve |
 | `0x28` | object, gadget (class 148) | the target uses that gadget on the object. −1 as object: with no object [I for "uses"] | no such action is running |
+| `0x29` | object, or −1 | the target reaches out and keeps his hand on the object; −1 lets go (below) | his hand is there; −1: at once |
 | `0x2A` | object, place | the object fades in within 0.25 s in the target's hands and he throws it to the place [I for the throw; R] | his interaction is over |
 | `0x2B` | object | interaction 9 with the object; −1 ends it | his interaction is over |
 | `0x2C` | object | ends his reach and holds the object; −1 lets go of what he holds [R] | at once |
 | `0x2D` | object | reaches for the object and puts down there what he holds [R] | the reach is over |
 | `0x31`, `0x32` | — | set, clear the run's flag. While it is set, characters walk without avoiding others [R] | at once |
+| `0x33` | path, direction, run, stick, clip | walks the target along the path to its end (below) | he is at the end of the path |
+| `0x34` | object, radius, run, stick, clip | walks the target to the object (below) | he is within the radius |
 | `0x35` | object, a number, distance | only for a target in interaction 8: he is steered to the object | he is within the distance, height ignored |
 | `0x37` | object, a, b | launches the target in a jump to the object. a shapes the arc, b is his own control in the air [R] | no jump is under way |
 | `0x3A`, `0x3B` | object, part | shows, hides the meshes with that part ID. −1 as object: the object of the lookup scope | at once |
 | `0x3C`, `0x3D` | object, part | the same for the part's contact shapes | at once |
 | `0x3E` | class | takes every object of the class out of the world | at once |
-| `0x40` | seconds, pattern | rumbles the first controller | the seconds have passed |
+| `0x40` | seconds, pattern | rumbles the first controller: [jolt-and-rumble.md](../sly1/jolt-and-rumble.md) | the seconds have passed |
 | `0x41` | object, second object, scale | an effect object (class 45) is set off; any other object bursts. The second object is where it comes from | at once |
 | `0x42` | object, second object, value | sets how far a character's eyes are closed: 0 open [R] | at once |
 | `0x44` | sound | stops the sound the runner keeps, if it is this one; −1: any | at once |
@@ -776,9 +919,9 @@ are in the order of the arguments.
 | `0x58` | music time, button | one beat of the dance | the music has reached the time |
 | `0x5B` | music time | nothing: only a wait | the music has reached the time |
 | `0x5C` | object, state, clip, snap | Murray (class 53) holds an object up: his state 6. The object's machine and his own go to the state; −1: neither | he is in state 6 and his machine has reached the state |
-| `0x5D` | — | only a wait, for Bentley (class 54) | he is in state 8, setting a bomb [I] |
-| `0x5E` | — | the same | he is no longer in state 8 |
-| `0x6A` | movement ID | frees the player's lock of this runner and sets a movement of the target. −1: none | the movement is over [I] |
+| `0x5D` | — | Bentley (class 54): **presses triangle for him and keeps it down** (`0x0022AE74`), below | he is in state 8, with a bomb in hand |
+| `0x5E` | — | lets go of triangle for him (`0x0022AE80`) | he is no longer in state 8 |
+| `0x6A` | costume part, or −1 | the target changes into the costume; −1 takes it off (below) | the change is over |
 | `0x6B` | object, kind, amount, flag, attacker | gives the object a hit, exactly as a contact would; −1 as attacker: the script | at once |
 | `0x6D` | — | the Guru (class 55) lets go of his mount, if he has one [I] | at once |
 | `0x72` | placement | gives the placement's present instance back, so that the placement no longer holds it | at once |
@@ -787,6 +930,62 @@ are in the order of the arguments.
 | `0x75` | object, new parent or −1, flags | attaches the object to the parent. −1 frees it. 3 keeps its place in the world [I] | at once |
 | `0x76` | object, linear, angular, contact mode, bits | below | at once |
 
+- **`0x33`, walk along a path** (`0x00227E88`, over: `0x002299CC`) [X].
+  - *Arguments.* The path is an object of class 9. Direction: 1 walks toward its end, 0 toward its start. Run: 1 is
+    as if R1 were held. Stick: how far the stick is pushed, 1.0 fully. Clip: a clip that plays on him while he
+    walks, −1 none. So `(68615, 1, 1, 1.0, −1)` runs to the end of path 68615, and `(50588, 1, 0, 1.0, 35157)` walks
+    there with clip 35157.
+  - *What is seen.* First his present walk, reach or gadget action ends. He starts from the point of the path nearest to
+    him, not from its beginning. He heads for a point 200 further along the path. When he is within 40 of that point,
+    it moves on by another 200, but never past the end. He finds his way there over the walk grid, as guards do, and is
+    steered as if with the stick: fully pushed when the next point is more than 100 away, less when nearer.
+  - *Over* when his point is the end of the path (to 10 units) and he is within **40** of it, height ignored. Then the
+    walk and the clip end. A closed path has no end, so there the command never ends by itself.
+- **`0x34`, walk to a point** (`0x00227F78`, over: `0x00229A38`) [X]. The same walk, straight to one point, and the
+  same last three arguments. The radius takes the place of the direction. If the object is a path, its point nearest
+  to him is meant. *Over* when he is within the radius, height ignored. On the disc the radius is 40 (336 uses), 240
+  (8) or 125 (4). [D]
+- **Both walks:** there is **no time limit**. A character who is blocked holds his script until he arrives. The walk
+  also counts as over if something else takes it away: another script gives him a command that takes hold of him, or
+  a player gets control of him. If the runner retires during the walk, it ends too (7.3a). All uses have the wait
+  flag. [X] [D]
+- **`0x29`, hand on an object** (`0x00227AF8`, over: `0x00154DA0`) [X].
+  - With an object he starts interaction 5, the reach. It is over when his hand is within **5** units of the point he
+    reaches for, the reach has got that far in its own course, and its earliest time has passed. If he is no longer in
+    interaction 5, it is over as well. There is no time limit. How long a normal reach takes was not traced.
+  - The script goes on then, **but the hand stays there**. It is taken away by `0x29` with −1, by another
+    interaction or a walk of `0x33` / `0x34`, or when the runner retires.
+  - With −1, or an object that isn't found, the reach ends and the command is over at once. The arm's way back isn't
+    waited for. The scripts put a `0x2F` after it for that. Typical [D]: reach for 50171, wait 0.2 s, set the
+    machine 68296 going, wait 0.4 s, let go.
+- **`0x1D`, time scale** (`0x0022A430`, over: `0x00229758`) [X].
+  - *Arguments:* six numbers: start, slope, curve, lowest, highest, seconds. With *u* going from 0 to 1 over the
+    seconds, the time scale is start + slope × *u* + curve × *u*², kept between lowest and highest. With 0 seconds,
+    *u* is 1 at once.
+  - The scale is set when the command starts and again in every frame that the runner waits on it. It is *over* when
+    the seconds have passed, so with 0 seconds at once. The last value stays. When the script stops, the scale goes
+    back to 1.
+  - The seconds are counted on the script's clock, which slows down with the scale. **While the scale is 0**, the script
+    counts on the clock that keeps running, otherwise it could never go on.
+  - *On the disc* (1,541 with all group copies) [D]: 1,389 have 0 seconds and set one value: 1.0 477 times, 0 243 times,
+    0.5 155 times. The others are ramps such as (1, −0.75, 0, 0.25, 1, 0.15): from 1 to 0.25 in 0.15 s.
+- **`0x6A`, costume** (`0x00228D20`, over: `0x0022A1E0`) [X]. Correction: this isn't a movement. The argument is one
+  of the costume parts that the disguises put on too ([gadgets.md](gadgets.md)): 1881, 1882, 1884, 14502, 14535; −1
+  takes the costume off. [D]
+  - He goes into movement state 16 and plays its clip. The clip's event 1879 swaps the parts. The change is **over when
+    state 16 ends**, which confirms the end given here before.
+  - It is over at once, without a clip, if he already wears it, if he isn't in the world (the parts are swapped at
+    once), or if the target can't wear costumes.
+  - **A scene takes Sly's costume off.** When the target is Sly and the runner hasn't used `0x6A`, these commands
+    remove his costume at once, without a clip, before they start: `0x16`, `0x26` to `0x28`, `0x2A` to `0x2E`,
+    `0x30`, `0x33` to `0x37`, `0x5C` to `0x5E`, `0x64` to `0x67`, `0x6B` to `0x6E`, `0x73`, `0x74`. A script can
+    choose otherwise with script ID 742, but none on the disc sets it. [D]
+- **`0x5D` and `0x5E`** (correction 2026-12-23: not only waits). The run is noted on Bentley as his driver, and from `0x5D` until `0x5E` it holds
+  the triangle button down on his own controls, on every frame. The rest is what triangle does for a player: he takes out his ordinary bomb and goes into
+  state 8; when the button is let go he puts it down and leaves the state. No marker, door or arrival event takes part. [X]
+- **His ordinary bomb** is ability **4** (set when he is created), not item 6, the Trigger Bomb. Only abilities 6, 10 and 13 wait for a second press [X].
+  Number 4 has a fuse: it blinks for **1.8667 s** (clip 147757; a second path of its machine has 2.3667 s, clip 147759; which of the two follows putting down
+  and which throwing was not traced), then goes off by itself: contact kind `0x100`, 20 points, radius 300 [D]. The Trigger Bomb does 100.
 - **`0x4E`** is a wait, not a drawing. It is over as soon as any one of the named buttons is newly pressed. The press is
   used up. With a class-49 object, its controller is read, otherwise the first player's. The low bits `0xF0` of the mask
   are stored in a global word while it waits, and nothing was found that reads it. So the text on screen comes from a hint
@@ -800,6 +999,26 @@ are in the order of the arguments.
 - **Counts** (all copies in all worlds; group copies repeat) [D]: `0x2B` 16, `0x37` 38, `0x42` 220, `0x44` 15, `0x4B` 78,
   `0x4D` 49, `0x4F` 83, `0x50` 5, `0x5C` 28, `0x5D` and `0x5E` 22 each, `0x6D` 38, `0x72` 49, `0x73` 12, `0x74` 4. The dance
   is one script, 2464 in Venice.
+
+### 7.3d When a command can't start [X]
+
+- **The rule: a command that can't start does nothing and holds nothing.** The runner then asks the usual question,
+  whether the command is over. The tests of 7.3c say yes when the thing they ask about isn't there. So the script
+  goes on in the same frame. There is no error, no time limit and no jump to the end of the script.
+- This covers a runner without a target, a target that isn't a character (class 51), and `0x33` with an object that
+  isn't found or isn't a path. `0x34` with an object that isn't found aims at the place where the character stands,
+  so he has arrived at once.
+- `0x30` with an object that isn't found is over at once.
+- One exception was found: `0x5C` with a target that isn't Murray does nothing, but its test never says yes.
+- **Nothing asks whether the character is able to.** None of the commands `0x29`, `0x30`, `0x33` and `0x34` tests his
+  health, whether he is knocked down, or whether he is in another movement. The order is given all the same, his present
+  interaction ends, and the script waits until he has done it. If he can't move for a while, he sets off afterwards.
+- **Out of the world:** an object is found by its ID even when it isn't in the world [X]. Such a character doesn't
+  walk, so the script would wait [I]. The scripts add their characters with `0x38` first. [D]
+- **Without the wait flag** the runner goes on at once, whatever the command does.
+- **The test is asked at once**, in the same frame as the start. If it says yes, the next command follows in that frame.
+- *For a port:* a command that isn't built yet must still hold its runner for as long as its own end takes. Skipping it
+  shortens the scene. [I]
 
 ### 7.2a Commands `0x2E` and `0x43` [X; R for argument names]
 

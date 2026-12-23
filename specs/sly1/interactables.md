@@ -9,12 +9,15 @@ sources:
       SCUS-97198 (USA) disc image sha256 b7d46b478efd1455f2142c00a0c81c3cf900bf46a72d0808e6d8bc477d25f49a, all 46
       decompressed worlds
     used_for: per-world counts (proxy clones counted), every option value quoted below, conveyor values
+  - kind: executable
+    what: SCUS_971.98, SHA-256 d4ba3ce30047ffb2a825ef13d37a48c4df63aa57977157a194f66bd0b859796c
+    used_for: the launcher's fire routine, what blocks a guard's sight, the option 130 setter; marked [X]
   - kind: reference-project
     what: >-
       ProjectCane @ f77825d6 (2026-10-22), Sly1-Release, files button, break, zap, water, hide, barrier, cnvo, bomb,
-      mine, chkpnt, rat, spaprops (option bindings)
+      missile, rwm, jt, mine, chkpnt, so, rat, spaprops (option bindings)
     used_for: behaviour, defaults and constants; marked [R]
-date: 2026-11-13
+date: 2026-12-23
 ---
 
 # Interactables
@@ -111,10 +114,33 @@ the disc [D].
   times option 217 (default 1.0; 0.25, 0.5, 0.2 on the disc [D]).
 - Each counted hit raises event 20 with the hit count. When the count reaches option 227 (hits to break, default
   1) it breaks. Values on the disc: 2 (24), 1 (11), 12 (6), 999 (5, effectively unbreakable by hits) [D].
-- **Fragile breakables** (class 37) also break when an impact exceeds a force or torque limit (options 242 to 244)
-  [R].
-- **Breaking**: its pieces (class-39 children and other children, each marked by the breakable's rules as appearing,
-  disappearing, staying or staying fixed) are released. A loose piece gets a random velocity within ±option 220
+- **Who may break it** (hits and touches alike) [R]. A breakable has a list of who counts:
+  - by default the player (option 225) and bombs (226) for classes 33 to 36; the player only for 37 and 38;
+  - 225 and 226 switch those two on or off. **225 = 0 on 282 breakables of class 33 means that the player cannot
+    break them**: 135 in world 38, 71 in 36, 31 in 17, and 45 in ten others. 226 = 1 on 38 of class 37 [D];
+  - options 222 and 223 add up to 4 objects and 4 classes; option 224 adds up to 3 classes for hits only. 18
+    breakables of class 38 name class 5 or 60 this way [D].
+- **Fragile breakables** (class 37, 140) break as soon as anything of that list **touches** them, at any speed. The
+  player breaks them by walking into them. **Correction:** there is no impact limit. 242 is a factor on the
+  breakable's mass during that contact (default 1); 243 and 244 are how firmly it is held in that contact. [R]
+- **Electrified breakables** (class 38, all 18 in world 39) do the same, and a player who touches one also takes
+  damage (electric unless set). [R]
+- Script method 399 (stream 228) breaks it at once whatever its hits. Script 229 reads or writes "is broken" without
+  the effects. [R]
+- **Its parts** are all its children. Options name them by OID, up to 16; 212 to 215 may each occur more than once
+  [R]. Target markers, proxies and explosion emitters do not count.
+
+  | Option | Records with it, clones counted [D] | Before breaking | After |
+  |---:|---:|---|---|
+  | not named | – | **out of the world** | appears and flies off |
+  | 212 | 1362 | there | goes with the breakable |
+  | 213 | 608 | there | flies off |
+  | 214 | 426 | **out of the world** | appears and stays put (the rubble) |
+  | 215 | 20 | there | stays put |
+
+- Option 241 (57 breakables): breaking shows no parts, no effect, no sound and no coins, and the breakable stays in
+  the world; it only counts as broken and raises event 2. [R]
+- **Breaking**: its flying parts are released. A loose piece gets a random velocity within ±option 220
   on each axis (1000 on 17, 750 on 13, 0 on 6, 800 on 4 breakables [D]) plus its offset from the centre times a
   random factor 0.8 to 1.2 (option 219), and a random spin within ±option 221 (8 on 30 [D]). Clue bottles and
   pickups inside are set upright and freed. Then an explosion effect (option 240 names it; otherwise a standard
@@ -171,7 +197,57 @@ A hazard damages the player on contact. Damage kinds (option 609; also the water
   takes damage of the bomb's kind and is thrown like a hazard throw. Other non-timed bombs in range are primed
   [R].
 - **Missiles** (classes 60 to 62) and the **mine** (class 63, one per world: the player's power-up, 41 [D]) use the
-  same detonation; the mine is placed by the player and drifts toward targets (player-moves.md) [R].
+  same detonation; the mine is placed by the player and only wanders in a small circle
+  ([player-moves.md](player-moves.md) 8) [R].
+
+### 6.1 Options of bombs and missiles
+
+Numbers are **stream** options. In scripts the same settings have other numbers: 712 to 731 are not in one block (716 is
+script 766, 721 is script 770), 823 is script 868, 829 is 850, 832 to 834 are 875 to 877. [D] [R]
+
+| Stream | Default | Meaning |
+|---:|---|---|
+| 712, 713 | 200, 200 | blast radius for objects, for the player (units) |
+| 714 | 0 | what sets it off: 0 any contact, and entering water; 1 time only; 2 contact with the current player character only; 3 a script only. Whatever the value, its lifetime, 721, 722 and 730 still set it off |
+| 715 | 0 | how the explosion is turned: 0 along the surface hit, 1 along the flight, 2 as the object was |
+| 716 | 0 | **touch damage**: 1 hurts only what it touches at that moment and what it struck; 0 hurts everything in the radius |
+| 717 | 800 | greatest push speed (units/s) |
+| 718, 719 | 5000; 50 to 5000 | heavier objects are not pushed; limits of the mass used in the push |
+| 720 | – | scale of the explosion effect (2.5 where set) |
+| 721, 722 | – | methods: go off after so many seconds; go off now |
+| 723 | 1 | 0: no explosion effect and no sound |
+| 724 | 1 | the launcher may use it again after it went off |
+| 725 | 0 | damage kind ([player-moves.md](player-moves.md) 7): 0 blunt, 1 electric, and so on |
+| 726 to 729 | 53, 3000, 300, 1 | its sound: number, start distance, full-volume distance, volume |
+| 730 | 0 | goes off when slower than this (units/s) |
+| 731 | 0 | 1: also tests its path of the last frame against bomb targets, for very fast shots |
+| 823 | 800 | launch speed (units/s), classes 61 and 62 only |
+| 826 | 1 | the object points along its flight |
+| 827, 828 | – | methods: never hit this object, this class (4 of each) |
+| 829, 830 | 2000, 5000 | class 61: final speed, greatest acceleration (units/s²) |
+| 832 | 0 | class 62: seconds until it reaches the target; 0 computes it |
+| 833 | 1500 | class 62: speed used for that computation (units/s) |
+| 834 | 1 | class 62: how far it banks into turns (0 none; 0.2 on 33, 0 on 51) |
+
+732 to 734 are not missile options: 732 and 733 are actions of the player (scripts.md 12), and nothing seen uses 734.
+
+### 6.2 Flight and impact
+
+- **Lifetime:** a shot goes off by itself 5 s after launch unless its launcher says otherwise (script 962). [X 0x1A9278]
+- **Class 60, a thrown object:** falls under its own gravity. Its launch speed is **computed** so that the arc passes
+  through the aim point, and 823 is not used. The elevation is e + (90° − e) · sin(0.5 rad), with e the angle up to the
+  target, not below 0. A set tilt or a set speed (script 973) replaces that part. [X 0x1A907C to 0x1A9158]
+- **Class 61, straight:** no gravity. It leaves at the speed of 823 straight at the aim point, then speeds up or slows
+  down to 829 in the same direction, by at most 830. [X 0x1A8F78 to 0x1A9078 for the launch] [R]
+- **Class 62, homing:** leaves like class 61, then follows a smooth curve that brings it to the target at the arrival
+  time. The curve is renewed each frame for the target's position up to 0.5 s ahead, plus the aim offset. After the
+  arrival time it goes on in a straight line. [R]
+- **Hitting the world:** with trigger 0 **any** solid it touches sets it off, at the point where its path met the
+  surface, on the next update. It does not bounce or stick. It passes through its own launcher's guard and what 827
+  and 828 name. [R]
+- **Hitting the player:** the damage of kind 725. The blunt throw is 600 units/s sideways and 800 up, away from the
+  blast, or along the flight for classes 61 and 62. [R] Then the object leaves the world, raises event 2, and is
+  free for its launcher again. [R]
 
 ## 7. Hiding baskets (class 58)
 
@@ -197,11 +273,14 @@ Invisible walls that block some objects and let others through [R]. 233 on the d
 - A barrier can return what hits it to a place: its single child point, or a warp named by option 347. The object is
   moved there with its velocity cleared at the next update [R]. It raises event 2 and event 29 (with the object) on
   every hit [R].
+- The list is about contacts only. A guard's line of sight is stopped by every barrier, unless the guard's option 708
+  names it ([guards.md](guards.md) 4.2) [X].
 
 ## 9. Conveyors (class 57)
 
 A solid whose surface carries what stands on it. 51 on the disc [D].
 
+- All 51 have option 130, which only makes them immovable; they are solid and carry the player. [D] [X]
 - Belt speed defaults to 100 units/s [R]; scripts can change it. Contacts with the belt get a sideways velocity of
   the belt speed along the direction perpendicular to both the conveyor's local Y axis and the contact normal [R].
 - The two floats after the solid layout ([classes/solid-object.md](classes/solid-object.md) 4) are the texture

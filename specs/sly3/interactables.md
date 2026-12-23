@@ -9,9 +9,9 @@ sources:
       Sly 3 USA (SCUS-97464), all 39 worlds walked; executable SCUS_974.64 SHA-256
       ce817858306efd711f08bbc14f393455280119cb00b894bdc9fb1fa47bcbb338
     used_for: records of the interactable classes (every depth) and their option values; the search for a jump target at the
-      addresses given in section 5b [X]
+      addresses given in section 5b, and climbing, ropes, posts and crawling in 5c [X]
   - kind: reference-project
-    what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/breakable.cpp, barrier.cpp, water.cpp, interact.cpp, trigger.cpp, hide.cpp and game/gen (class and option correspondence tables)
+    what: SafeHouse @ c70803ce (2026-11-12), Sly3-Release/breakable.cpp, barrier.cpp, water.cpp, interact.cpp, climb.cpp, jt.cpp, trigger.cpp, hide.cpp and game/gen (class and option correspondence tables)
     used_for: >-
       the Sly 2 to Sly 3 correspondence of classes and options (rows the reference scores 80 or more), and the
       statement that Sly 3 runs Sly 2's behaviour for these classes; marked [R]
@@ -196,33 +196,60 @@ Sly 3's water options are new numbers (925 is Sly 2's 877 [R]); 929 lists curren
 | 1164 | 47 | 18 | 2060 ×9; 62463 ×8; 44936 ×6 | 1070 |
 | 1170 | 26 | 10 | list (2405, 4) ×1; list (2111, -1) ×1; list (2105, -1) ×1 | 1076 |
 | 1178 | 23 | 11 | 1 ×8; 7 ×8; 4 ×3 | — |
-| 1168 | 18 | 11 | 3300 ×14; 3400 ×2; 3500 ×2 | 1074 |
+| 1168 | 18 | 11 | class 51 ×14; 52 ×2; 53 ×2 | 1074 |
 | 1175 | 13 | 7 | 0 ×10; -1 ×3 | — |
 | 27 | 12 | 9 | list () ×12 | 26 |
 | 1167 | 4 | 4 | 25 ×3; 29 ×1 | 1073 |
 | 1162 | 1 | 1 | 24 ×1 | — |
 
-1163 (Sly 2 1069) is the use radius (50, 100, 150) [R] [D for the values]; 1164 (1070) the object used; 1168 (1074)
-3,300 to 3,500 [D]; 1170 (1076) is **not** an animation list; see below.
+1163 (Sly 2 1069) is the reach (50, 100, 150); 1164 (1070) the script that is started; 1167, 1168 and 1178 say who may
+use it; 1170 (1076) is **not** an animation list; see below.
 
-**Reach and eligibility** [X]:
+**Reach, and which one answers** (rewritten 2026-12-23) [X: `0x001B61A0`, `0x001B5E18`, `0x001A21B0`, `0x001B67C0`,
+`0x001B5170`; constants 250 and 1,000 at `0x00345700`]. The rule is Sly 2's
+([../sly2/interactables.md](../sly2/interactables.md) 9, "how near, and which one answers"), with new option numbers.
+Every frame the game makes a list for the character being played:
 
-- The use point's load-time setup (`0x001A1D70`) sets the reach (+0x120, option 1163) to **200** when the option is
-  absent. It also sets +0xF8 to 1250.
-- **Correction.** The routine `0x001A21B0`, which subtracts reach − 100 (G = 250 at `0x00345700`), belongs only to
-  **class 34**. It isn't a distance search, and it doesn't apply to a class-33 point such as 138208 [X].
-- In the use point code (`0x001A1000` to `0x001A3000`) nothing else reads the reach field +0x120. The routine that
-  picks the point when the player presses use was not found. The character's use action (`0x0014EB40`) ends by
-  calling the use routine. So **how the distance is measured, and whether there is a height window, is still open**
-  [X for the paths checked].
-- Command `0x12` runs the same use routine. The mask test `0x001A2198` is called only from a script method handler
-  (`0x0010C3F8`), so it is a script-side "can use" test, not part of a built-in search.
-- **Open question:** the routine that collects use-button candidates (distance, height window, mask) was not
-  found in this pass.
-- The use test (`0x001A2198`) also requires that the point's mask (+0xF0, set to 4 at load by `0x001A21E0`, on
-  the disc option 1178) shares a bit with the user's mask (+0x164).
+1. **Who is looked at.** The things that this character can use in what he is doing now: use points (33), carry-use points
+   (34), loot stands (35), and the other targets of Circle, such as pipes, hooks, spires, crawl spaces and safes. A thing is left out if
+   - it is farther away than its own option 13;
+   - it is the thing he is using or holding now;
+   - **its set of characters doesn't have him** (below);
+   - it is a loot stand that is closed (script ID 1200 true).
+2. **The distance** is measured in space from the character's own position to the place of the thing. **The height counts
+   like the other two directions; there is no height window**, and no test of which way he faces.
+3. **The number that is compared.** For classes 33, 34 and 35 it is distance − (reach − 100), where the reach is option
+   **1163, or 200** without it. For the other targets it is the plain distance, with small changes of their own.
+4. Whatever is above 1,000 is dropped. The best **four** are kept: the higher **priority** first (option **1175**, 1 when
+   not set for a use point, −1 for a carry-use point), then the smaller number.
+5. Those four are sorted by the number **alone**. **Circle takes the first one it can do something with, up to 250.**
+
+So a use point answers within **1163 + 150**, the edge included: 200 for 50, 250 for 100, 300 for 150, 350 without the option.
+Between two points in reach the one with the smaller distance − 1163 answers.
+
+**The set of characters** is a number with one bit each: **1 Sly, 2 Bentley, 4 Murray** [X: `0x001A2008`, `0x001A1FF0`].
+
+| Option | Meaning | On the disc |
+|---:|---|---|
+| 1167 | an object: adds that character's own bits | 25 on 3, 29 on 1 |
+| 1168 | a class: 52 Sly, 53 Murray, 54 Bentley, **51 everyone** | use points: 51 on 14, 52 and 53 on 2 each; carry-use points: 53 on all |
+| 1178 | the whole set as a number | 1, 7, 4 and others |
+
+- A use point with none of them is for **everyone** (`0x001A1E58`). A carry-use point starts with Murray.
+- Several of them add up, but 1178 and class 51 replace what was there.
+- *Correction:* the "3300 to 3500" given for 1168 earlier were these classes, 51 to 53, misread.
+
+**The mark and the prompt.** A target with priority 1 gets the Circle mark; one with 0 or −1 can be used all the same.
+Option 1176 is the prompt. Only the first target's prompt is shown, and only within a plain distance of 250. No use point
+on the disc has one [D].
+
+*Corrections to earlier versions of this section:* the routine `0x001A21B0` belongs to classes 33, 34 and 35 alike, so
+the reach of 1163 does count for a point such as 138208; and the height question is settled. The test `0x001A2198`
+is only a script's question "may he use it?" and takes no part in the choice.
+
 - **Use = event 5.** The use routine raises script event 5 on the point (step 4 of the list below), and the point's
   module handles it.
+- Command `0x12` runs the same use routine without any of these tests.
 
 **Use point 138208 (v_interpol)** [D] [X]:
 
@@ -344,9 +371,8 @@ from +0x170, at most 4; `0x001858D0`), so one point can carry up to four pairs. 
 4. raises script event 5 on the point;
 5. starts the point's command script (option 1164, +0x124) with the user, when one is set (`0x00225EE8`).
 
-The use routine is called from the character interaction code at `0x0014ECB4` (in `0x0014EB40`) and from
-`0x001A22BC`. *Interpretation:* `0x0014EB40` is the player's use-button
-interaction with the point [I].
+The loot stand (`0x0014EB40`) and the carry-use point (`0x001A22A8`) run the same five steps, and then do their own
+part.
 
 State −1 in a request means "make current", as in Sly 2 [R]. So use point 138235's (2105, −1) asks for **task 2105
 `t1_recon_go_to_key` to become current** when Sly uses the point. That task's 1405 then marks it done at once
@@ -510,6 +536,82 @@ vanishes or gets another rider (`0x001BD6C8`).
 **Caught without Circle:** objects of class **100**. He must be falling, within 600 horizontally and on course for
 it (his nearest approach at most 100, or 25 in the strict case), with a cost below 1,500.
 
+## 5c. On a pipe, a rope, a post, and crawling [X]
+
+What happens after the flight of 5b, for Sly (added 2026-12-23). Read in the executable: pipe `0x001BEE70` to
+`0x001BFAD0`, rope, post and crawl `0x001B27D8`, `0x001B30E8`, `0x001B4430`; clips and their speeds from Sly's
+group [D]. "Push" is how far the stick is out, 0 to 1. The jump kinds are Sly 2's
+([../sly2/characters.md](../sly2/characters.md) 1.2).
+
+**Pipe (class 10)**
+
+- **Catching.** There is no catching distance: the flight ends at its computed time, at a point **50** out from the
+  pipe's line, at the place along the pipe nearest his body, but at least 100 from the pipe's start and 35 from its
+  end.
+- **From the ground**: Circle takes the best target within **250** (section 5). For Sly the cane reaches out first;
+  then he climbs.
+- **Where he is.** The point between his hands lies on the pipe's line. What is left of the difference at the catch
+  is only seen, and eases away in about half a second [R].
+- **Side.** Option **889** is a direction in the pipe's own space: the side he hangs on, carried along the bends.
+  Without it any side square to the pipe serves. The stick doesn't move him round the pipe.
+- **Speed**: clips 765 (slow) and 766 (fast) blended by the push, **225 to 400** per second [D], the same up and
+  down; downward the clips run backward. He starts above a push of **0.35** and stops below **0.25**. The push is
+  measured along the pipe as it looks on the screen; he reverses when that part passes **0.7** the other way.
+- **Ends** of an open pipe: he stops with the hands **35** from one end or **100** from the other, slowing over 0.2
+  s. He does **not** get up onto a roof, and he does not step off at the bottom when his feet reach the floor. A
+  closed pipe goes round.
+- **Turning over**: on a pipe steeper than 30° (z part of its direction above 0.5) he always ends head up, with a
+  turn (clip 764) if needed. On a flatter one he turns to face the way he climbs.
+- **Leaving**: only **Cross** (pressed within the last 0.25 s, not while the grip clip runs): jump kind 2, vertical
+  speed **700 × option 888** (1 without it), no sideways speed of its own; the stick then steers as in any jump.
+  Square and Circle do not let go. If the pipe leaves the world he falls.
+
+**Rope (class 12)**
+
+- His feet are on the line, from the nearest place. Stick along the rope: start above 0.35, stop below 0.25,
+  reverse past 0.7. He turns to face the way he walks. The stick across the rope does nothing, and the run button
+  is not read.
+- Clips 195 (still), 196 (slow, **43** per second) and 197 (fast, **731**), blended by the push [D]; the speed
+  eases in 0.25 s, by at most 2,000 per second.
+- At an open end he stops **50** before it and does not fall off. A closed rope goes round.
+- **Cross** (within 0.1 s): jump kind 1, at full height unless option 911 (a factor, not on the disc) says
+  otherwise. There is no button to drop off. If the rope leaves the world he falls.
+- **Sliding rope**, option **912** = 1: no walking. Gravity along the rope × option **914** speeds him up to at
+  most option **913**. At an open end he falls. Clips 287, 288, 289.
+
+**Post (class 37)**: his feet are held on the point, also when it moves. He faces where the stick points, at once
+each frame; the stick never steps him off. **Cross** (within 0.1 s): jump kind 1, vertical speed × option **901**.
+Clip 194. If the post leaves the world he falls.
+
+**Crawl (class 25)**
+
+- Circle within **250** of it. Clip 1711 (0.33 s) while he turns to the x direction of its marker (option 1289),
+  event 5 on the crawl space; then he is put on the marker.
+- Stick up and down: forward and back at up to **250** per second (clips 1717, 1719). Stick sideways **turns** him:
+  the sideways speed of the clips (up to 200) ÷ 55, so up to 3.6 radians per second [D]. The body follows the floor
+  at three points.
+- It ends by itself when nothing is within **200** above his feet **and** there is room to stand: clip 1712 (0.33
+  s), event 6. No button ends it.
+
+**Options of the targets.** Each target class has the same block of settings under its own numbers:
+
+| Meaning | Pipe 10 | Ledge 11 | Post 37 | Rope 12 | Hook 38 | Without it |
+|---|---:|---:|---:|---:|---:|---|
+| camera zone (object) [R] | 893 | 859 | 902 | 916 | 1111 | none |
+| **greatest height of the character above it** | 895 | 861 | 904 | 918 | 1113 | no limit |
+| **not a place to be put back to** | 896 | 862 | 905 | 919 | 1114 | 0: it is one |
+| priority on the ground (section 5; −1 on the disc) | 897 | 863 | 906 | 920 | 1115 | 0 [I] |
+| prompt text | 898 | 864 | 907 | 921 | 1116 | none |
+| group: only the nearest of a group is offered | 899 | — | 908 | 922 | 1117 | none |
+| **user set** (bits of 5b) | 900 | — | 909 | — | 1118 | pipe 1 (Sly); others 255 |
+
+- "Not a place to be put back to" (`0x001B5A90`): while he is on a target, the game notes it as the safe place to
+  which he returns after a fall. With the option at 1 it is not noted. It does **not** switch the target off; no
+  option of the block does. A target is off when it is out of the world.
+- Pipe only: 888 jump factor, 889 side, 890 and 891 the sounds of gripping and leaving. Post only: 901. Rope only:
+  911 to 914 (913 is 1,000 and 914 is 1 without the option).
+- Class 122 has none of these: only 27 (43 records) and 8 (1) [D].
+
 ## 6. Other classes
 
 **Trigger shapes (class 21)**, 348 top-level and 184 nested bodies. Options (after the 54-byte header) [D], with value
@@ -601,6 +703,6 @@ appear. Taking hold only bends the pole.
 
 ## 7. Open questions
 
-1. Options 1130, 1178, 1175 and the water options 926, 927, 935.
+1. Options 1130 and the water options 926, 927, 935.
 2. Whether class 22 exists only in code.
 3. Every [R] rule needs checking in play.

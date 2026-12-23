@@ -14,10 +14,12 @@ sources:
     used_for: >-
       confirmation of the sight test points, the attack-angle scale, the search and timer ranges at the addresses
       given in section 9 (read as data); the hit, detection and stage routines of the three bosses in section 8
-      (disassembled, checked against the reference)
+      (disassembled, checked against the reference); the sight test, the
+      clip-label handler and the launcher's fire routine
   - kind: reference-project
     what: >-
       ProjectCane @ f77825d6 (2026-10-22), Sly1-Release/stepguard.cpp, smartguard.cpp, smartguard.h, gomer.cpp,
+      rwm.cpp, missile.cpp, bomb.cpp,
       boss.cpp, ub.cpp, mb.cpp, murray.cpp, puffer.cpp, crusher.cpp, ruby.cpp, flash.cpp, spaprops.cpp
     used_for: >-
       the behaviour of guards and guard groups, default values, and which option ID sets which property; read for
@@ -172,23 +174,30 @@ Each check, in order [R]:
 1. Not while the game has taken control away from the player (cutscenes), not with option 705 set ("never
    detect"), never while the guard is dying (11) or stunned (16).
 2. Option 704 set: always detects.
-3. The player's test position is the player's base contact point (or 70 units below its origin when airborne).
+3. The player's test position is the player's ground contact point while he has one, and otherwise the point 70
+   units below his origin. It is used for steps 4 and 5 only, not for the line of sight. [X 0x1B7314]
 4. **Close range or light**: the player is detected only if it is inside the light, or within the near range —
    horizontal distance ≤ near distance (option 696, default 300) **and** height difference ≤ near height
    (option 697, default 300).
 5. **Hiding**: unless detection flag bit 0 (option 706) is set or the group is already at attack level, a hidden
    player is not seen (4.3).
 6. Detection flag bit 1 (option 706): detected without a line-of-sight test.
-7. **Line of sight**: from the guard's head (or its origin) to four test points on the player, in the player's
-   local frame; detected if **any** of the four segments is clear of solid objects (ignoring the player, decoys,
-   and up to 4 barrier objects listed by option 708) [R]:
+7. **Line of sight**: from the guard's head (or its origin) to four test points on the player. The points are
+   measured **from the player's origin** and turn with him; the origin is 90 above his feet. Detected if **any** of
+   the four segments is clear of solid objects [X 0x1B74C0 to 0x1B75BC]:
 
    | Group level | Test points (x, y, z) |
    |---|---|
    | patrol or search | (0, 0, −20), (0, 0, 70), (0, −30, 30), (0, 30, 30) |
    | attack | (0, 0, −80), (0, 0, 100), (0, −70, 40), (0, 70, 40) |
 
-   [D] Both sets are in the executable (section 9).
+   [D] Both sets are in the executable (section 9). So from his feet they are at heights 70 to 160 (patrol and
+   search) and 10 to 190 (attack). Measuring them from the feet puts every point 90 too low.
+
+   **What blocks the sight** [X 0x1B71C8, 0x1DC238]: every solid whose contacts are on, except the player, his decoys
+   and the objects of option 708 (up to 4). Nothing else is asked. In particular a **barrier**
+   ([interactables.md](interactables.md) 8) blocks the sight **whatever its own list says**, also when it lets the
+   guard or the player walk through: that list is only read for contacts. Option 708 exists for this case.
 
 Values on the disc [D]: near distance (696) 230 on 5 templates and 600 on 1; in proxy overrides 200, 220, 130, 0,
 400, 230, 250; near height (697) 200 in 7 overrides; options 704 and 705 set on 7 placed guards each (scripted
@@ -199,11 +208,14 @@ guards).
 [R], used by both guard kinds and the searchlights:
 
 - Flattened against a wall: hidden from a guard on the wall side of the player (the guard is behind the player's
-  facing direction), unless the hiding spot is marked detectable.
+  facing direction), unless the hiding spot is marked detectable (below).
 - Ducking in cover: hidden from a guard in front of the player, unless the spot is marked detectable.
 - In a hiding barrel (or similar) while standing still: hidden.
-- A fourth hiding mode counts as hidden only while a particular vault power-up is owned (power-up mask
-  `0x12000`).
+- A fourth hiding mode ([player-moves.md](player-moves.md) 5.5) counts as hidden, from every side, only while a
+  particular vault power-up is owned (power-up mask `0x12000`).
+- **Marked detectable** (added 2026-12-23): option **637** on a curve (class 111), **630** on a point (127). **No object on the disc
+  has either** [D], so every spot hides. Option 639 is something else: whether the place is remembered for putting him back.
+- Moving along the spot or looking round its end changes nothing.
 
 ### 4.4 Sneaking music
 
@@ -264,7 +276,17 @@ passed in that state; dying guards report "still busy". Proximity guards report 
 
 - Guards move by root motion of their state animations (animation.md 4.2) and steer toward a goal [R].
 - With a path zone (option 652; 132 overrides set it [D]) the guard plans a route of up to 16 points through the
-  zone's walkable triangles (classes/paths-and-maps.md) to the goal; without one it heads straight [R].
+  zone's walkable triangles (classes/paths-and-maps.md) to the goal; without one it heads straight [R]. How the route is
+  planned (added 2026-12-23) [R]:
+  - **The points are the zone's vertices.** Start and goal are joined to the three corners of the triangle each lies in. The
+    cost of a step is its length in space, and the cheapest whole way wins. If both are in the same triangle the way is straight.
+  - **Then it is shortened**: seen from a kept point, the points after it are left out for as long as the straight line stays
+    inside the zone; this is repeated until nothing changes. Points beyond the 16th are cut off.
+  - **No margin**: the zone is authored with one, so he may walk right on its edge.
+  - **Goal outside the zone**: it is moved to the nearest point of the boundary edges, measured flat. The player outside the zone
+    can thus never be reached, only approached. **The guard himself outside**: his way starts with the nearest boundary point.
+  - **No way found**: he heads straight at the (moved) goal.
+  - A point counts as reached within **50** units, flat. The way is planned anew every **0.5 s**, and when the moved goal has shifted by more than **40**.
 - Gravity scale: option 711 (default 1.5; 2.0 to 8.0 on the disc [D]). Turn rate scale: option 710 (0.4 to 2.0
   [D]). The turn rate itself: physics.md 5.1 ("Turning"): at most 25·r rad/s, accelerating at up to 100·r^1.5
   rad/s², r = option 710 (default 1) [X 0x274B80] [R]. Contact friction: option 691 (default 1.25; 2.0 to 5.0 on the disc [D]).
@@ -316,6 +338,58 @@ The constants 0.25, 600 and 1,200 are from the reference; they are not stored as
 When a guard's group hurts the player, guards that are chasing, waiting or attacking schedule a taunt [R]: the
 nearest guard after the minimum of the taunt range (option 689, default 0 to 0.8 s; (0, 0) on the disc [D]), the
 others staggered across the range by distance rank.
+
+### 6.4 Ranged weapons: what fires the launcher
+
+A guard's launcher is the class-140 object named by option 682, or else the first one inside the guard. [R] Being able
+to attack (6.2) only starts the attack clip; the shot itself comes from the clip, in one of three ways.
+
+**Label 421 in the attack clip fires the launcher**, once per label, with "aim" on [X 0x1CA224]. If the launcher names
+no target (stream option 929), its target becomes the guard's enemy. If nothing can be loaded, nothing happens. The
+labels a guard listens for, in any clip that plays as its state animation [X 0x1C9F94] [R]:
+
+| Label | Effect |
+|---:|---|
+| 312 | sets the guard's velocity to the clip's root motion at this moment (a push-off) |
+| 421 | fires the launcher |
+| 422, 423 | animated jump begins (also does what 312 does), ends. 422 does nothing if the clip has no 423 |
+| 424, 425 | heading locked, unlocked: between them the guard does not turn toward its target |
+| 426, 427 | state locked, unlocked: between them the guard makes no decisions, so nothing but a hit or a script takes it out of the clip. Entering a state clears the lock |
+| 428, 429 | hop clip begins, ends (8.1): reads the length and time of the hop from the clip's root motion between 430 and 432 (or 433 without 432) |
+| 430 | takes off: the hop velocity is set |
+| 431 | in the air |
+| 432 | start of the airborne loop |
+| 433 | landing; still in the air, the clip goes back to 432, or stands still here without 432 |
+| 434, 435 | absorbs all damage from here, until here |
+
+**Muggshot** (class 12) has two launchers and labels of its own: **1090 fires OID 1088, 1091 fires OID 1089**.
+[X 0x18B340, table 0x264934] Before the shot the target position is set: in the fights 1082 and 1084 it is the player's
+predicted position with the height replaced by the boss's own origin height + 20, so those shots fly level; in 1086 it
+is the predicted position + 20 in height. The prediction is min(distance / 6000 s, 1 s), scaled by the difficulty help.
+[X] [R]
+
+**Script events.** The guards with a launcher but no label 421 are fired by the script of their attack clip [D]:
+
+- **The throwers of worlds 30 to 34 and 36** (1948, 1731, 1928, 1931, 1409, 2056): clip event 2560 (frame 20 in world
+  32) loads the launcher, fires from the hand object's position, at the guard's enemy (the player if it has none),
+  aim offset (0, 0, 30), homing, with a flight time of **0.66 × distance / launch speed**, "aim" on. Event 2610
+  (frame 70) puts the guard back into state 2.
+- **1990 in world 26 and 1399 in world 27**: clip event 200 loads the launcher and fires it from the marker's
+  position and orientation at the player, with a set tilt that depends on the distance as a share of its longest
+  range, within 0 to 0.25 rad; the thrown object's gravity (stream option 129) is set from the guard's own custom
+  properties and the difficulty help, and since the arc is computed from the gravity this sets how fast it flies.
+  Events 140 and 230 only hide and show the thing in its hand.
+
+**Where a shot is aimed.** The aim point is the target object's **origin** (for the player, 90 above his feet) plus the
+launcher's target offset (script 869, [scripts.md](scripts.md) 12; zero unless set), turned
+with the target. [X 0x1A95D0] Whether it leads is the launcher's aim kind (script 966, stream 933): 0 does not, 1 aims
+at where the target will be, 2 is homing. On the disc 50 launchers are homing and 4 lead; the rest do not lead. [D] The
+lead time is a quadratic of the distance, clamped (scripts 967 to 969, streams 934 to 936). The distance can be
+remapped the same way (970 and 971, streams 937 and 938): 12 launchers aim at 0.4 × the distance, at most 400 units
+away. [D] Note the two numberings: as **stream** options, 966 to 971 belong to dialogues.
+
+A shot never hits the guard that fired it, and the guard ignores its own ammunition. [R] What the projectiles do:
+[interactables.md](interactables.md) 6.
 
 ## 7. Being hit
 
@@ -397,6 +471,19 @@ returns and the abandon flag is on, it goes to its starting place instead. [R]
   | stunned (state 16) | 4: absorbed | 0 | until the next deflation |
 
   So the opening runs from 25 frames into state 8 until frame 120 of the next spot clip.
+
+- **His solids do not shrink.** The inflate and deflate clips scale the body bone OID 96 (1 ↔ 1.5) and the ring under
+  him, OID 1495 (1 ↔ 2.90 by 2.21), and morph the skin OID 1491. The solid he is touched and hit by, OID 405 (a hull
+  about 220 wide and 255 high), hangs on the boss himself, and no clip scales it. [D] The boss's own record has no
+  collision surfaces. [D]
+- **How he chooses a hop** [R] [X for the clip values, 0x1CA090]: a hop goes **straight toward the current goal** (the
+  player while chasing, the marker 743 while returning), as far as the clip's own root motion between labels 430 and
+  433, or to the goal if that is nearer. The landing point is then moved to the nearest point of his path zone. If that
+  leaves less than half the hop, he tries again 100 units farther toward the goal, until it is enough or the goal is
+  reached. Last, the point is put on the ground found between 500 above and 100 below it, so he stands on the pads.
+  There is no other choice: he does not pick a pad. The flight time is the clip's, scaled by distance / clip length
+  within the limits of the time between hops, and the take-off velocity is the one that lands there under his gravity.
+  The path is renewed every 0.5 s and after each landing.
 
 **Losing health** [X 0x1E8BD0 to 0x1E8D10]: a counted hit follows section 7 with a stun count of 3. Each of the
 first three stuns (clip OID 1519, 110 frames) moves the stage 728 → 729 → 730 → 731 and takes one from the health

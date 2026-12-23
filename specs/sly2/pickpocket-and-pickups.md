@@ -331,7 +331,7 @@ a character (classes 53 to 55), or lying where it was dropped.
 | 1170 | 735 | which treasure is on it now |
 | 1171 | – | the only treasure kind it accepts (−1: any) |
 | 1173 | – | seconds a timed treasure may be carried (default 15) |
-| 1069, 1076, 1081 | – | radius, task request and enabled flag of an ordinary spot |
+| 1069, 1076, 1081 | 948, 527, 779 | radius, task request and priority of an ordinary spot (interactables.md 9; corrected 2026-12-23: 1081 is not an on/off flag) |
 
 - **The treasure definition** also holds four flags: timed, fragile, may be taken during a job, and its mesh group (option
   1154) and kind. A character's carried treasure is script ID 735 on the character; 738 takes it away.

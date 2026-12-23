@@ -954,10 +954,12 @@ The boss's state machine (OID 1259) runs the whole level. [D] for the states and
   behind, so later fights are faster. Attack range is unlimited (option 653 = 0 to 10000) with no delay between attacks
   (option 654 = 0, 0). Her attack damages the player by the normal rules (a charm, or a life). [D] [X] [R]
 - **One cane hit ends a fight.** Option 665 (non-fatal hits left) is 3 [D]. Each of the first three hits lowers it,
-  takes 1 from the boss's health (4 in all) and stuns her; when the stun clip (OID 1865) ends, the machine goes to the
-  next state. With 665 at 0, the fourth hit is fatal. [R]
-- The script stores a clean-up per fight that removes that fight's obstacles; it runs at frame label 16040 of the clip
-  in which she leaves (OID 1866). [D]
+  takes 1 from the boss's health (4 in all) and stuns her; when the stun clip (OID **1866**, 90 frames) ends, the
+  machine goes to the next state. (Correction: the earlier text named 1865. The disc binds state 16, stunned, to
+  1866, and state 10, the taunt after she has hurt the player, to 1865, 240 frames. [D]) With 665 at 0, the fourth
+  hit is fatal. [R]
+- The script stores a clean-up per fight that removes that fight's obstacles; it runs at frame label 16040 (frame
+  40) of the stun clip 1866, in which she also leaves. [D]
 
 ### 8.6 Losing, winning, leaving
 

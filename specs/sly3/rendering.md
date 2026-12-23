@@ -147,6 +147,8 @@ As ../sly2/rendering.md 4, with these Sly 3 differences [D]:
 | 8 | 9 | ink outlines (outline bodies) |
 | 9 | 10 | translucent, sorted far to near |
 | 10, 14 | 11, 13 | kind-3 light-and-shadow volumes |
+| 11 | 12 | particles, in submission order [X 0x14ABB4, 0x201450] |
+| 12, 13 | — | effect components with option 588: depth only, then colour ([effects.md](effects.md) 4.1) [X 0x20143C] |
 | 15 | — | kind 5 (44 shaders): colour only, no depth |
 
 Kind 2 in Sly 3: two untextured passes as in Sly 2; the depth test of the counting passes depends on flag `0x04`

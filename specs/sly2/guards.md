@@ -4,6 +4,21 @@ title: Sly 2 guards and swarming creatures - placement, perception, alert, chase
 side: reference
 status: draft
 sources:
+  - kind: disc
+    what: every class-124 object in all 43 worlds and the objects they name (2026-12-23)
+    used_for: section 5, the walking links
+  - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73), routines 0x1C20E8, 0x1C2148, 0x1C2170, 0x1C26E0 (2026-12-23)
+    used_for: section 5, how a link stores its places, its two regions, who may use it [X]
+  - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73), routines 0x209AD0, 0x209130, 0x207D98, 0x20BD88 (2026-12-23)
+    used_for: section 2.2, choice of an entry, option 245, flight markers [X]
+  - kind: disc
+    what: every option 243 to 248 on classes 56 to 67 in all 43 worlds, and the clips they name (2026-12-23)
+    used_for: section 2.2
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/guard.cpp, aijobs.cpp, aihit.cpp, aipursuit.cpp, ainoise.cpp, kind2.cpp, kind3.cpp (2026-12-23)
+    used_for: section 2.2, meanings of the states [R]
   - kind: executable
     what: SCUS_973.16 (SHA-256 a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73) and SCUS_974.64, the routines and constants named in 6.1a (2026-12-23)
     used_for: section 6.1a, turns, pauses, view rule, spacing constants
@@ -11,7 +26,7 @@ sources:
     what: every Sly 2 guard, swarmer and boss template; Sly 3's class-58 to 67 templates and v_gauntlet's generator 139785, script 2323 and endo_swarmer clips (2026-12-23)
     used_for: section 6.1a, the values and the example
   - kind: reference-project
-    what: SafeHouse Sly2-Release aipursuit.cpp, aijobs.cpp, guardlists.cpp, damage.cpp, po.cpp
+    what: SafeHouse @ c70803ce, Sly2-Release/aipursuit.cpp, aijobs.cpp, guardlists.cpp, damage.cpp, po.cpp (2026-12-23)
     used_for: section 6.1a, the choice of a place and the steering, marked [R]
   - kind: executable
     what: SCUS_973.16 (SHA-256 a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73), option-table entries 47, 362, 364, 365 at 0x2AC880 + 40 × ID and their routines; the knock-back routine at 0x1A16C8 (hit-kind tests at 0x1A170C and 0x1A1714) and its floats at 0x2BFACC to 0x2BFAD4 (2026-11-18)
@@ -57,6 +72,15 @@ sources:
   - kind: reference-project
     what: SafeHouse @ c70803ce, Sly2-Release/aijobs.cpp (the proximity job), launcher.cpp (method 970)
     used_for: section 4.4 [R]
+  - kind: executable
+    what: SCUS_973.16 (same hash), option-table entries 279, 322 and 1357 (2026-12-23)
+    used_for: script IDs 405, 446 and 1171 (section 2.1) [D]
+  - kind: executable
+    what: SCUS_973.16, the link test 0x001C26E0, the setup of guards 0x00206518, option 301's method 0x0020A518 (2026-12-23)
+    used_for: section 5, who may use a link [X]
+  - kind: disc
+    what: options 243 to 245 and 301 of every character of class 56 to 67, and of every placement, in all 43 worlds (2026-12-23)
+    used_for: section 5, the table of who may use a link [D]
 reviewed_by: pending
 date: 2026-12-23
 ---
@@ -142,6 +166,9 @@ A guard's **home** object (option 327) bounds how far it wanders when investigat
 A guard's script gets event 7 with the state added and the state removed [D]. Only the numbers used by the episode specs are listed; the
 meanings are [R].
 
+A script can also ask: script ID **405** with a number is true while that state is on. The guard running a command list is script ID
+**1171** on the list; his post is **446** ([scripts.md](scripts.md) 5; added 2026-12-23).
+
 | State | Meaning |
 |---:|---|
 | 18 | being grabbed |
@@ -151,6 +178,127 @@ meanings are [R].
 | 22 | held: covers 18 to 21, until he is on the floor again |
 | 29 | pursuing a target |
 | 30 | calm: walking a patrol or waiting |
+
+### 2.2 Which animation a guard shows (added 2026-12-23)
+
+Swarmers and bosses (class 56 to 67) follow the same rules. Times in frames are 1/60 s.
+
+**The entries.** Option 243 = (list of states, clip or state machine, flags). The flags are the playback flags of option
+106: **8 loops**, 0 plays once [R]; the disc has only these two (1,253 and 1,372 entries) [D].
+
+**The choice** [X: `0x00209AD0`]. Each time an activity starts, the guard's current states are compared with the entries:
+
+1. **every** state of the entry must be on;
+2. the entry must contain the **lowest-numbered** state that is on;
+3. of those, the one with the most states wins; a tie goes to the **first in option order**;
+4. if nothing fits, nothing plays, and the activity counts as finished at once [R]. So a creature without a clip
+   for state 5 has no pause when hit.
+
+Example: a pursuing guard who stands still has states 2 and 29. The entry (2, 29) beats (2); (4, 29) and (29) alone would not
+fit. The choice is not made again while the clip plays, even if another state is added [R].
+
+**The states** in option 243, 244 and 245 on the disc [D for the numbers, R for the meanings]. The numbers up to 26 except 22 and 24
+name one activity, and only one is on at a time. The rest, and 22 and 24, are backgrounds that stay on beside it.
+
+| State | Meaning, and when it is on |
+|---:|---|
+| 1 | **alarmed stand**: waiting on alert: no way to the target or noise, its end of a flight from something, guards halted by the game |
+| 2 | standing |
+| 3 | **striking**, but the entry is used only when the attack has no clip of its own (option 364) |
+| 4 | **after a strike that landed**: once, facing the target (a taunt), before the next decision |
+| 5 | hit |
+| 6 | hit hard: a hit that he didn't see coming |
+| 7 | knocked out |
+| 8 | moving while facing a target (circling, sidestepping); option 244 |
+| 9 | walking; with a background state, running |
+| 10 | only on Carmelita; no activity that sets it was found [X: the job code at `0x140000` to `0x1C0000`] |
+| 11 | **noticing** a target: once, turned to it, then the pursuit starts |
+| 12 | investigating, start: heard something |
+| 13 | **target lost**: the pursuit gives up |
+| 14 | investigating, end: found nothing |
+| 15 | using an object or a link: the jump to it; option 245 |
+| 16 | **asleep** (sleep dart): a state machine, asleep and then waking |
+| 17 | **shooting**, turned to the target |
+| 18, 19, 20, 21 | grabbed, carried, let go, thrown (2.1) |
+| 23 | **knocked into the air** by the juggling attack (kind `0x200000`), until he is up again |
+| 24 | background: attacking (3 or 4 beside it) |
+| 26 | **puzzled stand**, turned to something, 3 to 5 s. The trigger is not certain: a player it was after who has hidden [I] |
+| 27 | background: moving along a class-13 curve |
+| 28 | background: running to a place in a pursuit, to his station, or away (43) |
+| 29 | background: pursuing |
+| 30 | background: calm (patrol or waiting) |
+| 31 | background: investigating |
+| 35 | background: Dimitri's move between his places |
+| 36 | background: Carmelita's chase |
+| 38 | background: going to and keeping his **station**, an object he was given |
+| 39 | background: on a ladder or pipe (class 11) |
+| 40 | background: hanging from a hook (class 19, kind 3) |
+| 42 | only with 15, on Carmelita; hits and noises are ignored while it is on; what sets it is open |
+| 43 | background: **running away** from a target of the kind he fears, 5 to 7 s |
+
+So 29 + 9, 31 + 9 and 43 + 9 are the runs, and 29 + 2, 31 + 2 and 43 + 2 the alert stances. The guards' entry (3, 4) (95110) never fits,
+since 3 and 4 are never on together [R].
+
+**Clips by kind of hit: options 246, 247, 248** = (mask of contact kinds, clip, flags) [R; D for the values]:
+
+| Option | Overrides | On the disc |
+|---:|---|---|
+| 246 | state 5 | mostly gadgets' and traps' kinds: `0x400`, `0x800`, `0x1000` |
+| 247 | state 6 | `0x40000` (12 packages), `0x10000` (the five guards: struck by a flying body, characters.md 2.4) |
+| 248 | state 7 | `0x40000`, `0x400` to `0x4000`, `0xF800` |
+
+- The lowest bit of the hit's kind picks the entry. Without one, the choice above is made.
+- **5 or 6:** a hit he didn't see coming gives 6, any other 5. Kinds with an entry only in 246 always give 5, and so does a guard
+  with no clip for 6. At 0 health it is 7.
+
+**Four directions: option 244** = (states, four clips) [R]. The clips are **not** in a fixed order of directions: each one's
+direction is that of its own root motion.
+
+- It starts with the **second** clip.
+- It may change only at a step: while the clip is between its markers 381 and 382, or 383 and 384.
+- Then the clip whose direction is closest to the wanted one (in the guard's own frame) is taken; the playing clip's
+  score counts 1.1 times. The new clip starts at the same step's marker (381 or 383).
+- The guard moves exactly in the wanted direction, at the playing clip's own average speed.
+
+**Jumps: option 245** = (states, clip, four numbers). The four numbers (600, 1200, 0.75, 1.25 and so on) are read and **not
+used** by this version [X: `0x00207D98` keeps only the clip]. The jump follows the clip:
+
+**Clips with a flight.** A clip with markers 34, 35 and 36 is played as a jump, whichever option names it [X: `0x00209130`
+and `0x0020BD88` for the markers; R for the course]. This is what moves the playback between the sections:
+
+| Part | Begins | Meanwhile |
+|---|---|---|
+| start | at 0 | on the ground |
+| rising | at marker 34: he takes off | the first type-5 event loops this section |
+| falling | jump to marker 35, when the remaining flight time is (36 − 35) | if he is still in the air at the end, the next type-5 event leads to the **long-fall loop** at the back of the clip |
+| landing | jump to marker 36, when he **touches the floor** (at the earliest 0.15 s after take-off), or 5 s after the planned arrival | plays on to the end |
+
+- So the type-5 events are followed literally; the landing is what leads out of the loops.
+- **19779** (guard, state 7): take-off 5, loop 15 to 44, falling 45 to 59, long fall 150 to 190, landing 60, removed at 90.
+  150 to 190 is a fall, not a body lying down. **9183** (rat): 5, 15 to 25, 26 to 33, 100 to 140, 35, 55.
+- **Where to:** for a hit he turns to face where it came from and flies backward, as far as the clip's root moves between
+  markers 34 and 36. The flight takes (36 − 34) and has the gravity that the root's height at the halfway point implies.
+- **19771** (state 23) is different: markers 55 to 58 are the entry points for the first to fourth hit in the air, and the
+  type-5 event loops until he touches the floor. Then it goes to marker **60**, and plays to the end.
+
+**After the knock-out.** The clip itself takes the body away: a type-8 event names the guard, with a fade time
+(animation.md) [D]. As in Sly 3. There is no timer.
+
+| Who | State-7 clip | Removed at | Fade |
+|---|---|---:|---:|
+| boar, rhino, moose | 19779 | 90, 0.5 s after landing | 0.5 s |
+| pelican / vulture | 19779 | 80 | 0.4 / 0.5 s |
+| goat, goose, monkey, pelican swarmer, rat, ratso, wolf | 9183 | 55 | 0.4 s, wolf 0.75 s |
+| chopper / spider swarmer | 9183 | 60 / 10 | none / 0.4 s |
+| bear, bear cub | 19777 | 50 | 0.6 s |
+| mole; cobra, tentacle | 56233 | 200; when the clip stops | none; 0.5 s |
+| Carmelita, Jean Bison, Contessa, Dimitri, Rajan | 422, 32396, 9183 | never by the clip: their scenes decide | |
+
+- The event must act on the guard's **own copy**. Once removed, the copy is free to be leased again.
+- 13077, which the clips add at about the same time, is a particle emitter (class 29, package `pe_npc_death_dust`): the puff of dust.
+- The clips of option 248 carry their own removal (19777 at 30, 19765 at 20, 19927 at 60, 19935 at 55, 19937 at 40).
+
+Not checked: whether Sly 3 chooses in the same way.
 
 ## 3. Sight: the detector
 
@@ -313,13 +461,46 @@ Class 60 characters (Neyla in episode 1) can be told to walk a command list **on
   - So pursuers do not run straight at the target over ledges. An engine without the region graph will see them
     fall off.
   - The details of the region build were not traced.
+  - **The authored links are the class-124 objects** (added 2026-12-23): 2,429 records, nearly all in the packages
+    named `..._pz` (one or more per world) [D]. Each has a kind (option 1446) and two to six places in order. A place
+    is either a curve (1447, class 10) or a point (1448) [D].
+
+    | Kind | Places | Records |
+    |---:|---|---:|
+    | 0 | two curves | 702 |
+    | 1 | two curves | 723 |
+    | 1 | two points | 841 |
+    | 1 | three to six points | 163 |
+
+    - The first and the last place are looked up in the regions at load, so a link joins the region of its first place
+      to the region of its last [X `0x001C2170`]. Places between them are stops on the way [I].
+    - Most of the curves (2,289 of 2,844) are straight pieces with only two points [D]; the two of a link lie on the
+      two sides of what it crosses [I]. So the guard can cross anywhere along the piece, where a point allows one spot
+      only [I].
+    - Two points are 386 to 1,367 apart in most records (median 787, at most 2,364) [D]: jumps and drops between
+      roofs and ledges [I].
+    - **Who may use a link** [X `0x001C26E0`, `0x00206518`]. The link must be switched on, and the walker needs the right
+      **clips**. Kind 0 needs an entry (2.2) whose list of states is exactly (9), walking. Kind 1 needs that and an entry that is
+      exactly (15), the jump. An entry with 15 and another state does not count. This is found out once, when the
+      character is set up.
+
+      | May use | Characters [D] |
+      |---|---|
+      | **kind 0 only** | **every guard of class 58** (boar, moose, pelican, pig, rhino, vulture); Arpeggio (65); the bear (66) |
+      | kinds 0 and 1 | the swarmers (57: goat, goose, monkey, pelican, rat, ratso, wolf) and small swarmers (chopper, spider); Dimitri (59), Neyla (60), Rajan (61), Jean Bison (62), Carmelita (63), the Contessa (64), the bear cub (67) |
+      | none | the creatures that stay in one place (57: mole, tentacle, cobra) |
+
+      So an ordinary guard never jumps after the player over a kind-1 link. A swarmer does.
+    - **Limited regions:** a walker with option 301 (up to eight regions, class 17) may use a link only if the regions at both of its ends
+      are in his list. Without the option there is no limit [X]. The disc uses it once: a rhino guard placed in the palace
+      hub (placement 106697, region 117200) [D].
 - **Following a curve does not set the height** (added 2026-11-26) [R]. Command 601's path step (job `0xC0`) takes
   the nearest point of the curve, then steps a fixed distance along it (forward or back, clamped or wrapped). Each
   step is handed to an ordinary "go to" job as a target. The guard or creature walks there with its own step physics:
   gravity, and a floor found by its probe points (physics.md).
   - Its height comes from the floor under it, not from the curve's z.
   - Over a void it has no floor, so it falls.
-  - Swarming creatures (class 57) are guards (class 56) and move the same way.
+  - A test for class 56 is true for swarming creatures (class 57) too, and they move the same way.
   - A creature that keeps the curve's height and walks over voids is missing the step physics, not a curve rule.
   - The same holds for "go to" and "use" targets: the guard walks or jumps to them and its height comes from the
     floor. A use of a plain marker (command 606) first drops the target onto the floor (from 100 above to 150 below),
@@ -655,7 +836,7 @@ below; option 254 is on all 28.
 | 315 | object 13065 | view volume (section 3) |
 | 320, 321 | 1, 1 | strike without turn-taking; attack off screen |
 | 327, 331, 304, 305, 306 | objects 13059, 8698, 12718, 12716, 12787 | home, grab point for Murray, two helpers, pocket object |
-| 332 | 1 | (launch reaction flag) |
+| 332 | 1 | 1: a body hit into flight strikes others with kind 0x10000 (characters.md 2.4) |
 | 226 | object 19755 (27 templates), 19853 (the pig) | |
 | 233 | 3 to 4 action objects | attacks (section 6.1) |
 | 59 | 0.5 (23 templates), 1.0 (all 5 boar templates) | |
@@ -703,7 +884,7 @@ search distances 200 … 1,200 / 300 … 400 / 350, action defaults, shot angles
 ## 11. Open questions
 
 - (Resolved: strike damage, section 6.3; the animation each action plays, section 6.4.) What the non-strike actions' event 12 launches.
-- Options 49, 53, 59, 62, 226, 304, 305, 332 and 361: roles not established.
+- Options 49, 53, 59, 62, 226, 304, 305 and 361: roles not established.
 - Which option sets a guard's own alarm template.
 - Spawner timing and which templates a hub spawner uses when (missions.md).
 - The prize IDs 1114 to 1143.

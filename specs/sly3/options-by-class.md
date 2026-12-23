@@ -59,14 +59,15 @@ Gathered from the other Sly 3 specs; each keeps its source's tag. Options not li
 | 501 to 508 | 96 laser | look and parts; 508 one beam per occurrence | alarms-sensors.md 2 |
 | 552 to 597 | 191, 192 effect components | particle emission, motion, drawing [I] | Sly 2 effects |
 | 609 to 644 | 27, 30, 31 emitters | emission and launch; 617 / 670 the position kind | classes/effects-logic-ui.md 1 |
-| 858 to 920 | 10 to 12 curves | curve settings (Sly 2's 806 to 865) [R] | — |
+| 858 to 922 | 10 to 12 pipe, ledge, rope; 37 post | how Sly may catch and use them [X] | interactables.md 5c |
+| 1105 to 1124 | 38 hook | the same block at 1111 to 1118; the others not read | interactables.md 5c |
 | 834 to 841 | 24 exit | arrival point, wipe, arming, redirect, delay, fire, task pairs | level-flow.md 4.2 |
 | 843 to 848 | 40 arrival point | extra IDs 424 / 425, goals, task pairs, placements, arrival script | level-flow.md 5.2 |
 | 937 | actors | maximum hit points [X] | guards.md 2 |
 | 954 to 979 | pickups, loot | effects, ground time (964), loot kinds (970), treasure at sea | pickpocket-and-pickups.md |
 | 1094 to 1104 | 68 turret | tilt and pan limits, field of view, smoothing | vehicles-and-minigames.md 2 |
 | 1128 to 1143 | 111 breakables | events, hit reactions, pieces, rewards | interactables.md 2 |
-| 1163 to 1170 | 33 use point | use radius, object used, animations | interactables.md 5 |
+| 1163 to 1170 | 33 use point | reach, the script it starts, who may use it | interactables.md 5 |
 | 1184 to 1189 | 139 noise template | perception, radius, height range, lifetime, kind; 1189 make a noise | guards.md 4 |
 | 1197 to 1209 | 113 to 115 gadget objects | effect object, bomb radius, capture part | gadgets.md 3 |
 | 1210 to 1243 | 158 to 167 screens | priority, pause, idle limit, ten arguments | user-interface.md 1.3 |
