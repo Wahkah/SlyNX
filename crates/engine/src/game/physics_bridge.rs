@@ -197,7 +197,12 @@ impl PhysicsBridge {
         let wt = world.world_transforms();
         let fl = world.flags_column();
         let mut moved = false;
-        for (&slot, &b) in &self.body_of {
+        // Every body of an object: a Sly 2 or Sly 3 solid has one per collision part.
+        for (i, &slot) in self.slot_of_body.iter().enumerate() {
+            if slot == u32::MAX {
+                continue;
+            }
+            let b = BodyId(i as u32);
             let s = slot as usize;
             if s >= fl.len() || world.handle(slot).is_none() {
                 self.cw.set_enabled(b, false);

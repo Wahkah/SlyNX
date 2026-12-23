@@ -2170,8 +2170,8 @@ fn sly2_episode_menu_input(s: &Sly2, f: u32, from: &mut Option<u32>, ended: i32)
 /// For task `id` listed in an object's task list (a module definition setting property 1841 to a list naming it):
 /// a prop below that object whose module counts its hits only while a volume's flag 1476 is set, and that
 /// volume (the `(op112 <volume> …) 1476` its hit handler reads) (vehicles-and-minigames.md 5.2: elephant 106765's
-/// headdress 6451 and volume 118720). *Stand-in* [I]: the route does not ride the elephant, so it counts the character
-/// as inside that volume while it attacks (`TriggerVolume::visit`).
+/// headdress 6451 and volume 118720). *Stand-in* [I]: the route puts the character above
+/// the elephant's back instead of leaping there; it lands and rides.
 fn sly2_list_target(s: &Sly2, id: i32) -> Option<(engine::object::Handle, Option<engine::object::Handle>)> {
     use engine::behavior::Behavior;
     let g = s.game.as_ref()?;
@@ -2218,6 +2218,52 @@ fn sly2_list_target(s: &Sly2, id: i32) -> Option<(engine::object::Handle, Option
         })
 }
 
+/// The pad for striking `prop` from volume `v` on the back of the moving object that carries both (m2_elephant_rampage,
+/// vehicles-and-minigames.md 5.2). Off its back, the character is put above the volume (standing in for the leap from
+/// a roof) and drops onto it; from there on it has to land, keep its footing and strike by the pad: the stick to the
+/// front of the back, then a jump and its air attack once a second.
+fn sly2_ride_input(
+    s: &mut Sly2,
+    k: u32,
+    prop: engine::object::Handle,
+    v: engine::object::Handle,
+) -> Option<FrameInput> {
+    let g = s.game.as_mut()?;
+    let w = &g.world;
+    let me = w.player?;
+    let at = w.position(me)?;
+    let to = w.position(prop)?;
+    let (m, lo, hi) = engine::behavior::sly2_props::volume_box(w, v)?;
+    let mid = m.transform_point([0, 1, 2].map(|i| (lo[i] + hi[i]) * 0.5));
+    let d = [to[0] - mid[0], to[1] - mid[1]];
+    let l = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1.0);
+    // A stand well inside the volume, toward the prop.
+    let stand = [mid[0] + d[0] / l * 60.0, mid[1] + d[1] / l * 60.0];
+    let riding = w.sly2.as_deref()?.supports.contains_key(&w.slot(me)?);
+    if !riding && k.is_multiple_of(FPS) {
+        let (sn, cs) = (d[1] / l, d[0] / l);
+        let cols = [[cs, sn, 0.0], [-sn, cs, 0.0], [0.0, 0.0, 1.0]];
+        let top = mid[2] + (hi[2] - lo[2]) * 0.5;
+        g.systems.player.place(&mut g.world, engine::math::Affine { cols, t: [stand[0], stand[1], top] });
+        return Some(FrameInput::default());
+    }
+    let (dx, dy) = (stand[0] - at[0], stand[1] - at[1]);
+    let off = (dx * dx + dy * dy).sqrt();
+    // Back to the stand when off it, else turned to the prop just before a strike.
+    let toward = if off > 60.0 { Some(dy.atan2(dx)) } else { (k % FPS < 4).then(|| d[1].atan2(d[0])) };
+    let left = toward.map_or([0.0; 2], |a| {
+        let a = a - w.shared.camera_yaw + std::f32::consts::FRAC_PI_2;
+        [0.6 * a.cos(), 0.6 * a.sin()]
+    });
+    // Cross then Square in the air: Sly's cane swing on the ground is not in the engine.
+    let b = match k % FPS {
+        4 if riding && off <= 100.0 => platform_api::Buttons::B.0,
+        16 if riding => platform_api::Buttons::Y.0,
+        _ => 0,
+    };
+    Some(FrameInput { left, pressed: b, buttons: b, ..Default::default() })
+}
+
 /// The turret the player drives (class 69), if any.
 fn sly2_driven_turret(s: &Sly2) -> Option<engine::object::Handle> {
     let w = &s.game.as_ref()?.world;
@@ -2225,8 +2271,9 @@ fn sly2_driven_turret(s: &Sly2) -> Option<engine::object::Handle> {
 }
 
 /// The pad for a driven turret aiming at `target` (vehicles-and-minigames.md 3.3): the left stick turns the barrel
-/// (its +X) toward the target (x pans, the barrel turning left for −x; y tilts up), and a face button fires four times a
-/// second once the barrel points within 0.03 rad of it. No lead for a moving target.
+/// (its +X) toward the target (x pans, the barrel turning left for −x; y tilts up), and R1 is held while the barrel
+/// points within 0.03 rad of it, in bursts short enough not to overheat (heat 2 per 0.25 s up to 14, cooling 6). No
+/// lead for a moving target.
 fn sly2_turret_input(s: &Sly2, target: engine::object::Handle, f: u32) -> Option<FrameInput> {
     let turret = sly2_driven_turret(s)?;
     let w = &s.game.as_ref()?.world;
@@ -2239,9 +2286,57 @@ fn sly2_turret_input(s: &Sly2, target: engine::object::Handle, f: u32) -> Option
     let wrap = |a: f32| (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
     let (dy, dp) = (wrap(yaw(d) - yaw(fwd)), pitch(d) - pitch(fwd));
     let stick = [(-dy * 20.0).clamp(-1.0, 1.0), (dp * 20.0).clamp(-1.0, 1.0)];
-    let fire = dy.abs() < 0.03 && dp.abs() < 0.03 && f.is_multiple_of(FPS / 4);
-    let b = if fire { platform_api::Buttons::B.0 } else { 0 };
-    Some(FrameInput { left: stick, pressed: b, buttons: b, ..Default::default() })
+    let fire = dy.abs() < 0.03 && dp.abs() < 0.03 && f % (2 * FPS) < 5 * FPS / 4;
+    let b = if fire { platform_api::Buttons::ZR.0 } else { 0 };
+    Some(FrameInput { left: stick, buttons: b, ..Default::default() })
+}
+
+/// The pad for a driven machine of class 50 (vehicles-and-minigames.md 2.1, the RC chopper): the left stick points
+/// at the nearest reactive prop whose module asks its property 1857's task to be done (the jeep), and Cross is
+/// pressed when a bomb would land on it.
+fn sly2_machine_input(s: &Sly2, f: u32) -> Option<FrameInput> {
+    use engine::behavior::Behavior;
+    let g = s.game.as_ref()?;
+    let w = &g.world;
+    let me = w.shared.driving.filter(|&h| w.class(h) == Some(engine::behavior::vehicles::flight::MACHINE_CLASS))?;
+    let p = g.scripts()?.program();
+    let at = w.position(me)?;
+    let asks = |h: engine::object::Handle| {
+        let m = w.module(h);
+        m >= 0
+            && (m as usize) < p.module_count()
+            && p.definitions(m as usize).iter().any(|&(_, n)| {
+                let t = format!("{}", p.display(n));
+                t.contains(" 1857)") && t.contains(" 1104)")
+            })
+    };
+    let to = w
+        .handles()
+        .filter(|&h| w.in_world(h) && matches!(w.behavior(h), Some(Behavior::Sly2Prop(p)) if !p.done()) && asks(h))
+        .filter_map(|h| w.position(h))
+        .min_by(|a, b| d2(*a, at).total_cmp(&d2(*b, at)))?;
+    let v = engine::behavior::vehicles::flight::velocity(w, me);
+    let d = [to[0] - at[0], to[1] - at[1]];
+    let flat = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1.0);
+    let speed = (v[0] * v[0] + v[1] * v[1]).sqrt();
+    // Push against the drift across the line to the target. Too close to turn onto it, go on straight for a new run.
+    let line = [d[0] / flat, d[1] / flat];
+    let along = v[0] * line[0] + v[1] * line[1];
+    let across = [v[0] - along * line[0], v[1] - along * line[1]];
+    let push = if flat < 1500.0 && along < 0.9 * speed && speed > 1000.0 {
+        [v[0] / speed, v[1] / speed]
+    } else {
+        [line[0] - across[0] / 500.0, line[1] - across[1] / 500.0]
+    };
+    // The pad object's heading is the stick's angle turned by the camera's (scripts.md 5).
+    let a = push[1].atan2(push[0]) - w.shared.camera_yaw + std::f32::consts::FRAC_PI_2;
+    // A bomb leaves at 0.6 of the speed along the machine's heading and falls at 8000 (2.1): dropped when it would
+    // land on the target.
+    let x = w.world_transform(me)?.cols[0];
+    let lead = 0.6 * speed * (at[2] - to[2]).max(0.0) / 8000.0;
+    let miss = (d[0] - x[0] * lead).hypot(d[1] - x[1] * lead);
+    let b = if miss < 150.0 && f % 2 == 0 { platform_api::Buttons::B.0 } else { 0 };
+    Some(FrameInput { left: [a.cos(), a.sin()], pressed: b, buttons: b, ..Default::default() })
 }
 
 /// The pad for a dance (vehicles-and-minigames.md 5 and 5.1), `None` when no music clock runs: each beat of the
@@ -2361,6 +2456,43 @@ pub const SLY2_EXIT_ROWS: [(i32, i16); 9] =
 const SLY2_MENU_ROW: i16 = 1;
 const SLY2_MENU_EXIT: i32 = 1329;
 
+/// For working on one job without playing up to it: `SLYNX_SLY2_FROM=<row>:<job name>` loads the row and sets done
+/// every task the job's first task needs, directly or not. The full route never sets it.
+fn sly2_start_from(s: &mut Sly2, from: &str) -> Result<(), String> {
+    let (row, job) = from.split_once(':').ok_or("expected <row>:<job name>")?;
+    s.load_row(row.parse().map_err(|_| "bad row")?)?;
+    // The row's own opening first (row 8's task 1999 is current on arrival and its exit reloads the row).
+    for _ in 0..6 * FPS {
+        s.update(&FrameInput::default(), 1.0 / FPS as f32);
+    }
+    let g = s.game.as_mut().ok_or("no world")?;
+    engine::game::sly2_jobs::with(&mut g.world, |j, _| {
+        let first = j.graph.jobs.iter().find(|d| d.name == job).and_then(|d| d.first).ok_or("no such job")?;
+        let mut need = vec![first];
+        let mut at = 0;
+        while at < need.len() {
+            for &p in &j.graph.tasks[need[at]].prereq {
+                if !need.contains(&p) {
+                    need.push(p);
+                }
+            }
+            at += 1;
+        }
+        for &t in need[1..].iter().rev() {
+            // Its exit is not taken: the start is already past it.
+            let exit = j.graph.tasks[t].exit.take();
+            j.force_state(t, engine::game::sly2_jobs::state::DONE);
+            j.graph.tasks[t].exit = exit;
+        }
+        j.request(first, engine::game::sly2_jobs::state::AVAILABLE, true);
+        j.request_current(first, true);
+        // No completion screens for the jobs set done.
+        j.notices.clear();
+        Ok(())
+    })
+    .ok_or("no jobs")?
+}
+
 /// Sly 2, episode 1 as far as scripted play and the job system go: a new game, then [`game::smoke::pattern`] input. A task
 /// that does not move for [`SLY2_STALL_AFTER`] seconds is journalled with what would finish it, then requested done
 /// (forced), as its event would; exits and loads are the job system's. After [`SLY2_JOBS`] jobs (or the time), the
@@ -2381,6 +2513,12 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
     if let Err(e) = s.new_game(None) {
         st.failure = Some(format!("new game: {e}"));
         return JobRun { stage: st, journal, current, stall: "no world".into() };
+    }
+    if let Ok(from) = std::env::var("SLYNX_SLY2_FROM")
+        && let Err(e) = sly2_start_from(&mut s, &from)
+    {
+        st.failure = Some(format!("SLYNX_SLY2_FROM: {e}"));
+        return JobRun { stage: st, journal, current, stall: "no start".into() };
     }
     st.load_ms = t0.elapsed().as_secs_f64() * 1000.0;
     st.world = s.current().map(|c| c.row);
@@ -2408,7 +2546,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
     // attacks went on into the closing scene and broke it).
     let mut attack_task: Option<usize> = None;
     let mut attack_target: Option<engine::object::Handle> = None;
-    // A volume the character counts as inside while the attack lasts (`sly2_list_target`).
+    // The volume the character has to be in while it attacks, on the back of what it rides (`sly2_ride_input`).
     let mut attack_visit: Option<engine::object::Handle> = None;
     let mut photo_from: Option<(u32, engine::object::Handle)> = None;
     let mut toss: Option<(u32, engine::object::Handle, engine::object::Handle)> = None;
@@ -2460,7 +2598,7 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
         let turret = attack_target
             .filter(|_| attack_task.is_some() && sly2_jobs(&s).and_then(|j| j.current) == attack_task)
             .and_then(|h| sly2_turret_input(&s, h, f));
-        let menu = menu.or(turret);
+        let menu = menu.or(turret).or_else(|| sly2_machine_input(&s, f));
         let dance = sly2_dance_input(&s);
         let input = if let Some(i) = menu.or(dance) {
             i
@@ -2496,21 +2634,19 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             let boss =
                 attack_target.and_then(|h| s.game.as_ref()?.world.class(h)).is_some_and(|c| (59..=68).contains(&c));
             let same_task = sly2_jobs(&s).and_then(|j| j.current) == attack_task;
-            same_task && k < if boss { SLY2_STALL_AFTER as u32 * FPS } else { 3 * FPS }
+            same_task && k < if boss || attack_visit.is_some() { SLY2_STALL_AFTER as u32 * FPS } else { 3 * FPS }
         }) {
             // Each jump starts beside the target again (it moves; no path-finding).
             if k % FPS == 0
+                && attack_visit.is_none()
                 && let Some(h) = attack_target
             {
                 sly2_stand_by(&mut s, h);
             }
-            if let Some(v) = attack_visit
-                && let Some(g) = s.game.as_mut()
-                && let Some(engine::behavior::Behavior::Sly2Volume(t)) = g.world.behavior_mut(v)
-            {
-                t.visit = true;
+            match (attack_visit, attack_target) {
+                (Some(v), Some(h)) => sly2_ride_input(&mut s, k, h, v).unwrap_or_default(),
+                _ => sly2_attack_input(k),
             }
-            sly2_attack_input(k)
         } else if placed_here {
             sly2_spare_early_props(
                 &s,
@@ -2622,13 +2758,21 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                 in_follow = true;
             }
             since = 0.0;
-        } else if s.waits_on_ending_clip() {
-            // A cutscene waiting for a clip that ends by itself counts slowly (up to SLY2_CUTSCENE_STALL).
+        } else if (s.waits_on_ending_clip() || task.is_some_and(|t| sly2_sequence_sets(&s, t)))
+            && !task.is_some_and(|t| {
+                sly2_jobs(&s)
+                    .map(|j| j.graph.tasks[t].id)
+                    .is_some_and(|id| sly2_counts_kills(&s, id) && sly2_creature_free(&s))
+            })
+        {
+            // (A fight that a sequence times, m2_boardroom_brawl's 1591, is fought while it runs, and waited for
+            // between its creatures.)
+            // A cutscene waiting for a clip that ends by itself, or for a time, or whose commands still to come set
+            // the current task (m1_boss's 1732 sets 1931 after its list and signal waits), counts slowly (up to
+            // SLY2_CUTSCENE_STALL).
             if !in_cutscene {
-                journal.push(format!(
-                    "{:.1} s: a sequence waits for a clip that ends: stall counted slowly",
-                    f as f32 / FPS as f32
-                ));
+                journal
+                    .push(format!("{:.1} s: a sequence plays to its end: stall counted slowly", f as f32 / FPS as f32));
                 in_cutscene = true;
             }
             since += 1.0 / FPS as f32 * SLY2_STALL_AFTER / SLY2_CUTSCENE_STALL;
@@ -2698,6 +2842,14 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             if did.is_none() {
                 for &k in playable {
                     let Some(id) = sly2_jobs(&s).map(|j| j.graph.tasks[k].id) else { continue };
+                    if let Some((c, prop)) = sly2_crawl_under(&s, id).filter(|(c, _)| !visited.contains(c)) {
+                        let g = s.game.as_ref().unwrap();
+                        let (co, po) = (g.world.sly2_id(c), g.world.sly2_id(prop));
+                        visited.push(c);
+                        crawl = Some((f + 1, c, c));
+                        did = Some((k, format!("crawling under prop {po:?} by its crawl space {co:?}")));
+                        break;
+                    }
                     if let Some((c, v)) = sly2_crawl_target(&s, id) {
                         let g = s.game.as_ref().unwrap();
                         let (co, vo) = (g.world.sly2_id(c), g.world.sly2_id(v));
@@ -2710,8 +2862,8 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
             // Creatures a volume counts, for a task whose script names their placement: Murray tosses them in.
             // Or Bentley, for a task whose prop takes only thrown objects (each kind of toss has its own limit).
             // A task in an object's task list (property 1841, m2_elephant_rampage's jewels): the prop of that
-            // object's copy whose hit handler counts hits while a volume's flag 1476 is set is attacked, the
-            // character counting as inside that volume while it attacks (vehicles-and-minigames.md 5.2).
+            // object's copy whose hit handler counts hits while a volume's flag 1476 is set is attacked by the
+            // character riding there (vehicles-and-minigames.md 5.2).
             if did.is_none() {
                 for &k in playable {
                     let Some(id) = sly2_jobs(&s).map(|j| j.graph.tasks[k].id) else { continue };
@@ -2720,10 +2872,9 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                             .game
                             .as_ref()
                             .map_or((None, None), |g| (g.world.sly2_id(prop), volume.and_then(|v| g.world.sly2_id(v))));
-                        sly2_stand_by(&mut s, prop);
                         attack_target = Some(prop);
                         attack_visit = volume;
-                        did = Some((k, format!("attacked prop {po:?} inside volume {vo:?}")));
+                        did = Some((k, format!("attacked prop {po:?} from volume {vo:?}, riding what carries it")));
                         break;
                     }
                 }
@@ -2864,6 +3015,18 @@ pub fn run_sly2_job(cfg: &Config) -> JobRun {
                                 succ.iter()
                                     .copied()
                                     .find(|k| open(k) && in_job(k))
+                                    // The rest of the same job before another job's marker (m1_brawl's three
+                                    // alarm boxes, each current once hit, name no successor among themselves).
+                                    .or_else(|| {
+                                        let job = j.graph.tasks[t].job;
+                                        // Not its reminders, which lead nowhere and stay available for good.
+                                        let leads = |k: usize| {
+                                            let d = &j.graph.tasks[k];
+                                            d.script.is_some() || !d.succ.is_empty()
+                                        };
+                                        (0..j.states.len())
+                                            .find(|&k| k != t && open(&k) && leads(k) && j.graph.tasks[k].job == job)
+                                    })
                                     .or_else(|| (0..j.states.len()).find(|k| *k != t && open(k) && in_job(k)))
                                     .or_else(|| succ.iter().copied().find(open))
                             })
@@ -3264,18 +3427,7 @@ fn sly2_play_by_script(
     // whose own script counts knock-outs (task events 23 and 24: m1_heist's siege counts nine of the generator's
     // rats).
     let by_job = scripted.iter().any(|&h| w.class(h) == Some(132));
-    let counts_kills = w.handles().find(|&h| w.class(h) == Some(133) && w.sly2_id(h) == Some(id)).is_some_and(|t| {
-        let m = w.module(t);
-        g.scripts().is_some_and(|i| {
-            let p = i.program();
-            m >= 0
-                && (m as usize) < p.module_count()
-                && p.definitions(m as usize).iter().any(|&(e, n)| {
-                    let text = format!("{}", p.display(n));
-                    e == 17 && (text.contains("((23 24)") || text.contains("((24 23)"))
-                })
-        })
-    });
+    let counts_kills = sly2_counts_kills(s, id);
     // Props that ask for a task not available yet would break for nothing (interactables.md 3.2: a reactive prop
     // starts unsealed; m1_heist's 123934, which asks for 1895, stands by 1893's fight): no creature near one is
     // fought.
@@ -3332,6 +3484,21 @@ fn sly2_play_by_script(
         .iter()
         .flat_map(|&t| sly2_scripted_for(s, t))
         .find(|&h| !visited.contains(&h) && s.game.as_ref().is_some_and(|g| g.world.class(h) == Some(26)))?;
+    // A prop here that asks for the same task is broken first: it is in the way to the door (m1_recon's vent cover
+    // 120985 and the door 136718 behind it both ask for 1789).
+    let cover = job_tasks.iter().map(|&t| sly2_scripted_for(s, t)).find(|v| v.contains(&door)).and_then(|v| {
+        let w = &s.game.as_ref()?.world;
+        v.into_iter().find(|&h| {
+            !visited.contains(&h) && w.in_world(h) && matches!(w.behavior(h), Some(Behavior::Sly2Prop(p)) if !p.done())
+        })
+    });
+    if let Some(h) = cover {
+        visited.push(h);
+        let oid = s.game.as_ref()?.world.sly2_id(h);
+        sly2_stand_by(s, h)?;
+        *attack = Some(h);
+        return Some(format!("attacked prop {oid:?}, in the way to a door"));
+    }
     visited.push(door);
     let g = s.game.as_mut()?;
     let oid = g.world.sly2_id(door)?;
@@ -3342,12 +3509,61 @@ fn sly2_play_by_script(
     Some(format!("left by door {oid:?} (its script asks for a task of the job; from row {here:?})"))
 }
 
+/// Whether a running sequence has a command still to come that sets task `t` (its index).
+fn sly2_sequence_sets(s: &Sly2, t: usize) -> bool {
+    use game::sly2::talk::{SeqCommand, sequence_commands};
+    let Some(id) = sly2_jobs(s).map(|j| j.graph.tasks[t].id) else { return false };
+    s.game.as_ref().is_some_and(|g| {
+        s.silent_runs().iter().any(|r| {
+            sequence_commands(&g.world, r.sequence)
+                .iter()
+                .skip(r.at)
+                .any(|c| matches!(c, SeqCommand::Task { task, .. } if *task == id))
+        })
+    })
+}
+
+/// Whether a creature stands in the world to be fought.
+fn sly2_creature_free(s: &Sly2) -> bool {
+    use engine::behavior::Behavior;
+    s.game.as_ref().is_some_and(|g| {
+        let w = &g.world;
+        w.handles().any(|h| {
+            w.in_world(h)
+                && matches!(w.behavior(h), Some(Behavior::Sly2Guard(c)) if !c.knocked_out() && c.escort.is_none())
+        })
+    })
+}
+
+/// Whether task `id`'s own script counts knock-outs (its task-event handler takes 23 and 24).
+fn sly2_counts_kills(s: &Sly2, id: i32) -> bool {
+    let Some(g) = s.game.as_ref() else { return false };
+    let w = &g.world;
+    w.handles().find(|&h| w.class(h) == Some(133) && w.sly2_id(h) == Some(id)).is_some_and(|t| {
+        let m = w.module(t);
+        g.scripts().is_some_and(|i| {
+            let p = i.program();
+            m >= 0
+                && (m as usize) < p.module_count()
+                && p.definitions(m as usize).iter().any(|&(e, n)| {
+                    let text = format!("{}", p.display(n));
+                    e == 17 && (text.contains("((23 24)") || text.contains("((24 23)"))
+                })
+        })
+    })
+}
+
 /// A volume that counts creatures (option 433 naming a class other than the playable families) for task `id`, whose
 /// script names the placement of a creature of that class: the creature standing free nearest the volume, and the
 /// volume (missions.md 4.3: 1884 names rat placement 123920, and water main
 /// volume 125273 counts class 57).
 fn sly2_toss_target(s: &Sly2, id: i32) -> Option<(engine::object::Handle, engine::object::Handle)> {
     use engine::behavior::Behavior;
+    // A task that counts knock-outs is a fight (m2_boardroom_brawl's 1591, whose volume 106921 only opens the
+    // creatures' door).
+    if sly2_counts_kills(s, id) {
+        return None;
+    }
     let g = s.game.as_ref()?;
     let w = &g.world;
     let task = w.handles().find(|&h| w.class(h) == Some(133) && w.sly2_id(h) == Some(id))?;
@@ -3995,6 +4211,21 @@ fn sly2_crawl_target(s: &Sly2, id: i32) -> Option<(engine::object::Handle, engin
     )
 }
 
+/// A crawl space of a prop that a declared custom property ties to task `id`, and the prop (missions.md 4.4: of the
+/// tables 91471, the one placed by 108360 has 1589 as its 1799, and a crawl under it asks for that task).
+fn sly2_crawl_under(s: &Sly2, id: i32) -> Option<(engine::object::Handle, engine::object::Handle)> {
+    use engine::world::sly2::CustomValue;
+    let w = &s.game.as_ref()?.world;
+    engine::world::sly2::custom_properties(w).iter().find_map(|p| {
+        if !matches!(p.value, CustomValue::Int(i) | CustomValue::Object(i) if i == id) {
+            return None;
+        }
+        let prop = if w.class(p.object) == Some(6) { w.children(p.object).next()? } else { p.object };
+        let c = w.children(prop).find(|&c| w.class(c) == Some(27) && w.in_world(c) && w.module(c) >= 0)?;
+        Some((c, prop))
+    })
+}
+
 /// The pad for a crawl, `k` frames after it starts (interactables.md 9): Sly (Left) put in the middle of crawl space
 /// `c` on its floor, Circle (A) there starts the crawl, which brings volume `v` in; then Sly reaches `v` while still
 /// crawling (its visit flag: the crawl's movement is not played, and putting him in the volume's middle, out of
@@ -4005,7 +4236,23 @@ fn sly2_crawl_input(s: &mut Sly2, k: u32, c: engine::object::Handle, v: engine::
         20 | 22 | 24 => platform_api::Buttons::A.0,
         _ => 0,
     };
-    if k == 10 {
+    if k == 10 && c == v {
+        // A crawl space under a prop's edge (sly2_crawl_under): on the floor beside the prop, in the crawl's reach.
+        if let Some(g) = s.game.as_mut()
+            && let Some(at) = g.world.position(c)
+            && let Some(prop) = g.world.parent(c).and_then(|p| g.world.position(p))
+        {
+            let out = [at[0] - prop[0], at[1] - prop[1]];
+            let len = (out[0] * out[0] + out[1] * out[1]).sqrt().max(1.0);
+            let floor = [150.0f32, 100.0, 200.0, 50.0, 0.0].iter().find_map(|d| {
+                let from = [at[0] + out[0] / len * d, at[1] + out[1] / len * d, at[2] + 100.0];
+                g.systems.physics.queries().ground(&g.world, from, 400.0).map(|f| f.0)
+            });
+            // None found: just above the prop's own floor, as sly2_stand_by does.
+            let t = floor.unwrap_or([at[0] + out[0] / len * 150.0, at[1] + out[1] / len * 150.0, prop[2] + 5.0]);
+            g.systems.player.place(&mut g.world, engine::math::Affine { t, ..engine::math::Affine::IDENTITY });
+        }
+    } else if k == 10 {
         sly2_enter_volume(s, c);
     }
     if k == SLY2_CRAWL_INTO

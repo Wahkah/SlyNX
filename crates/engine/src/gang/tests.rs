@@ -498,6 +498,34 @@ fn gang_switching_and_bentley_toss() {
     let _ = spec::HEALTH;
 }
 
+#[test]
+fn a_sequence_takes_bentley_out_of_murrays_hands() {
+    let mut g = Gang::new(
+        vec![Character::new(Who::Murray, [0.0; 3], 0.0), Character::new(Who::Bentley, [100.0, 0.0, 0.0], 0.0)],
+        shared(),
+    );
+    assert!(g.hold_bentley());
+    assert!(!g.switch_to(Who::Bentley), "carried");
+    g.release_bentley();
+    assert_ne!(g.get(Who::Bentley).unwrap().state, bentley::CARRIED);
+    let m = g.get(Who::Murray).unwrap();
+    assert_eq!((m.state, m.carrying), (murray::STAND, None));
+    assert!(g.switch_to(Who::Bentley));
+}
+
+#[test]
+fn placing_a_character_ends_its_hit_reaction_unless_it_is_out_of_health() {
+    for (health, over) in [(31.0, true), (0.0, false)] {
+        let mut c = Character::new(Who::Sly, [0.0; 3], 0.0);
+        c.health.value = health;
+        c.set_state(sly::DAMAGE, &mut Vec::new());
+        c.velocity = [0.0, 0.0, -900.0];
+        c.place_at([10.0, 20.0, 30.0], 1.0);
+        assert_eq!((c.position, c.velocity, c.yaw), ([10.0, 20.0, 30.0], [0.0; 3], 1.0));
+        assert_eq!(c.state != sly::DAMAGE, over);
+    }
+}
+
 fn press_slot(sim: &mut Sim, c: &mut Character, b: u32) {
     sim.step(c, &GangInput { pressed: b, held: b, ..idle() });
 }

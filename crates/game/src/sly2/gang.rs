@@ -26,8 +26,8 @@ use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 use engine::behavior::Behavior;
-use engine::collision::TriMesh;
 use engine::collision::world::{CollisionWorld, QueryFilter, Shape};
+use engine::collision::{BodyId, TriMesh};
 use engine::game::systems::{CollisionQueries, FrameInput, PlayerSystem, StepInfo};
 use engine::gang::{
     Character, Entry, Gang, GangEvent, GangInput, GangWorld, Hit, Purse, Shared, Target, TargetKind, Who, button,
@@ -104,11 +104,22 @@ pub fn gang_buttons(bits: u32) -> u32 {
 /// The collision world of a Sly 2 world: each active solid's collision parts at its world transform, except the
 /// characters' (classes 53 to 55 and what hangs below them). Returns `None` when the world has none.
 pub fn collision_from_world(world: &World) -> Option<CollisionWorld> {
+    collision_of(world, false)
+}
+
+/// [`collision_from_world`] for the physics system: the solids that are not in the world yet have their bodies too,
+/// turned off until the object is added (the physics system turns bodies on and off with their objects).
+pub fn physics_collision_from_world(world: &World) -> Option<CollisionWorld> {
+    collision_of(world, true)
+}
+
+fn collision_of(world: &World, inactive: bool) -> Option<CollisionWorld> {
     let mut cw = CollisionWorld::new();
     let mut shapes = BTreeMap::new();
     let mut bodies = 0;
     for h in world.handles() {
-        if world.flags(h) & engine::object::flags::ACTIVE == 0 {
+        let active = world.flags(h) & engine::object::flags::ACTIVE != 0;
+        if !active && !inactive {
             continue;
         }
         // Not the characters' bodies, nor the guards' and creatures' (class 56 and derived): they move, and fixed
@@ -140,7 +151,10 @@ pub fn collision_from_world(world: &World) -> Option<CollisionWorld> {
                 let mesh = formats_sly2::collision::with_polygons(&part.mesh);
                 cw.add_shape(Shape { main: TriMesh::new(&mesh, &part.tree), camera: None })
             });
-            cw.add_body(shape, at, 0, h.index(), true);
+            let b = cw.add_body(shape, at, 0, h.index(), true);
+            if !active {
+                cw.set_enabled(b, false);
+            }
             bodies += 1;
         }
     }
@@ -286,6 +300,30 @@ pub struct GangPlayer {
     flashing: [f32; 3],
     /// The props a thrown Bentley has hit in his current flight.
     toss_hits: Vec<Handle>,
+    /// The object the played character rides (script ID 710), where it was last frame, and its collision bodies.
+    ride: Option<Ride>,
+}
+
+/// How far above and below a rider's feet the ground is looked for. *Stand-in* [I]: the spec gives no distance.
+const RIDE_PROBE: f32 = 40.0;
+
+/// See [`GangPlayer::ride`].
+struct Ride {
+    support: Handle,
+    last: Affine,
+    bodies: Vec<(BodyId, Handle)>,
+}
+
+/// Puts the gang character of class `class` at `to`, at rest and facing its heading (a sequence's command 647; nothing
+/// for other classes). Its object is written back by the gang's next update.
+pub fn put_member(gang: &mut engine::gang::Gang, class: i16, to: Affine) {
+    let Some(who) = CHARACTER_CLASSES.iter().find(|k| k.1 == class).map(|k| k.0) else { return };
+    if who == Who::Bentley {
+        gang.release_bentley();
+    }
+    if let Some(c) = gang.get_mut(who) {
+        c.place_at(to.t, engine::math::atan2(to.cols[0][1], to.cols[0][0]));
+    }
 }
 
 impl GangPlayer {
@@ -304,7 +342,77 @@ impl GangPlayer {
             flashing: [0.0; 3],
             crawl: None,
             toss_hits: Vec::new(),
+            ride: None,
         }
+    }
+
+    /// Carries the played character along with the object its script gave it to stand on (script ID 710,
+    /// vehicles-and-minigames.md 5.2: an elephant), and keeps that object's collision parts solid where they are now.
+    /// The gang's other collision stays as it was loaded: standing on any other moving solid is not done.
+    fn ride(&mut self, world: &mut World) {
+        world.update_transforms();
+        let who = self.gang.as_ref().map(|g| g.player);
+        let me = who.and_then(|w| self.handles[w.index()]).and_then(|h| world.slot(h));
+        let support = me
+            .and_then(|slot| world.sly2.as_deref()?.supports.get(&slot).copied())
+            .filter(|&s| world.contains(s) && world.in_world(s));
+        if self.ride.as_ref().map(|r| r.support) != support {
+            for (b, _) in self.ride.take().map(|r| r.bodies).unwrap_or_default() {
+                self.collision.set_enabled(b, false);
+            }
+            if let Some(support) = support {
+                let below = |mut h: Handle| loop {
+                    if h == support {
+                        return true;
+                    }
+                    match world.parent(h) {
+                        Some(p) => h = p,
+                        None => return false,
+                    }
+                };
+                let bodies = self.collision.bodies().iter().enumerate().filter_map(|(i, b)| {
+                    let h = world.handle(b.user)?;
+                    below(h).then_some((BodyId(i as u32), h))
+                });
+                let bodies: Vec<_> = bodies.collect();
+                let last = world.world_transform(support).unwrap_or_default();
+                self.ride = Some(Ride { support, last, bodies });
+            }
+        }
+        // Standing on anything else ends it, whether the script takes it back or not: an elephant's last jewel takes
+        // its back, and the volume that would, out of the world (sequence 106776) [I].
+        let c = who.and_then(|w| self.gang.as_ref()?.get(w));
+        if let (Some(r), Some(c), Some(me)) = (self.ride.as_ref(), c, me)
+            && c.grounded
+        {
+            let p = c.position;
+            let from = [p[0], p[1], p[2] + RIDE_PROBE];
+            let under = self.collision.ray_cast(from, [0.0, 0.0, -1.0], 2.0 * RIDE_PROBE, &QueryFilter::default());
+            if under.is_some_and(|hit| !r.bodies.iter().any(|b| b.0 == hit.body)) {
+                if let Some(l) = world.sly2.as_deref_mut() {
+                    l.supports.remove(&me);
+                }
+                self.ride = None;
+            }
+        }
+        let Some(r) = self.ride.as_mut() else { return };
+        let now = world.world_transform(r.support).unwrap_or(r.last);
+        if now != r.last
+            && let Some(back) = engine::math::affine_inverse(&r.last)
+            && let Some(c) = who.and_then(|w| self.gang.as_mut()?.get_mut(w))
+        {
+            let turn = now.mul(&back);
+            c.position = turn.transform_point(c.position);
+            c.yaw += engine::math::atan2(turn.cols[0][1], turn.cols[0][0]);
+        }
+        r.last = now;
+        for &(b, h) in &r.bodies {
+            self.collision.set_enabled(b, world.in_world(h));
+            if let Some(t) = world.world_transform(h) {
+                self.collision.set_transform_deferred(b, t);
+            }
+        }
+        self.collision.refit();
     }
 
     /// The current member.
@@ -373,6 +481,8 @@ impl PlayerSystem for GangPlayer {
         // Vehicles hook: while the player drives a machine the gang gets an idle pad.
         let idle = FrameInput::default();
         let input = if world.shared.driving.is_some() { &idle } else { input };
+        self.ride(world);
+        let ridden = self.ride.as_ref().map(|r| r.support);
         let Some(gang) = self.gang.as_mut() else { return };
         for (b, who) in [(Buttons::LEFT, Who::Sly), (Buttons::UP, Who::Murray), (Buttons::RIGHT, Who::Bentley)] {
             if input.pressed & b.0 != 0 {
@@ -416,7 +526,10 @@ impl PlayerSystem for GangPlayer {
         // vent panel, missions.md 4.3).
         for h in world.handles() {
             let Some(Behavior::Sly2Prop(p)) = world.behavior(h) else { continue };
-            if p.done() || !world.in_world(h) {
+            // What the character rides can still be struck: an elephant's headdress goes on counting hits past its
+            // last event (vehicles-and-minigames.md 5.2).
+            let on_ridden = ridden.is_some_and(|r| world.parent(h) == Some(r));
+            if (p.done() && !on_ridden) || !world.in_world(h) {
                 continue;
             }
             let Some(p) = world.position(h).filter(|&p| dist(p, at) <= TARGET_RANGE) else { continue };
@@ -742,14 +855,12 @@ impl PlayerSystem for GangPlayer {
     fn place(&mut self, world: &mut World, transform: Affine) {
         if let Some(c) = self.gang.as_mut().and_then(|g| {
             let who = g.player;
+            if who == Who::Bentley {
+                g.release_bentley();
+            }
             g.get_mut(who)
         }) {
-            // Placed at rest, facing the transform's heading (an arrival point, a warp): a fall in progress does not
-            // carry on through the new floor.
-            c.position = transform.t;
-            c.velocity = [0.0; 3];
-            c.yaw = engine::math::atan2(transform.cols[0][1], transform.cols[0][0]);
-            c.leave_ground();
+            c.place_at(transform.t, engine::math::atan2(transform.cols[0][1], transform.cols[0][0]));
         }
         self.write_back(world);
     }

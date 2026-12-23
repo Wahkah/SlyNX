@@ -313,8 +313,13 @@ impl ScriptHost for WorldHost<'_> {
         }
         let h = self.obj(object)?;
         self.world.sly2.as_ref()?;
-        let p =
-            self.world.parent(h).filter(|&p| self.world.class(p).is_some_and(|c| crate::world::sly2::is_a(c, 6)))?;
+        // A thrown copy its launch detached still answers to its placement (`sly2_call_action`'s leases).
+        let thrown = matches!(self.world.behavior(h), Some(crate::behavior::Behavior::Sly2Thrown(_)));
+        let p = match self.world.parent(h) {
+            None if thrown => crate::behavior::vehicles::flight::placement_of(self.world, h),
+            p => p,
+        }
+        .filter(|&p| self.world.class(p).is_some_and(|c| crate::world::sly2::is_a(c, 6)))?;
         let root = self.world.slot(p).and_then(|ps| self.world.sly2.as_deref()?.placed.get(&ps).map(|r| r.0));
         (self.world.sly2_id(p) == self.world.sly2_id(h) || root == Some(h.index())).then_some(6)
     }
@@ -429,9 +434,15 @@ impl ScriptHost for WorldHost<'_> {
             return v; // Sly 3 hook: the task methods, for the session's job system.
         }
         let Some(h) = self.obj(object) else { return Value::Void };
+        if self.world.sly2.is_some() {
+            let passed = args.iter().filter_map(|a| if let Value::Object(Some(o)) = a { self.obj(*o) } else { None });
+            self.world.action_objects = passed.collect(); // Sly 2 hook
+        }
         let args: Vec<Arg> = args.iter().filter_map(|a| self.to_arg(a)).collect();
         self.world.action_result = None;
-        if !self.world.run_action(h, option, &args) {
+        let handled = self.world.run_action(h, option, &args);
+        self.world.action_objects.clear();
+        if !handled {
             // An action no behaviour implements yet: no effect, counted (not an error of the script).
             *self.world.unhandled_actions.entry(option).or_insert(0) += 1;
         }

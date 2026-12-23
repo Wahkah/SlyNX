@@ -338,6 +338,8 @@ pub struct Shared {
     /// 2.1): filled by command 630, script ID 640 and guard command 15, waited on by command 629, cleared when the
     /// sequence stops.
     pub sequence_signals: alloc::collections::BTreeMap<u32, Vec<i32>>,
+    /// Sly 2: the slots of the sequences running, for script ID 639 (stream option 616), kept by the session.
+    pub sequences_running: alloc::collections::BTreeSet<u32>,
     /// Sly 2: placements (by slot) whose copy is leased (classes/placement.md 2.1).
     pub leased: alloc::collections::BTreeSet<u32>,
     /// Sly 2: placements (by slot) whose lease is locked (1023 / 1024; classes/placement.md 2.1).
@@ -478,6 +480,7 @@ impl Default for Shared {
             safe_house: false,
             job_prompt: None,
             sequence_signals: alloc::collections::BTreeMap::new(),
+            sequences_running: alloc::collections::BTreeSet::new(),
             leased: alloc::collections::BTreeSet::new(),
             lease_locked: alloc::collections::BTreeSet::new(),
             visibility_mask: 0xFF,

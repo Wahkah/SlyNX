@@ -161,7 +161,7 @@ given, Sly 2 section 4.2 and 4.3 apply unchanged [R]; otherwise the meaning is o
 
 | ID | Args | Calls | Operation | Sly 2 |
 |---:|---|---:|---|---:|
-| 0, 1, 2, 3 | 1+ | 1,536, 1,474, 1,033, 431 | add, subtract, multiply, divide | 0–3 |
+| 0, 1, 2, 3 | 1+ | 1,536, 1,474, 1,033, 431 | add, subtract, multiply, divide. Multiply with vectors and matrices: as in Sly 2 4.2 [X: `0x001215D0`, matrix and vector at `0x0012196C`] | 0–3 |
 | 7 | 2 | 5,505 | integers equal | 7 |
 | 8, 9, 10, 11 | 2 | 1,055, 259, 1,167, 444 | <, ≤, >, ≥ | 8–11 |
 | 12 | 2 | 1,364 | same value | 12 |

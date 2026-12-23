@@ -47,6 +47,7 @@ use formats_sly2::exe::OptionEntry;
 use script::{ObjectId, ScriptError, Value};
 
 use super::{WorldHost, to_value};
+use crate::behavior::vehicles::flight;
 use crate::game::sly2_anim;
 use crate::game::sly2_hud;
 use crate::game::sly2_jobs::{self, shop};
@@ -92,6 +93,11 @@ pub fn zero_of(entry: Option<&OptionEntry>) -> Value {
         formats_sly2::options::VALUE_TYPE_U16_LIST => Value::Nil,
         _ => Value::Int(0),
     }
+}
+
+/// Classes with a control and a pad object (scripts.md 5): the scripted machines, the characters, the turrets.
+fn is_player_class(class: i16) -> bool {
+    matches!(class, 50 | 52..=55 | 69)
 }
 
 fn num(v: &Value) -> Option<f32> {
@@ -174,7 +180,19 @@ impl WorldHost<'_> {
         // option 21 (script ID 34) is an object's position.
         if self.world.sly3.is_none() {
             if object == WORLD_SCRIPT_ID && option == WORLD_CURRENT_CHARACTER {
-                return Value::Object(self.world.player.map(Handle::to_script));
+                // A scripted machine with control (script ID 806) is the current player (vehicles-and-minigames.md
+                // 2.1).
+                let machine = self
+                    .world
+                    .shared
+                    .driving
+                    .filter(|&d| matches!(self.world.class(d), Some(flight::MACHINE_CLASS | flight::TURRET_CLASS)));
+                return Value::Object(machine.or(self.world.player).map(Handle::to_script));
+            }
+            if let Some(h) = self.obj(object)
+                && let Some(v) = self.flight_option(h, option)
+            {
+                return v;
             }
             if option == OBJECT_POSITION
                 && let Some(p) = self.obj(object).and_then(|h| self.world.position(h))
@@ -197,6 +215,14 @@ impl WorldHost<'_> {
                 let starter = crate::behavior::sly2_commands::starter_of(self.world, h);
                 return Value::Object(starter.map(Handle::to_script));
             }
+            // Script ID 639 (stream option 616, a flag that can only be read) on a sequence: whether it runs [I: from
+            // its one kind of use; m2_boardroom_brawl's 2029 keeps asking for Bentley only while it runs].
+            if option == SEQUENCE_RUNNING
+                && let Some(h) = self.obj(object).filter(|&h| self.world.class(h) == Some(114))
+                && let Some(s) = self.world.slot(h)
+            {
+                return Value::Bool(self.world.shared.sequences_running.contains(&s));
+            }
             // The parent field (script ID 32, option 19) and the placement leasing the object's copy (script ID 31,
             // option 18), as missions.md 4.3 reads them for the water main: a copy root's parent is the placement's
             // parent (the tank root's parent is the rig 123922, not placement 124106) [I], and the placement is
@@ -212,13 +238,7 @@ impl WorldHost<'_> {
             if option == OBJECT_PLACEMENT
                 && let Some(h) = self.obj(object)
             {
-                let mut at = self.world.parent(h);
-                while let Some(p) = at {
-                    if self.world.class(p).is_some_and(|c| crate::world::sly2::is_a(c, 6)) {
-                        break;
-                    }
-                    at = self.world.parent(p);
-                }
+                let at = flight::placement_of(self.world, h);
                 let given = at.map(|p| {
                     self.world.slot(p).and_then(|s| self.copy_root(s)).and_then(|r| self.world.handle(r)).unwrap_or(p)
                 });
@@ -249,6 +269,14 @@ impl WorldHost<'_> {
                 && let Some(crate::behavior::Behavior::Sly2Volume(t)) = self.world.behavior(h)
             {
                 return Value::Object(t.first.map(Handle::to_script));
+            }
+            // A tracking volume's members (script ID 533, option 444; interactables.md 4): m2_boardroom_brawl's
+            // 106922 tells 2028 when no creature is left inside.
+            if option == VOLUME_MEMBERS
+                && let Some(h) = self.obj(object)
+                && let Some(crate::behavior::Behavior::Sly2Volume(t)) = self.world.behavior(h)
+            {
+                return Value::list(t.members.iter().map(|m| Value::Object(Some(m.to_script()))));
             }
         }
         let stored = if object == WORLD_SCRIPT_ID {
@@ -349,6 +377,12 @@ impl WorldHost<'_> {
         if self.world.sly3.is_some() && self.sly3_set_live_option(object, option, value) {
             return Ok(());
         }
+        if self.world.sly3.is_none()
+            && let Some(h) = self.obj(object)
+            && self.set_flight_option(h, option, value)
+        {
+            return Ok(());
+        }
         let v = self.sly2_to_option(self.entry(option), value).ok_or(ScriptError::Host(option as u32))?;
         if object == WORLD_SCRIPT_ID {
             self.world.world_options.set(option, v);
@@ -376,6 +410,147 @@ impl WorldHost<'_> {
         }
         self.world.set_option(h, option, v);
         Ok(())
+    }
+
+    /// Vehicles hook: the live pad, control, velocity and rotation options (`behavior::vehicles::flight`; scripts.md
+    /// 5): script IDs 35 (the rotation, its rows the images of the object's axes), 36 (the same as Euler angles about
+    /// X, Y, Z [I: in degrees, as the RC chopper's script converts them]), 63 and 187 (velocities), 806 and 810, and a
+    /// pad's 900 to 907.
+    fn flight_option(&mut self, h: Handle, option: u16) -> Option<Value> {
+        use flight::opt;
+        let class = self.world.class(h)?;
+        match option {
+            OBJECT_ROTATION => {
+                let c = self.world.world_transform(h)?.cols;
+                let r = |k: usize| [c[k][0], c[k][1], c[k][2], 0.0];
+                let (x, y, z) = (r(0), r(1), r(2));
+                let mut m = [0.0; 16];
+                m[..4].copy_from_slice(&x);
+                m[4..8].copy_from_slice(&y);
+                m[8..12].copy_from_slice(&z);
+                m[15] = 1.0;
+                Some(Value::Matrix(alloc::boxed::Box::new(m)))
+            }
+            OBJECT_EULER => {
+                let c = crate::math::orthonormalize(&self.world.world_transform(h)?.cols);
+                let e = [
+                    crate::math::atan2(c[1][2], c[2][2]),
+                    crate::math::atan2(-c[0][2], crate::math::sqrt(c[1][2] * c[1][2] + c[2][2] * c[2][2])),
+                    crate::math::atan2(c[0][1], c[0][0]),
+                ];
+                Some(Value::Vector(e.map(f32::to_degrees)))
+            }
+            opt::VELOCITY if flight::flies(self.world, h) => Some(Value::Vector(flight::velocity(self.world, h))),
+            opt::OWN_VELOCITY if flight::flies(self.world, h) => {
+                Some(Value::Vector(flight::to_own(self.world, h, flight::velocity(self.world, h))))
+            }
+            opt::CONTROL if matches!(class, flight::MACHINE_CLASS | flight::TURRET_CLASS) => {
+                Some(Value::Int(i32::from(self.world.shared.driving == Some(h))))
+            }
+            opt::PAD if self.entry(option).is_some() && is_player_class(class) => {
+                Some(Value::Object(flight::pad_object(self.world, h).map(Handle::to_script)))
+            }
+            opt::PAD_FIRST..=opt::PAD_LAST if class == flight::PAD_CLASS => {
+                Some(Value::Float(flight::pad_mut(self.world, h)?.values[(option - opt::PAD_FIRST) as usize]))
+            }
+            opt::PRESSED | opt::HELD if class == flight::PAD_CLASS => {
+                Some(Value::Method { object: h.to_script(), option })
+            }
+            _ => None,
+        }
+    }
+
+    /// See [`Self::flight_option`]. Returns whether the write is done.
+    fn set_flight_option(&mut self, h: Handle, option: u16, value: &Value) -> bool {
+        use flight::opt;
+        let Some(class) = self.world.class(h) else { return false };
+        match (option, value) {
+            (OBJECT_ROTATION, Value::Matrix(m)) => {
+                // A move made this frame is not in the cached transform yet.
+                self.world.update_transforms();
+                let Some(mut w) = self.world.world_transform(h) else { return false };
+                w.cols = [0, 1, 2].map(|k| [m[4 * k], m[4 * k + 1], m[4 * k + 2]]);
+                self.world.set_world_transform(h, w);
+                true
+            }
+            (OBJECT_EULER, Value::Vector(e)) => {
+                // A move made this frame is not in the cached transform yet.
+                self.world.update_transforms();
+                let Some(mut w) = self.world.world_transform(h) else { return false };
+                let [x, y, z] = e.map(f32::to_radians);
+                let turn = |r: [f32; 3]| crate::math::axis_angle(r);
+                let xy = crate::math::mat_mul(&turn([0.0, y, 0.0]), &turn([x, 0.0, 0.0]));
+                w.cols = crate::math::mat_mul(&turn([0.0, 0.0, z]), &xy);
+                self.world.set_world_transform(h, w);
+                true
+            }
+            (opt::VELOCITY, Value::Vector(v)) if flight::flies(self.world, h) => {
+                flight::set_velocity(self.world, h, *v);
+                true
+            }
+            (opt::OWN_VELOCITY, Value::Vector(v)) if flight::flies(self.world, h) => {
+                let m = self.world.world_transform(h).unwrap_or_default().cols;
+                flight::set_velocity(self.world, h, crate::math::mat_mul_vec(&m, *v));
+                true
+            }
+            (opt::SUPPORT, v) if matches!(class, 53..=55) => {
+                let on = match v {
+                    Value::Object(Some(o)) => self.obj(*o),
+                    _ => None,
+                };
+                if let (Some(slot), Some(l)) = (self.world.slot(h), self.world.sly2.as_deref_mut()) {
+                    match on {
+                        Some(o) => l.supports.insert(slot, o),
+                        None => l.supports.remove(&slot),
+                    };
+                }
+                true
+            }
+            (opt::CONTROL, v) if is_player_class(class) => {
+                if let Some(n) = self.id_value(v) {
+                    flight::set_control(self.world, h, n == 1);
+                }
+                // Stored too: the safe house reads it (safehouse-and-shop.md 2.1).
+                false
+            }
+            _ => false,
+        }
+    }
+
+    /// Vehicles hook: a pad's 908 and 909, a launcher's 508 and a thrown object's 493 (`behavior::vehicles::flight`).
+    fn flight_action(&mut self, object: ObjectId, option: u16, args: &[Value]) -> Option<Value> {
+        use flight::opt;
+        if !matches!(option, opt::PRESSED | opt::HELD | opt::LAUNCH | crate::behavior::sly2_world::thrown::END) {
+            return None;
+        }
+        let h = self.obj(object)?;
+        let class = self.world.class(h)?;
+        match option {
+            opt::PRESSED | opt::HELD if class == flight::PAD_CLASS => {
+                let mask = args.first().and_then(|a| a.as_i32()).unwrap_or(0) as u32;
+                let p = flight::pad_mut(self.world, h)?;
+                if option == opt::HELD {
+                    return Some(Value::Bool(p.held & mask != 0));
+                }
+                let hit = p.pressed & mask != 0;
+                p.pressed &= !mask;
+                Some(Value::Bool(hit))
+            }
+            opt::LAUNCH if class == flight::LAUNCHER_CLASS => {
+                if let Some(Value::Object(Some(o))) = args.first()
+                    && let Some(o) = self.obj(*o)
+                {
+                    flight::launch(self.world, h, o);
+                }
+                Some(Value::Void)
+            }
+            crate::behavior::sly2_world::thrown::END => {
+                let crate::behavior::Behavior::Sly2Thrown(t) = self.world.behavior_mut(h)? else { return None };
+                t.end_now = true;
+                Some(Value::Void)
+            }
+            _ => None,
+        }
     }
 
     /// Whether `slot` is `root` or below it.
@@ -533,6 +708,20 @@ impl WorldHost<'_> {
         if let Some(v) = self.anim_action(object, option, args) {
             return Some(v);
         }
+        // A sequence started with an object as its starter (dialogue-and-voice.md 2.1): that very object. By its ID it
+        // could be another copy's (both elephants' roots are 106972, vehicles-and-minigames.md 5.2).
+        if option == crate::behavior::sly2_commands::opt::START
+            && let Some(Value::Object(Some(o))) = args.first()
+            && let Some(starter) = self.obj(*o)
+            && let Some(h) = self.obj(object).filter(|&h| self.world.class(h) == Some(114))
+        {
+            let start = crate::behavior::sly2_commands::SequenceRequest::Start { sequence: h, starter: Some(starter) };
+            self.world.shared.sequence_requests.push(start);
+            if let Some(crate::behavior::Behavior::Sly2Sequence(s)) = self.world.behavior_mut(h) {
+                s.started += 1;
+            }
+            return Some(Value::Void);
+        }
         // The HUD prompt object (operation 137, class 154): show (979 = 1300) or end (980 = 1301) a prompt.
         if (option == sly2_hud::SHOW_PROMPT || option == sly2_hud::END_PROMPT)
             && self.obj(object).and_then(|h| self.world.class(h)) == Some(PROMPT_CLASS)
@@ -547,6 +736,9 @@ impl WorldHost<'_> {
                 }
             }
             return Some(Value::Void);
+        }
+        if let Some(v) = self.flight_action(object, option, args) {
+            return Some(v);
         }
         // Object-model hook: a placement's lease of its shared package's copy (classes/placement.md 2.1): 1019
         // (1175) leases one, 1021 (1177) gives the lease (taken first if none). The world holds one copy per placement,
@@ -566,11 +758,21 @@ impl WorldHost<'_> {
                 Some(h)
             } else {
                 // A copy's root (what a search for the placement's ID gives), named by its own ID or not.
-                self.world.parent(h).filter(|&p| {
-                    is_placement(p)
-                        && (self.world.sly2_id(p) == self.world.sly2_id(h)
-                            || self.world.slot(p).and_then(|ps| self.copy_root(ps)) == Some(h.index()))
-                })
+                self.world
+                    .parent(h)
+                    .filter(|&p| {
+                        is_placement(p)
+                            && (self.world.sly2_id(p) == self.world.sly2_id(h)
+                                || self.world.slot(p).and_then(|ps| self.copy_root(ps)) == Some(h.index()))
+                    })
+                    // A copy its launch took out of the placement still answers to it (the turret leases its shots
+                    // again through the root it kept).
+                    .or_else(|| {
+                        let thrown = matches!(self.world.behavior(h), Some(crate::behavior::Behavior::Sly2Thrown(_)));
+                        (thrown && self.world.parent(h).is_none())
+                            .then(|| flight::placement_of(self.world, h))
+                            .flatten()
+                    })
             }
         });
         if (LEASE_CAN..=LEASE_UNLOCK).contains(&option)
@@ -641,6 +843,13 @@ impl WorldHost<'_> {
                     if let Some(crate::behavior::Behavior::Sly2Guard(g)) = self.world.behavior_mut(r) {
                         g.held = false;
                         g.flight = None;
+                    }
+                }
+                // A thrown copy leased again is ready to fly.
+                if let Some(crate::behavior::Behavior::Sly2Thrown(t)) = self.world.behavior_mut(r) {
+                    **t = Default::default();
+                    if let Some(l) = self.world.sly2.as_deref_mut() {
+                        l.velocities.remove(&r.index());
                     }
                 }
                 // A knocked-out creature's copy leased again comes back up (the siege's rats).
@@ -931,7 +1140,10 @@ impl WorldHost<'_> {
             }
             _ => None,
         }
-        .or_else(|| self.world.parent(h));
+        .or_else(|| self.world.parent(h))
+        // A clip on no rig names every object it moves: it needs no target (106764 runs both elephants round,
+        // vehicles-and-minigames.md 5.2).
+        .or((option == opt::APPLY_CLIP).then_some(h));
         let out = sly2_anim::with(self.world, |a, w| -> Option<Option<Handle>> {
             Some(match (option, class) {
                 (opt::FIND_MACHINE, _) => a.find_machine(w, h, int(0)?),
@@ -1146,6 +1358,9 @@ const SPOT_USE: u16 = 1071;
 const WORLD_CURRENT_CHARACTER: u16 = 926;
 /// An object's position (script ID 34).
 const OBJECT_POSITION: u16 = 21;
+/// An object's rotation, as a matrix (script ID 35) and as Euler angles (36).
+const OBJECT_ROTATION: u16 = 22;
+const OBJECT_EULER: u16 = 23;
 /// The object's own ID (script ID 28), and its alias through a copy (script ID 29).
 const OBJECT_ID: u16 = 15;
 const OBJECT_ALIAS: u16 = 16;
@@ -1155,12 +1370,16 @@ const OBJECT_PARENT: u16 = 19;
 const OBJECT_PLACEMENT: u16 = 18;
 /// A trigger volume's first counting object inside (script ID 534).
 const VOLUME_FIRST: u16 = 447;
+/// A tracking volume's members (script ID 533).
+const VOLUME_MEMBERS: u16 = 444;
 /// Put the object in the world (script ID 39).
 const ADD_TO_WORLD: u16 = 25;
 /// Take the object out of the world (script ID 40).
 const REMOVE_FROM_WORLD: u16 = 26;
 /// Raise script event 5 on the object (script ID 12).
 const RAISE_FIVE: u16 = 11;
+/// Whether a sequence runs (script ID 639).
+const SEQUENCE_RUNNING: u16 = 616;
 /// A sequence's signal options (dialogue-and-voice.md 2.1): send, remove, test.
 const SIGNAL_SEND: u16 = 617;
 /// See [`SIGNAL_SEND`].

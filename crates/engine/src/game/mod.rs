@@ -167,17 +167,16 @@ impl Game {
             // Sly 2 hook: each package copy past the first runs in its own clone of the module frames (scripts.md
             // 1); objects a placement bound, and Sly 1 worlds, keep the shared frame.
             let ordinals = crate::world::sly2::copy_ordinals(&g.world);
-            let sly3_bound = g.world.sly3_copy_ordinals_with(true);
+            let bound = crate::world::sly2::copy_ordinals_with(&g.world, true);
             for &h in &handles {
                 let m = g.world.module(h);
                 if m >= 0 && (m as usize) < modules {
                     // A module given by a proxy override continues in the object's earlier module (scripts.md
                     // 11.3); the interpreter keeps the first outer module a module gets and counts refusals.
                     let outer = g.world.outer_module(h).filter(|&o| o >= 0 && (o as usize) < modules);
-                    // Sly 3 hook (classes/placement.md 1): a bind's override continues in its copy's own frame of the
-                    // earlier module.
-                    let override_copy =
-                        outer.filter(|_| g.world.sly3.is_some()).and_then(|_| sly3_bound.get(&h.index()).copied());
+                    // Sly 2 and Sly 3 hook (Sly 3 classes/placement.md 1, Sly 2 scripts.md 1): a bind's override
+                    // continues in its copy's own frame of the earlier module.
+                    let override_copy = outer.and_then(|_| bound.get(&h.index()).copied());
                     match (outer, ordinals.get(&h.index())) {
                         (Some(o), _) if override_copy.is_some() => {
                             let copy = override_copy.unwrap_or(0);
@@ -325,11 +324,15 @@ impl Game {
                 self.world.events.clear();
                 break;
             }
+            // What the handler itself raises runs inside it (`poll_event`); what was queued behind this event waits for
+            // it to finish (sequence 2082's values 106773 then 106774 stop the elephants' run, then let it go on).
+            let mut behind = core::mem::take(&mut self.world.events);
             let mut host =
                 Self::host(&mut self.world, &mut self.rng, self.clock.game_time, self.systems.physics.queries());
             interp.raise_event(&mut host, e.object, e.event, &e.args);
             self.counters.script_errors += host.errors;
             merge_kinds(&mut self.script_error_kinds, host.kinds);
+            self.world.events.append(&mut behind);
         }
         self.counters.events += n.min(MAX_EVENTS_PER_FLUSH);
     }
@@ -437,6 +440,7 @@ impl Game {
         if self.world.player.is_some() {
             self.clock.power = self.world.shared.time_scale;
         }
+        crate::behavior::vehicles::flight::step(&mut self.world); // Vehicles hook: Sly 2 pad objects
         let alarms_before = self.world.shared.alarms_triggered;
         self.world.begin_notice_frame();
         let steps = self.clock.advance(measured);

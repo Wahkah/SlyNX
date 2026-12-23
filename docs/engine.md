@@ -1857,7 +1857,8 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
 - **The route** now plays episode 1's intro and first hub job with no task finished by request. The stall timer runs
   at normal speed, slowly only while a sequence waits for a clip played once (journalled); the route also walks Sly
   through volumes added at run time that have a script module (150312 and 150314, which start and stop 1676).
-  `SLYNX_SLY2_JOBS` asks the route for more jobs than the default two; a task with option 1271 (done while
+  `SLYNX_SLY2_JOBS` asks the route for more jobs than the default two, and `SLYNX_SLY2_FROM=<row>:<job>` starts it at
+  a job (with the tasks before it not done, so later jobs may differ from the full route); a task with option 1271 (done while
   available) is walked on from, to its successors' volumes.
 - **Job worlds** (episode 1's `m1_recon`, the nightclub cellar, row 3):
   - an exit with no volume (the hub's job door 1735) arms on its own updates and fires only when a task, job or
@@ -2146,37 +2147,58 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
     tasks); a restore after a level change is mode 3 and raises none. *Working reading*: "outside a world change"
     taken as the carry. So 1895's seal of prop 123934 runs at a load, but not when the route arrives in row 2 by an
     exit, and the route's rule keeping fights away from it stays. 2010's event 19 starts 2011 only in mode 0;
-  - the Sly 2 turret's shots reach a *working range* of 12,000 (`turret::SLY2_SHOT_RANGE`; the range is not traced
-    and the turret jobs set no launcher; the chopper's carrier 118341 stands about 9,900 from the turret at its
-    first point), and a shot does not hit props within twice its blast radius of its shooter [I]. Route: driving a
-    turret, the attack play aims it at the target (stick toward the target's direction, fire four times a second
-    within 0.03 rad). In Sly 2 a postponement (operation 107) delays only an object's script update (event 1); its
-    class's own update runs every frame (scripts.md, operation 107; `Game::update_objects`): the turret's module
-    postpones it between its 0.25 s ticks, and it had fired one shot in four seconds. Now four a second, and 2016 is
-    done by play. *Stand-in*: the turret's firing is the class's own (a shot along the barrel per press); in the game
-    it is scripted (module 1 of `i_turret`: R1 held and not overheated alternates machine 28576's goals 30822 and
-    30823, each barrel clip's value 30809 leases a shot from 73399 or 73402 and fires it through launcher 9070), with
-    a heat rule (1391 = 14, +2 a tick held, −6 released, overheat 1387) that is not modelled; the launcher's method is
-    not built, so the native fire stays until it is;
+  - in Sly 2 a postponement (operation 107) delays only an object's script update (event 1); its class's own update
+    runs every frame (`Game::update_objects`) and it keeps moving (`World::integrate_movers`), as the turret's
+    module, which postpones it between its 0.25 s ticks, needs. Sly 1 and Sly 3 postpone the whole object. Route:
+    driving a turret, the attack play aims it at the target and holds R1 as the heat rule allows, and 2016 is done by
+    play with the scripted fire (see "Vehicles and minigames");
   - Sly 2 props raise script event 16 on every hit (vehicles-and-minigames.md 3.3 and 5.2; `sly2_props::Prop::hit`):
     the chopper's handler lowers its health 1774 and the watcher (module 2 of `i_palace_ext_turret`, every 5 s) sets
     the carrier machine 118371's goal by it (119835 full, 119813, 119814 at half or less), so the carrier now moves
     as the chopper is hit; before, 1774 stayed at 102 and the goal never changed;
   - route (m2_elephant_rampage, vehicles-and-minigames.md 5.2): a task in an object's task list (property 1841) is
     played by attacking the prop below that object whose hit handler counts hits while a volume's 1476 is set, the
-    character counting as inside the volume while it attacks (`sly2_list_target`). A reactive prop keeps its last
+    character riding there (`sly2_list_target`). A reactive prop keeps its last
     hitter (script ID 929, stream option 1028) and that hit's flags (935, 1046: `0xE` from the current player, 8 for
     kinds 0x100, 0x10000, 0x20000 or a sender of class 59 and derived, else 0), set as the hit is accepted, before
     its event 16 (interactables.md 3.2; answered by the host). The headdress is attacked whether or not its own event
-    list is done (its hits go on raising event 16). *Open*: all six jewels (2076 to 2081) are forced: the route
-    attacks prop 6451 inside volume 118720 20 times for each with no progress, and why is not known. The route does
-    not ride the elephant (the spec has Sly inside volume 118720 on its back, his option 710 the elephant); it counts
-    the character as inside instead (stand-in [I]);
-  - forced tasks on the long route (24 jobs in 5,200 s, and 40 jobs in 9,000 s): none in episode 1, ten in episode 2
-    (2058, 2022, 1591, 2067 and the jewels 2076 to 2081);
-  - route: of the props whose scripts name a task, one a declared custom property ties to it is attacked first
-    (m2_boardroom_brawl's desk 91471 under placement 108360, its 1799 = 1589). *Open*: that desk's code is found by
-    its property 1800 (module 126), which nothing the route does calls;
+    list is done (its hits go on raising event 16).
+    All six jewels (2076 to 2081) are done by play: see "Riding" below;
+  - forced tasks on the long route (24 jobs in 5,200 s): none in episodes 1 and 2. "Forced" counts only the tasks the
+    route sets done by a request, plus forced starts. It does not mean the route plays without help: in that run it
+    made the next task current itself 72 times, where a task was done by play but its follower wasn't made current in
+    time (2016's among them; its log counts these as "done by play then advanced"), and it places the characters
+    beside their targets, in volumes and above the elephant instead of walking there;
+  - **Riding** (vehicles-and-minigames.md 5.2, `game::sly2::gang::Ride`): a character whose option 710 (stream 717,
+    `Sly2Level::supports`) names an object is carried by that object's movement each frame, and the object's
+    collision bodies move with it in the gang's collision. The ride ends when the character stands on another body
+    [I], found by a probe of 40 below its feet [I]. *Stand-in*: the route puts Sly above the elephant's back
+    (volume 118720), standing in for the leap from a roof; he lands, rides and strikes from the air. Sly's cane swing
+    on the ground (contact 0x2, clips 179 to 186) is not in the engine, so the route's strikes are air attacks. Why
+    2076 to 2081 failed before: the hits counted, but (1) a script's object argument was turned into its ID, and
+    both elephants' roots have ID 106972, so the first copy got what was meant for the second; (2) events queued
+    behind a running handler ran inside it, in the wrong order, which left the elephants standing; (3) a sequence's
+    starter was forgotten at its end. An object a script passes to a method now stands for its own ID while the
+    method runs (`World::action_objects`), a sequence keeps the exact starter it was given, and
+    `Game::flush_events` (all three games) nests only what the handler itself raises;
+  - **Copies and bound modules** (scripts.md 1): an object whose module a placement's patch bound still continues in
+    its own copy's frame of the earlier module (`copy_ordinals_with`; Sly 3 did this already). The boardroom's four
+    desks 91471 shared one frame, and the last desk's empty task replaced the first one's 1589;
+  - **The boardroom** (m2_boardroom_brawl, missions.md 4.4) is done by play. 2022: Sly crawls (Circle) in one of the
+    desk's crawl spaces (class 27), whose event 5 calls the desk's property 1800. 1591: the fight's scripts run as
+    they are (creatures leased every 2 s, knock-outs counted, stages timed by 2028), and volume 106922 answers its
+    members (script ID 533, stream 444), so 2028 hears that no creature is left. *Open*: Bentley's walk to the
+    computer (662) ends at once, he is not attacked and the health screen is not drawn; a placement has one copy, so
+    fewer creatures are alive together than the script's limit of 4;
+  - **Sequence commands** (sequence-commands.md): 628 waits for named blocks, 633 sets the current object (taken in
+    stream order), 644 and 645 are a label and a jump to it (a jump goes on in the next frame), 647 puts an object at
+    a target's position and heading, 660 waits in game time. Script ID 639 on a sequence tells whether it runs [I].
+    *Not done*: 660's turn toward an object, 647 onto a crawl space, the walks 661 and 662 and the jumps 668 and 669
+    (they end at once);
+  - a character put somewhere (an arrival, a warp, 647) is at rest and out of a hit reaction it has the health to end
+    [I]; Bentley put somewhere or handed to the player (632) leaves Murray's hands [I]. Before, a hit just before
+    1812's play left Sly reacting beside the vent, and a Bentley still held from the pipe room kept 1904 from
+    seeing him;
   - route: a job task with no successors, no script and nothing naming it is a reminder like the ones outside jobs:
     the route walks on to the next available job task without asking it for "done" (m2_steal_tuxedo's 2040, "sneak
     attack" hint);
@@ -2745,9 +2767,18 @@ attached by `behavior::vehicles::attach` after the Sly 2 and Sly 3 attaches (one
   request a task forced (tests and the smoke run).
 - **Visibility volumes**: the driven machine updates even outside the player's Sly 2 visibility volume (a marked
   exemption in `Game::update_objects`; the hacking ship flies at z ≈ 25,000).
-- **Projectiles** (`vehicles::shots`, `World::shared.vehicles`, one marked step after the game-clock pass): turret
-  shots fly along the barrel at their launcher's speed (`turret::shot_speed`: option 1003's object, its option 509;
-  else the missiles' default, 800; on the disc the turret jobs leave 1003 unset, so 800), Sly 3 biplane shots at option 1703's speed (Sly 2 has no biplane), and combat-car shots on a 45° arc whose
+- **Scripted machines** (`vehicles::flight`, Sly 2 only, scripts.md 5): the pad object (class 137, script ID 810 of a
+  player object) holds the frame's sticks and buttons for the object in control and nothing for others; a machine
+  (class 50) flies by the velocity its script sets (RC chopper), against the collision world; a launcher (class 112)
+  sends an object by method 508: missiles (81) straight at the target, 82 along its own axis, the rest on a
+  ballistic arc through the target. The Sly 2 turret fires only through its own script (machine 28576, launcher 9070,
+  the heat rule), so a native shot per press is gone; Sly 3's turret keeps its native fire. *Stand-ins* [I]: a
+  machine's radius 60, the meaning of constraint form 5, a flight's life of 6 s, a character reached within 80.
+  Operation 2 multiplies vectors and matrices from left to right, a matrix moving the vector as a point (Sly 2 and
+  Sly 3; scripts.md 4.2). *Not done*: class 82's homing, the launch
+  spin (549), option 410.
+- **Projectiles** (`vehicles::shots`, `World::shared.vehicles`, one marked step after the game-clock pass): Sly 3 turret
+  shots fly along the barrel at the missiles' default speed (800), Sly 3 biplane shots at option 1703's speed (Sly 2 has no biplane), and combat-car shots on a 45° arc whose
   speed is solved for the distance to the target under gravity (1,750, clamped to 200 to 2,000 [I]); the homing
   limit is 1,500. Each shot hits what lies within its blast radius (200): guards (`Notice::Hit`), the gang's
   characters (a contact of kind `0x100`, 10, through `World::shared.gang_hits`) and other machines (`Notice::Hit`)
@@ -2767,14 +2798,14 @@ attached by `behavior::vehicles::attach` after the Sly 2 and Sly 3 attaches (one
   session owner: `Jobs::force_state` panics on a Sly 3 task index (`states` shorter than `graph.tasks`, found with
   p_ext's 109 tasks). A destroyed Sly 3 hacking ship is not reported to the jobs yet (they live in the session).
 - The Sly 3 safe (80) stays `behavior::sly3::devices::Safe`; the lock (79) has no rules in the spec; Sly 2's class-50
-  machines (RC chopper, tank) are flown by their scripts.
+  machines (RC chopper, tank) are flown by their scripts (`vehicles::flight`).
 - Working assumptions are marked [I] in each module: smoothing and drag values not in the spec, damage per hit,
   the swimmer's water drag, the ship's wind angle (0) and rudder easing, biplane firing zone and ammunition.
 
 Disc tests (`crates/game/tests/vehicles_disc.rs`): each machine type, after one settling frame, driven through the
 session for 120 frames, moves when active, deterministically (active at load: the truck, the raft, the swimmer); and
 the three Sly 2 jobs above hand their machines over when their task is started, the machines move under the pad and
-the turret's fire sends projectiles. The smoke routes end with the same machine stages (`SLY2_VEHICLES` started
+the turret's script fires while R1 is held. The smoke routes end with the same machine stages (`SLY2_VEHICLES` started
 through their jobs, `SLY3_VEHICLES`; "job", "driving" or "no active machine" in each stage's name).
 
 ### Sly 2 clips and skinning (`anim::sly2`)

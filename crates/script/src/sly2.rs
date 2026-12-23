@@ -250,6 +250,37 @@ pub const fn sly1_equivalent(op: u32) -> Option<u32> {
 /// owned-item flags, read (138) and set (139).
 pub const HOST_OPERATIONS: [u32; 15] = [97, 99, 100, 101, 102, 103, 104, 114, 121, 123, 124, 131, 137, 138, 139];
 
+/// Row matrix `m` applied to the point `v`: turned, scaled and moved by its position row.
+fn transform(m: &[f32; 16], v: [f32; 3]) -> [f32; 3] {
+    [0, 1, 2].map(|k| v[0] * m[k] + v[1] * m[4 + k] + v[2] * m[8 + k] + m[12 + k])
+}
+
+/// One step of operation 2 (scripts.md 4.2): the running value times the next argument. `None` leaves two numbers, or
+/// an argument of another kind, to the general rule.
+fn product(left: &Value, right: &Value) -> Option<Value> {
+    Some(match (left, right) {
+        (Value::Matrix(m), Value::Vector(v)) => Value::Vector(transform(m, *v)),
+        // The right one applied first, then the left one.
+        (Value::Matrix(l), Value::Matrix(r)) => {
+            let mut out = [0.0f32; 16];
+            for (i, x) in out.iter_mut().enumerate() {
+                *x = (0..4).map(|k| r[i / 4 * 4 + k] * l[k * 4 + i % 4]).sum();
+            }
+            Value::Matrix(alloc::boxed::Box::new(out))
+        }
+        (Value::Vector(_), Value::Vector(_) | Value::Matrix(_)) => left.clone(),
+        (Value::Vector(v), n) | (n, Value::Vector(v)) => {
+            let n = n.as_f32()?;
+            Value::Vector(v.map(|x| x * n))
+        }
+        (Value::Matrix(m), n) | (n, Value::Matrix(m)) => {
+            let n = n.as_f32()?;
+            Value::Matrix(alloc::boxed::Box::new(m.map(|x| x * n)))
+        }
+        _ => return None,
+    })
+}
+
 /// Runs Sly 2 operation `op` (the interpreter has checked its argument rule); errors name `report` (the operation as
 /// the script called it: Sly 3 runs its operations through their Sly 2 equivalents).
 pub(crate) fn run(
@@ -259,6 +290,18 @@ pub(crate) fn run(
     report: u32,
     args: &[Value],
 ) -> Result<Value, ScriptError> {
+    // Vectors and matrices multiply from left to right, so their order matters (scripts.md 4.2); numbers alone go by
+    // the general rule. Sly 3's operation 2 runs this too and has the same rule (sly3/scripts.md 4.3).
+    if op == 2 && args.iter().any(|a| matches!(a, Value::Vector(_) | Value::Matrix(_))) {
+        let mut acc = args[0].clone();
+        for a in &args[1..] {
+            acc = match product(&acc, a) {
+                Some(v) => v,
+                None => builtins::run(it, host, 2, report, &[acc, a.clone()])?,
+            };
+        }
+        return Ok(acc);
+    }
     if let Some(sly1) = sly1_equivalent(op) {
         return builtins::run(it, host, sly1, report, args);
     }
@@ -591,5 +634,31 @@ mod tests {
         let e = euler(&rz);
         assert!(e[0].abs() < 1e-6 && e[1].abs() < 1e-6 && (e[2] - FRAC_PI_2).abs() < 1e-5, "{e:?}");
         assert_eq!(euler(&id), [0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn operation_2_multiplies_vectors_and_matrices_from_left_to_right() {
+        let (mut it, mut host) = (Interpreter::new(crate::Program::new(), None), crate::NullHost);
+        let mut times = |args: &[Value]| run(&mut it, &mut host, 2, 2, args).unwrap();
+        let vector = |v: Value| match v {
+            Value::Vector(v) => v,
+            v => panic!("{v:?}"),
+        };
+        // The spec's case: 90 degrees about Z and a move by (10, 0, 0), times the point (1, 0, 0).
+        let rz = [0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 10.0, 0.0, 0.0, 1.0];
+        let (m, x) = (Value::Matrix(alloc::boxed::Box::new(rz)), Value::Vector([1.0, 0.0, 0.0]));
+        let n = Value::Float(2.0);
+        assert_eq!(vector(times(&[m.clone(), x.clone()])), [10.0, 1.0, 0.0]);
+        // With the vector first the matrix does nothing.
+        assert_eq!(vector(times(&[x.clone(), m.clone()])), [1.0, 0.0, 0.0]);
+        assert_eq!(vector(times(&[x.clone(), Value::Vector([5.0; 3])])), [1.0, 0.0, 0.0]);
+        // A number scales the running value: the whole matrix, position included, or the vector it has reached.
+        assert_eq!(vector(times(&[m.clone(), n.clone(), x.clone()])), [20.0, 2.0, 0.0]);
+        assert_eq!(vector(times(&[n.clone(), m.clone(), x.clone()])), [20.0, 2.0, 0.0]);
+        assert_eq!(vector(times(&[m.clone(), x.clone(), n.clone()])), [20.0, 2.0, 0.0]);
+        assert_eq!(vector(times(&[n.clone(), x.clone(), m.clone()])), [2.0, 0.0, 0.0]);
+        // Two matrices: the right one first.
+        assert_eq!(vector(times(&[m.clone(), m.clone(), x.clone()])), [9.0, 10.0, 0.0]);
+        assert!(matches!(times(&[Value::Int(3), Value::Int(2)]), Value::Int(6)));
     }
 }

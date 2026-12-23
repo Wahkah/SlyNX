@@ -543,3 +543,48 @@ fn a_proxy_chain_that_loops_fails_to_load() {
     let r = World::from_parts(f.level(), WorldInfo::default());
     assert!(matches!(r, Err(crate::world::LoadError::TooDeep)), "{:?}", r.err());
 }
+
+/// Makes `w` count as a Sly 2 world, whose objects have the IDs `ids` by slot, each in its own copy.
+pub(crate) fn as_sly2(w: &mut World, ids: &[i32]) {
+    let mut level = crate::world::sly2::Sly2Level::empty(formats_sly2::exe::OptionTable::default());
+    for (slot, &id) in ids.iter().enumerate() {
+        level.objects.push(crate::world::sly2::Sly2Object { id, copy: slot as u32, ..Default::default() });
+        level.ids.entry(id).or_default().push(slot as u32);
+    }
+    w.sly2 = Some(alloc::boxed::Box::new(level));
+}
+
+#[test]
+fn postponed_objects_keep_moving_in_sly2_only() {
+    let moved = |sly2: bool| {
+        let mut f = Fixture::new();
+        let a = f.top(2, 1, at(0.0, 0.0, 0.0));
+        f.set_options(a, &[(21, &[10.0, 0.0, 0.0])]);
+        let mut w = f.world(WorldInfo::default());
+        let h = w.find_oid(1, None).unwrap();
+        if sly2 {
+            as_sly2(&mut w, &[1]);
+        }
+        w.postpone(h, 5.0);
+        assert!(w.is_postponed(h.index(), 0.0));
+        w.integrate_movers(1.0, 1.0, 0.0);
+        w.update_transforms();
+        w.position(h).unwrap()[0]
+    };
+    assert_eq!(moved(false), 0.0, "Sly 1: the whole update waits");
+    assert_eq!(moved(true), 10.0, "Sly 2: only the script update waits");
+}
+
+#[test]
+fn an_object_passed_to_an_action_stands_for_its_id() {
+    let mut f = Fixture::new();
+    f.top(2, 1, at(0.0, 0.0, 0.0));
+    f.top(2, 2, at(0.0, 0.0, 0.0));
+    let mut w = f.world(WorldInfo::default());
+    let (a, b) = (w.find_oid(1, None).unwrap(), w.find_oid(2, None).unwrap());
+    // Two copies of one package: both roots have ID 106972 (m2_elephant_rampage's elephants).
+    as_sly2(&mut w, &[106972, 106972]);
+    assert_eq!(w.find_sly2_id(106972, None), Some(a));
+    w.action_objects.push(b);
+    assert_eq!(w.find_sly2_id(106972, None), Some(b));
+}

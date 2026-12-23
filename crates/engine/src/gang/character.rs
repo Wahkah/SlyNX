@@ -757,6 +757,26 @@ impl Character {
         self.off_floor = spec::FALL_DELAY + 1.0;
     }
 
+    /// Puts the character at `position` facing `yaw`, at rest (an arrival point, a warp, a sequence's 647): a fall in
+    /// progress does not carry on through the new floor, and a hit reaction with health left is over [I], so a
+    /// character struck in the air just before is not left reacting where it now stands.
+    pub fn place_at(&mut self, position: Vec3, yaw: f32) {
+        self.position = position;
+        self.velocity = [0.0; 3];
+        self.yaw = yaw;
+        self.leave_ground();
+        let hurt = match self.who {
+            Who::Sly => sly::DAMAGE,
+            Who::Murray => murray::DAMAGE,
+            Who::Bentley => bentley::DAMAGE,
+        };
+        if self.state == hurt && self.health.value > 0.0 {
+            self.held_reaction = 0;
+            let air = self.air_state();
+            self.set_state(air, &mut Vec::new());
+        }
+    }
+
     /// Puts Murray in his held-by-script state at `level` (characters.md 4.6).
     pub fn hold(&mut self, level: u8, out: &mut Vec<GangEvent>) {
         self.hold_level = level;

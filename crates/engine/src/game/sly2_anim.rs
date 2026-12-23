@@ -158,6 +158,9 @@ pub struct Sly2Anim {
     pub machines: BTreeMap<u32, MachinePlayback>,
     /// Clip playbacks, by playback slot.
     pub clips: BTreeMap<u32, ClipPlayback>,
+    /// The playback objects of clips a machine plays, for clips with a script module: (object, clip, target), made at
+    /// the clip's first value event and kept ([`Sly2Anim::machine_clip`]).
+    pub machine_clips: Vec<(Handle, Handle, Handle)>,
     /// How far each speaker's eyes are closed (0 to 1), by speaker slot.
     pub eyes: BTreeMap<u32, f32>,
     /// State entries, oldest first: (playback, from, to), for the curious (tests, debug views).
@@ -218,6 +221,22 @@ impl Sly2Anim {
         self.machines.insert(object.index(), MachinePlayback { object, machine, target, run });
         world.raise(object, event::APPLIED, Vec::new());
         entered(world, &mut self.entered, object, -1, first);
+        Some(object)
+    }
+
+    /// The playback object of `clip`, played on `target` by a state machine: its module handles the clip's value events
+    /// and finds the target through it (script ID 251), as a script's own clip playback does (m2_turret's barrel
+    /// clips 119809 and 119810 fire the shots this way). `None` for a clip without a module.
+    pub fn machine_clip(&mut self, world: &mut World, clip: Handle, target: Handle) -> Option<Handle> {
+        if let Some(m) = self.machine_clips.iter().find(|m| m.1 == clip && m.2 == target) {
+            return Some(m.0);
+        }
+        let module = world.module(clip);
+        if module < 0 {
+            return None;
+        }
+        let object = new_object(world, CLIP_PLAYBACK_CLASS, module)?;
+        self.machine_clips.push((object, clip, target));
         Some(object)
     }
 
@@ -392,10 +411,13 @@ impl Sly2Anim {
         if let Some(p) = self.machines.get(&playback.index()) {
             return (option == opt::TARGET).then_some(p.target);
         }
-        let c = self.clips.get(&playback.index())?;
+        let (clip, target) = match self.clips.get(&playback.index()) {
+            Some(c) => (c.clip, c.target),
+            None => self.machine_clips.iter().find(|m| m.0 == playback).map(|m| (m.1, m.2))?,
+        };
         match option {
-            opt::CLIP => Some(c.clip),
-            opt::CLIP_TARGET => Some(c.target),
+            opt::CLIP => Some(clip),
+            opt::CLIP_TARGET => Some(target),
             _ => None,
         }
     }

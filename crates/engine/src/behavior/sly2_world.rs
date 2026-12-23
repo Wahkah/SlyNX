@@ -414,6 +414,14 @@ pub mod thrown {
     pub const PLAYER_RADIUS: u16 = 384;
     /// Flight kind: 0 ends on contact, 1 sticks to what it hits.
     pub const KIND: u16 = 385;
+    /// Contact kind of the hits (default 0x100).
+    pub const FILTER: u16 = 391;
+    /// Below this speed the flight ends.
+    pub const MIN_SPEED: u16 = 392;
+    /// Its explosion group.
+    pub const EXPLOSION: u16 = 394;
+    /// End the flight now (script ID 493).
+    pub const END: u16 = 390;
     /// No hits at the end.
     pub const DUD: u16 = 387;
     /// Contact value of the hits (default −10).
@@ -435,7 +443,47 @@ pub struct Thrown {
     pub flying: bool,
     /// The flight ended.
     pub ended: bool,
+    /// The launcher that threw it (scripts.md 5: a projectile records its launcher).
+    pub thrower: Option<Handle>,
+    /// A script asked for its end (script ID 493).
+    pub end_now: bool,
+    /// Seconds in flight.
+    pub age: f32,
 }
+
+/// The longest flight of a launched object, in seconds: *stand-in* [I], its end time (vehicles-and-minigames.md 3.3)
+/// is not known. A turret shot crosses the 9,900 to the chopper in 0.8 s.
+pub const FLIGHT_LIFE: f32 = 6.0;
+
+impl Thrown {
+    /// One step of a flight with a velocity of its own: straight or under its gravity, up to the first surface it
+    /// meets, a character within reach, its lowest speed (option 392) or [`FLIGHT_LIFE`].
+    fn fly(&mut self, cx: &mut Cx<'_>, machine: Option<Handle>) -> bool {
+        use super::vehicles::flight;
+        self.flying = true;
+        self.age += cx.dt;
+        let Some(mut w) = cx.world.world_transform(cx.me) else { return true };
+        let mut v = flight::velocity(cx.world, cx.me);
+        v[2] += flight::gravity(cx.world, cx.me) * cx.dt;
+        flight::set_velocity(cx.world, cx.me, v);
+        let to = crate::math::madd(w.t, v, cx.dt);
+        let hit = flight::sweep(cx, w.t, to, thrown::FLIGHT_RADIUS, machine);
+        let end = hit.map_or(to, |(t, ..)| crate::math::madd(w.t, crate::math::sub(to, w.t), t));
+        let near = |c: [f32; 3]| {
+            let (d, s) = (crate::math::sub(end, w.t), crate::math::sub(c, w.t));
+            let along = crate::math::dot(s, d) / crate::math::length_sq(d).max(1e-6);
+            super::dist_sq(crate::math::madd(w.t, d, along.clamp(0.0, 1.0)), c) <= CHARACTER_REACH * CHARACTER_REACH
+        };
+        let met = characters(cx.world).into_iter().any(|(_, c)| near(c));
+        w.t = end;
+        cx.world.set_world_transform(cx.me, w);
+        let slowest = cx.world.options(cx.me).and_then(|o| o.f32(thrown::MIN_SPEED)).unwrap_or(0.0);
+        hit.is_some() || met || crate::math::length(v) < slowest || self.age > FLIGHT_LIFE
+    }
+}
+
+/// How near a character's centre a launched object ends its flight. *Stand-in* [I].
+const CHARACTER_REACH: f32 = 80.0;
 
 impl ClassBehavior for Thrown {
     fn ticks(&self) -> bool {
@@ -446,7 +494,22 @@ impl ClassBehavior for Thrown {
         if self.ended || !cx.world.in_world(cx.me) {
             return;
         }
-        if !self.flying {
+        // Launched, given a velocity by a script, or leased by one (which then steers it): it flies on its own
+        // velocity and passes the machine that threw it.
+        use super::vehicles::flight;
+        let placement = flight::placement_of(cx.world, cx.me);
+        let slot = cx.world.slot(cx.me).unwrap_or(u32::MAX);
+        let own = cx.world.sly2.as_deref().is_some_and(|l| l.velocities.contains_key(&slot))
+            || placement.is_some_and(|p| cx.world.shared.leased.contains(&p.index()));
+        if own {
+            let machine = self
+                .thrower
+                .or_else(|| placement.and_then(|p| cx.world.parent(p)))
+                .and_then(|h| flight::receiver(cx.world, h));
+            if !self.fly(cx, machine) && !self.end_now {
+                return;
+            }
+        } else if !self.flying {
             // Launched by whatever added it to the world: it starts with the velocity it was given (none here:
             // launch velocities belong to the launchers' scripts) and falls.
             self.flying = true;
@@ -458,7 +521,9 @@ impl ClassBehavior for Thrown {
             });
             return;
         }
-        let contact = cx.world.notices(cx.me).iter().any(|n| matches!(n, Notice::Touched(_) | Notice::Impact(..)));
+        let contact = own
+            || self.end_now
+            || cx.world.notices(cx.me).iter().any(|n| matches!(n, Notice::Touched(_) | Notice::Impact(..)));
         if !contact {
             return;
         }
@@ -479,6 +544,7 @@ impl ClassBehavior for Thrown {
                 }
             }
             let r = o.f32_or(thrown::RADIUS, r_default);
+            let kind = o.i32(thrown::FILTER).map_or(super::vehicles::shots::CONTACT_KIND, |k| k as u32);
             let mut near = Vec::new();
             if !cx.collision.overlap_sphere(cx.world, at, r, &mut near) {
                 near = cx
@@ -486,6 +552,16 @@ impl ClassBehavior for Thrown {
                     .handles()
                     .filter(|&h| cx.world.position(h).is_some_and(|p| super::dist_sq(p, at) <= r * r))
                     .collect();
+            }
+            // Props and machines take it as an attack contact, once each, whichever of their parts it reached
+            // (vehicles-and-minigames.md 3.3 and 10.4).
+            let mut struck: Vec<Handle> = near.iter().filter_map(|&h| flight::receiver(cx.world, h)).collect();
+            struck.sort_unstable();
+            struck.dedup();
+            for h in struck {
+                if !matches!(cx.world.behavior(h), Some(super::Behavior::Sly2Guard(_))) {
+                    cx.world.notify(h, Notice::Attack { by: cx.me, kind });
+                }
             }
             for h in near {
                 if h == cx.me || cx.world.class(h).is_some_and(|c| CHARACTERS.contains(&c)) {
@@ -499,6 +575,15 @@ impl ClassBehavior for Thrown {
             super::sly2::make_noise(cx.world, noise, at, Some(cx.me), None, cx.time);
         }
         cx.world.physics.push(crate::world::PhysicsCommand::Release(cx.me));
+        // Its own explosion (option 394), set off here because the group leaves the world with it.
+        let group = o.i32(thrown::EXPLOSION).filter(|&e| e >= 0).and_then(|e| cx.world.find_sly2_id(e, Some(cx.me)));
+        let mut parts: Vec<Handle> = group.into_iter().collect();
+        while let Some(h) = parts.pop() {
+            if matches!(cx.world.class(h), Some(32 | 33)) {
+                fire_part(cx.world, h, cx.rng);
+            }
+            parts.extend(cx.world.children(h));
+        }
         cx.raise(5, Vec::new());
         cx.world.set_in_world(cx.me, false);
     }

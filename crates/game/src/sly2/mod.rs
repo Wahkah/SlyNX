@@ -68,6 +68,21 @@ fn apply_world_cue(
             }
             None
         }
+        // Command 647: the object at the target's position and heading, a placement standing for its copy. A crawl
+        // space as the target puts the character into the crawl there; that part is not done.
+        talk::SeqCommand::Put { target, object } => {
+            let at = world.find_sly2_id(target, Some(seq)).and_then(|h| world.world_transform(h));
+            let h = world.find_sly2_id(object, Some(seq));
+            let h = h.map(|x| engine::behavior::sly2_commands::placed_root(world, x).unwrap_or(x));
+            if let (Some(to), Some(h)) = (at, h) {
+                world.set_world_transform(h, to);
+                world.update_transforms();
+                if let Some(l) = world.sly2.as_deref_mut() {
+                    l.puts.push((h, to));
+                }
+            }
+            None
+        }
         talk::SeqCommand::Value(v) => {
             world.raise(seq, SEQUENCE_VALUE, alloc::vec![script::Value::Int(v)]);
             None
@@ -223,16 +238,27 @@ pub struct SilentRun {
     pub waiting: Option<engine::object::Handle>,
     /// The sub-sequence it started and waits for (636 with no-wait 0).
     pub sub: Option<engine::object::Handle>,
+    /// The game time its wait (660) ends at.
+    pub until: Option<f32>,
 }
 
 impl SilentRun {
     /// The main line of `sequence`.
     pub fn main(sequence: engine::object::Handle) -> SilentRun {
-        SilentRun { sequence, at: 0, end: usize::MAX, thread: talk::MAIN, start: 0, waiting: None, sub: None }
+        SilentRun {
+            sequence,
+            at: 0,
+            end: usize::MAX,
+            thread: talk::MAIN,
+            start: 0,
+            waiting: None,
+            sub: None,
+            until: None,
+        }
     }
 }
 
-/// Runs a silent sequence's commands until one waits (a clip played with no-wait 0) or they run out; returns whether
+/// Runs a silent sequence's commands until one waits (a clip played with no-wait 0, a time) or they run out; returns whether
 /// it ended. Lines are not played; a sub-sequence started with no-wait 0 is waited for while it is among `running`
 /// (dialogue-and-voice.md 2.1: m1_neela's 1854 starts 1856, which starts Neyla's escort, only after 1855). Threads it
 /// opens (625) go to `spawn`, threads it stops (627) to `stop`.
@@ -243,6 +269,7 @@ fn step_silent(
     spawn: &mut Vec<SilentRun>,
     stop: &mut Vec<(engine::object::Handle, i32)>,
     running: &[engine::object::Handle],
+    threads: &[(engine::object::Handle, i32)],
 ) -> bool {
     if let Some(q) = run.sub {
         if running.contains(&q) {
@@ -255,6 +282,12 @@ fn step_silent(
             return false;
         }
         run.waiting = None;
+    }
+    if let Some(t) = run.until {
+        if world.shared.time < t {
+            return false;
+        }
+        run.until = None;
     }
     let cmds = talk::sequence_commands(world, run.sequence);
     while run.at < run.end
@@ -271,10 +304,30 @@ fn step_silent(
                     start: run.at,
                     waiting: None,
                     sub: None,
+                    until: None,
                 });
                 run.at = end.saturating_add(1);
             }
             talk::SeqCommand::StopThread(id) => stop.push((run.sequence, id)),
+            // The loop goes on in the next frame, so one without a wait can't hang the update.
+            talk::SeqCommand::Goto { to, .. } => {
+                run.at = to;
+                return false;
+            }
+            talk::SeqCommand::WaitThreads(names) => {
+                let busy = |n: i32| {
+                    threads.contains(&(run.sequence, n))
+                        || spawn.iter().any(|r| (r.sequence, r.thread) == (run.sequence, n))
+                };
+                if names.iter().any(|&n| n >= 0 && busy(n)) {
+                    run.at -= 1;
+                    return false;
+                }
+            }
+            talk::SeqCommand::Wait(seconds) if seconds > 0.0 => {
+                run.until = Some(world.shared.time + seconds);
+                return false;
+            }
             talk::SeqCommand::Task { task, state } => world.shared.task_requests.push((task, state)),
             talk::SeqCommand::Start { sequence, starter, no_wait } => {
                 let starter = starter.or_else(|| engine::behavior::sly2_commands::starter_of(world, run.sequence));
@@ -640,7 +693,7 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
         };
         let mut world = World::load_sly2(bytes, &disc.options, opts).map_err(|e| format!("row {row}: {e}"))?;
         // The world's own collision when it has some, else its drawn geometry.
-        let collision = gang::collision_from_world(&world).unwrap_or(collision);
+        let collision = gang::physics_collision_from_world(&world).unwrap_or(collision);
         // The guards' pockets come from the executable's tables, by episode (guards.md 8).
         world.shared.pockets = self.pockets.clone();
         world.shared.episode = episode;
@@ -648,7 +701,7 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
         let mut systems = Systems::null();
         // Physics over the world's collision (thrown objects fly through it; contacts become notices).
         systems.physics = alloc::boxed::Box::new(engine::game::physics_bridge::PhysicsBridge::from_collision(
-            gang::collision_from_world(&world).unwrap_or_default(),
+            gang::physics_collision_from_world(&world).unwrap_or_default(),
         ));
         systems.camera = alloc::boxed::Box::new(FreeCamera::default());
         let shared = match (self.gang_constants, self.items.clone()) {
@@ -751,7 +804,8 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
         let ends = |p: engine::object::Handle| {
             anim.clips.get(&p.index()).is_some_and(|c| c.wrap == engine::game::sly2_anim::Wrap::Once)
         };
-        self.silent.iter().filter_map(|r| r.waiting).any(ends) || self.clip_waits.iter().any(|w| ends(w.2))
+        self.silent.iter().any(|r| r.until.is_some() || r.waiting.is_some_and(ends))
+            || self.clip_waits.iter().any(|w| ends(w.2))
     }
 
     /// Enters the hub's safe house (false when the world has none; safehouse-and-shop.md 2): it becomes the current
@@ -793,10 +847,24 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
         use platform_api::Buttons;
         let mut out = *input;
         // A sequence's 632 (the character becomes the player) switches the gang to it, as a take-out does.
+        // Sly 2 hook: characters a sequence put somewhere (command 647).
+        if let Some(g) = self.game.as_mut() {
+            let puts = g.world.sly2.as_deref_mut().map(|l| core::mem::take(&mut l.puts)).unwrap_or_default();
+            for (h, to) in puts {
+                if let (Some(c), Some(gang)) = (g.world.class(h), g.systems.player.gang_mut()) {
+                    gang::put_member(gang, c, to);
+                }
+            }
+        }
         if let Some(g) = self.game.as_mut()
             && let Some(h) = g.world.sly2.as_deref_mut().and_then(|l| l.play_as.take())
             && let Some(&(who, _)) = gang::CHARACTER_CLASSES.iter().find(|k| Some(k.1) == g.world.class(h))
         {
+            if who == engine::gang::Who::Bentley
+                && let Some(gang) = g.systems.player.gang_mut()
+            {
+                gang.release_bentley();
+            }
             self.switch_to = Some(who);
         }
         if let Some(who) = self.switch_to.take() {
@@ -956,8 +1024,9 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
                 advance_music_clock(&mut g.world, &mut self.music_last);
                 let (mut spawn, mut stop) = (Vec::new(), Vec::new());
                 let mut finished: Vec<(engine::object::Handle, usize)> = Vec::new();
+                let threads: Vec<_> = self.silent.iter().map(|r| (r.sequence, r.thread)).collect();
                 for run in &mut self.silent {
-                    if step_silent(&mut g.world, run, &mut spawn, &mut stop, &self.running) {
+                    if step_silent(&mut g.world, run, &mut spawn, &mut stop, &self.running, &threads) {
                         finished.push((run.sequence, run.start));
                     }
                 }
@@ -989,7 +1058,8 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
                 if let Some(s) = g.world.slot(h) {
                     g.world.shared.sequence_signals.remove(&s);
                 }
-                engine::behavior::sly2_commands::set_starter(&mut g.world, h, None);
+                // Its starter stays until its next start: the values it raised in its last frame and its end's event
+                // are still to run, and their scripts ask for it (2082, one frame long: vehicles-and-minigames.md 5.2).
                 self.signal_waits.retain(|w| w.0 != h);
                 g.world.raise(h, SEQUENCE_ENDED, Vec::new());
             }
@@ -1113,6 +1183,10 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
                     self.sequences_started += 1;
                 }
             }
+        }
+        if let Some(g) = self.game.as_mut() {
+            let slots = self.running.iter().filter_map(|&h| g.world.slot(h)).collect();
+            g.world.shared.sequences_running = slots;
         }
         self.apply_voice_cues(); // Sly 2 hook: lip sync and eyes.
         if !front && !self.front_open() {

@@ -1,4 +1,5 @@
 use super::*;
+use crate::object::OptionValue;
 use crate::world::WorldInfo;
 use crate::world::tests::fixture::{Fixture, at};
 
@@ -401,4 +402,73 @@ fn the_machine_index_is_cached_and_follows_the_world() {
         shots::candidates(&mut w);
     }
     assert_eq!(shots::candidates(&mut w), alloc::vec![h], "rebuilt after the refresh");
+}
+
+#[test]
+fn a_ballistic_launch_passes_through_its_target() {
+    let (from, to, g) = ([10.0, -20.0, 5.0], [610.0, 780.0, 105.0], -1750.0);
+    for share in [0.2, 0.5, 0.8] {
+        let v = flight::ballistic(from, to, g, share, 800.0);
+        let t = (to[0] - from[0]) / v[0];
+        assert!((from[1] + v[1] * t - to[1]).abs() < 0.5, "share {share}");
+        assert!((from[2] + v[2] * t + 0.5 * g * t * t - to[2]).abs() < 0.5, "share {share}");
+    }
+    // No gravity: straight at the target, at the speed given.
+    let v = flight::ballistic([0.0; 3], [0.0, 300.0, 400.0], 0.0, 0.5, 800.0);
+    assert!((v[1] - 480.0).abs() < 1e-2 && (v[2] - 640.0).abs() < 1e-2);
+}
+
+#[test]
+fn a_launcher_sends_a_missile_at_its_target_point() {
+    let mut f = Fixture::new();
+    f.top(flight::LAUNCHER_CLASS, 1, at(0.0, 0.0, 0.0));
+    f.top(81, 2, at(0.0, 0.0, 0.0));
+    let mut w = f.world(WorldInfo::default());
+    let (launcher, missile) = (w.find_oid(1, None).unwrap(), w.find_oid(2, None).unwrap());
+    crate::world::tests::as_sly2(&mut w, &[1, 2]);
+    w.set_option(launcher, flight::opt::AIM, OptionValue::Vector([0.0, 1000.0, 0.0]));
+    w.set_option(missile, flight::opt::SPEED, OptionValue::Float(500.0));
+    flight::launch(&mut w, launcher, missile);
+    let v = flight::velocity(&w, missile);
+    assert!(v[0].abs() < 1e-3 && (v[1] - 500.0).abs() < 1e-2 && v[2].abs() < 1e-3, "{v:?}");
+}
+
+#[test]
+fn a_pad_object_reads_the_pad_only_for_the_object_in_control() {
+    let (mut w, h) = one(flight::MACHINE_CLASS);
+    crate::world::tests::as_sly2(&mut w, &[50]);
+    w.shared.input = crate::game::systems::FrameInput {
+        left: [0.0, 1.0],
+        buttons: platform_api::Buttons::ZR.0,
+        ..Default::default()
+    };
+    let pad = flight::pad_object(&mut w, h).unwrap();
+    assert_eq!(w.class(pad), Some(flight::PAD_CLASS));
+    assert_eq!(flight::pad_object(&mut w, h), Some(pad), "one pad an object");
+    assert_eq!(flight::pad_mut(&mut w, pad).unwrap().held, 0, "not in control");
+    w.shared.driving = Some(h);
+    w.set_in_world(h, true);
+    flight::step(&mut w);
+    let p = *flight::pad_mut(&mut w, pad).unwrap();
+    assert!(p.held != 0 && p.values[1] == 1.0 && p.values[3] == 1.0, "{p:?}");
+}
+
+#[test]
+fn a_machine_that_comes_in_the_frame_its_job_begins_is_handed_over() {
+    let mut f = Fixture::new();
+    f.top(77, 50, at(0.0, 0.0, 0.0));
+    f.top(77, 51, at(500.0, 0.0, 0.0));
+    let mut w = f.world(WorldInfo::default());
+    crate::world::tests::as_sly2(&mut w, &[50, 51]);
+    let (there, jobs) = (w.find_oid(50, None).unwrap(), w.find_oid(51, None).unwrap());
+    w.set_in_world(there, true);
+    w.set_in_world(jobs, false);
+    w.update_transforms();
+    shots::follow_job(&mut w, None, None);
+    w.set_in_world(jobs, true);
+    w.update_transforms();
+    shots::follow_job(&mut w, Some(7), None);
+    assert_eq!(w.shared.driving, Some(jobs), "not the one that was there before");
+    shots::follow_job(&mut w, None, None);
+    assert_eq!(w.shared.driving, None);
 }

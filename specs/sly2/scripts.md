@@ -216,7 +216,7 @@ Sly 1 section 7 applies.
 
 | ID | Args | Calls | Operation | Sly 1 |
 |---:|---|---:|---|---:|
-| 0, 1, 2, 3 | 1+ | 926, 645, 631, 291 | add, subtract, multiply, divide | 0–3 |
+| 0, 1, 2, 3 | 1+ | 926, 645, 631, 291 | add, subtract, multiply, divide. Multiply with vectors and matrices: see below | 0–3 |
 | 7 | 2 | 3,385 | integers equal | 7 |
 | 8, 9, 10, 11 | 2 | 258, 118, 419, 182 | <, ≤, >, ≥ | 8–11 |
 | 12 | 2 | 826 | same value | 12 |
@@ -249,6 +249,22 @@ Sly 1 section 7 applies.
 | 95 | 2 | 76 | integer remainder | 95 |
 | 96 | 0 | 66 | current game time [R] | 96 |
 | 135, 136 | 0+ | 11, 6 | bitwise AND, bitwise OR of integers | |
+
+**Operation 2 with vectors and matrices** (added 2026-12-23) [X: `0x0011F960`, matrix and vector at `0x0011FD08`]. It
+starts with the first argument and multiplies by the others from left to right. What a step does depends on both sides:
+
+| Left | Right | Result |
+|---|---|---|
+| matrix | vector | a **vector**: the vector taken as a **point**, so turned, scaled **and moved** by the matrix |
+| matrix | matrix | a matrix: the right one applied first, then the left one [R] |
+| matrix or vector | number | every component times the number, a matrix's position included |
+| number | vector or matrix | the same |
+| vector | vector or matrix | nothing happens; the left value stays |
+| number | number | the product; it stays an integer only if both are integers [R] |
+
+As a formula, for a matrix with rows r0 to r3 (r3 its position) and a vector v: v.x·r0 + v.y·r1 + v.z·r2 + r3. For a
+direction, subtract the matrix's own position afterwards. Test: a matrix that turns +90° about Z and moves by
+(10, 0, 0), times (1, 0, 0), gives (10, 1, 0).
 
 **Lists and values**
 

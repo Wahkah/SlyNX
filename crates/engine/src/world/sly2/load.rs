@@ -18,6 +18,9 @@ use crate::math::affine_inverse;
 use crate::object::{MAX_OBJECTS, flags};
 use crate::world::{LevelData, LoadError, NONE, World};
 
+/// The reactive props' class.
+const PROP_CLASS: i16 = 98;
+
 /// What the loader did, for diagnostics and tests.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LoadStats {
@@ -111,6 +114,50 @@ fn empty_layout() -> WorldLayout {
     }
 }
 
+impl Sly2Level {
+    /// A level with nothing loaded, for `table`: what the loader fills in.
+    pub(crate) fn empty(table: OptionTable) -> Sly2Level {
+        Sly2Level {
+            header: Default::default(),
+            strings: 0,
+            tree: Vec::new(),
+            world_lists: Default::default(),
+            bodies: Vec::new(),
+            tail: 0,
+            table,
+            row: None,
+            builtins: None,
+            stats: LoadStats::default(),
+            actions: Vec::new(),
+            prop_lists: Default::default(),
+            pose: Vec::new(),
+            game_objects: BTreeMap::new(),
+            job: [None; 3],
+            difficulty_help: 0.0,
+            jobs: None,
+            anim: Default::default(),
+            poser: Default::default(), // Sly 2 hook: clip poses
+            hud: Default::default(),
+            task_events: Vec::new(),
+            bound: Default::default(),
+            placed: Default::default(),
+            noise_objects: Vec::new(),
+            masks: alloc::collections::BTreeMap::new(),
+            starters: alloc::collections::BTreeMap::new(),
+            hold_bentley: false,
+            play_as: None,
+            puts: Vec::new(),
+            pads: Default::default(),
+            velocities: Default::default(),
+            supports: Default::default(),
+            objects: Vec::new(),
+            ids: Default::default(),
+            records: Vec::new(),
+            paths: Vec::new(),
+        }
+    }
+}
+
 impl World {
     /// Loads a decompressed Sly 2 world: parses it with the executable's option table (`formats_sly2`) and creates
     /// its objects. Transforms are computed; no behaviours are attached; scripts are attached by
@@ -142,37 +189,12 @@ impl World {
             row: opts.row,
             max_depth: opts.max_depth,
             level: Sly2Level {
-                header: Default::default(),
                 strings,
                 tree,
-                world_lists: Default::default(),
-                bodies: Vec::new(),
                 tail,
-                table: table.clone(),
                 row: opts.row,
                 builtins: opts.builtins,
-                stats: LoadStats::default(),
-                actions: Vec::new(),
-                pose: Vec::new(),
-                game_objects: BTreeMap::new(),
-                job: [None; 3],
-                difficulty_help: 0.0,
-                jobs: None,
-                anim: Default::default(),
-                poser: Default::default(), // Sly 2 hook: clip poses
-                hud: Default::default(),
-                task_events: Vec::new(),
-                bound: Default::default(),
-                placed: Default::default(),
-                noise_objects: Vec::new(),
-                masks: alloc::collections::BTreeMap::new(),
-                starters: alloc::collections::BTreeMap::new(),
-                hold_bentley: false,
-                play_as: None,
-                objects: Vec::new(),
-                ids: Default::default(),
-                records: Vec::new(),
-                paths: Vec::new(),
+                ..Sly2Level::empty(table.clone())
             },
             record_ids: BTreeMap::new(),
             load_world: Vec::new(),
@@ -305,6 +327,9 @@ impl<'b> Loader<'b> {
         let (decoded, failed) = decode_list(self.data, list, self.table);
         self.level.stats.option_errors += failed;
         for d in decoded {
+            if w.class[slot as usize] == PROP_CLASS {
+                self.level.prop_lists.entry(slot).or_default().push((d.id, d.value.clone()));
+            }
             if d.action {
                 if d.id == REMOVE_AT_START {
                     w.flags[slot as usize] &= !flags::IN_WORLD;

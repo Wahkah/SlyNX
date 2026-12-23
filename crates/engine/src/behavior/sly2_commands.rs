@@ -174,6 +174,8 @@ pub const PLAYBACK_VALUE: u32 = 4;
 pub fn clip_value_events(world: &mut World) {
     let Some(level) = world.sly2.as_deref() else { return };
     let mut todo: Vec<(Handle, i32)> = Vec::new();
+    // Clips a state machine plays have no playback of their own yet: (clip, target, value).
+    let mut by_machine: Vec<(Handle, Handle, i32)> = Vec::new();
     for e in &level.poser.fired {
         if e.kind != EVENT_VALUE {
             continue;
@@ -182,9 +184,14 @@ pub fn clip_value_events(world: &mut World) {
         let Some(b) = ev.payload.get(..4) else { continue };
         let value = i32::from_le_bytes([b[0], b[1], b[2], b[3]]);
         let playback = level.anim.clips.values().find(|c| c.target == e.target && c.clip == e.clip).map(|c| c.object);
-        if let Some(p) = playback {
-            todo.push((p, value));
+        match playback {
+            Some(p) => todo.push((p, value)),
+            None => by_machine.push((e.clip, e.target, value)),
         }
+    }
+    for (clip, target, value) in by_machine {
+        let p = crate::game::sly2_anim::with(world, |a, w| a.machine_clip(w, clip, target)).flatten();
+        todo.extend(p.map(|p| (p, value)));
     }
     for (p, value) in todo {
         world.raise(p, PLAYBACK_VALUE, alloc::vec![script::Value::Int(value)]);

@@ -159,6 +159,26 @@ impl Gang {
         true
     }
 
+    /// Takes Bentley out of Murray's hands when a sequence puts him somewhere or hands him to the player [I]: Murray
+    /// stands again and Bentley is free (nothing when he is not carried). Carried, he would snap back to Murray and
+    /// could not be switched to.
+    pub fn release_bentley(&mut self) {
+        let mut out = Vec::new();
+        let Some(b) = self.members.iter_mut().find(|c| c.who == Who::Bentley && c.state == bentley::CARRIED) else {
+            return;
+        };
+        b.velocity = [0.0; 3];
+        b.tossed = false;
+        b.leave_ground();
+        b.set_state(bentley::AIR, &mut out);
+        let id = Who::Bentley.target_id();
+        if let Some(m) = self.members.iter_mut().find(|c| c.who == Who::Murray && c.carrying == Some(id)) {
+            m.carrying = None;
+            m.aim = None;
+            m.set_state(murray::STAND, &mut out);
+        }
+    }
+
     /// One frame: the player reads `input`, the others an idle input.
     pub fn update(&mut self, dt: f32, input: &GangInput, world: &GangWorld<'_>) -> Vec<(Who, GangEvent)> {
         let mut events = Vec::new();

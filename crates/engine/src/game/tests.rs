@@ -495,3 +495,83 @@ fn guards_turn_with_the_walkers_rule() {
     let (s1, _) = turn_step(1.0, 0.0, 1.0, 1.0 / 60.0);
     assert!(s2 > s1);
 }
+
+/// One script module: event 20 adds the digit 1 to a running number, calls the object's own action 2 (which takes it out
+/// of the world and so raises event 5), then adds 2; event 21 adds 3 and event 5 adds 4.
+fn nesting_module() -> Vec<u8> {
+    use script::tree::kind;
+    enum T {
+        Key(u8),
+        Int(i32),
+        Symbol(u32),
+        Op(u32),
+        List(Vec<T>),
+    }
+    use T::*;
+    fn write(items: &[T], out: &mut Vec<u8>) {
+        for (i, t) in items.iter().enumerate() {
+            let more = if i + 1 < items.len() { 0x80 } else { 0 };
+            let (k, word) = match t {
+                Key(k) => (*k, None),
+                Int(n) => (kind::INT, Some(*n as u32)),
+                Symbol(s) => (kind::SYMBOL, Some(*s)),
+                Op(o) => (kind::BUILTIN, Some(*o)),
+                List(_) => (kind::LIST, None),
+            };
+            out.push(k | more);
+            out.extend(word.into_iter().flat_map(u32::to_le_bytes));
+            if let List(l) = t {
+                write(l, out);
+            }
+        }
+    }
+    const SEEN: u32 = 70;
+    const ME: u32 = 66;
+    let digit = |n: i32| {
+        let shifted = List(vec![Op(2), Symbol(SEEN), Int(10)]);
+        List(vec![Key(kind::SET), Symbol(SEEN), List(vec![Op(0), shifted, Int(n)])])
+    };
+    let on = |event: u32, body: Vec<T>| {
+        let mut l = vec![Key(kind::LAMBDA), List(vec![Symbol(ME)])];
+        l.extend(body);
+        List(vec![Key(kind::DEFINE), Symbol(event), List(l)])
+    };
+    let leave = List(vec![List(vec![Op(102), Symbol(ME), Int(10)])]);
+    let mut out = Vec::new();
+    write(
+        &[List(vec![
+            Key(kind::BEGIN),
+            List(vec![Key(kind::DEFINE), Symbol(SEEN), Int(0)]),
+            on(20, vec![digit(1), leave, digit(2)]),
+            on(21, vec![digit(3)]),
+            on(script::event::REMOVED, vec![digit(4)]),
+        ])],
+        &mut out,
+    );
+    out
+}
+
+#[test]
+fn an_event_raised_by_a_handler_runs_inside_it_and_one_queued_behind_it_waits() {
+    let mut f = Fixture::new();
+    let r = f.top(2, 300, at(0.0, 0.0, 0.0));
+    f.records[r as usize].script = 0;
+    let mut g = game(f, Progress::new_game());
+    let h = g.world.find_oid(300, None).unwrap();
+    let mut program = script::Program::new();
+    let bytes = nesting_module();
+    assert_eq!(program.read_module(&bytes, 0, false).unwrap(), bytes.len());
+    let mut classes = vec![Vec::new(); 3];
+    classes[2] = vec![(10, 2)];
+    let mut interp = Interpreter::new(program, Some(OptionMap::from_lists(classes)));
+    interp.load(&mut script::NullHost);
+    interp.attach(h.to_script(), 0);
+    g.scripts = Some(interp);
+
+    g.world.raise(h, 20, Vec::new());
+    g.world.raise(h, 21, Vec::new());
+    g.flush_events();
+    let seen = g.scripts().unwrap().lookup(0, 70).and_then(|v| v.as_i32());
+    assert_eq!(seen, Some(1423), "1, then its own 4 inside it, then 2, and only then 3");
+    assert_eq!(g.counters.script_errors, 0);
+}

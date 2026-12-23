@@ -260,14 +260,12 @@ pub fn volume_requests(world: &World, h: Handle) -> Vec<(i32, i32)> {
 }
 
 impl Prop {
-    /// The event list of prop `h` (options in stream order; actions from `Sly2Level::actions` in their order).
+    /// The event list of prop `h` (its options and actions in stream order).
     pub fn new(world: &World, h: Handle) -> Prop {
-        let mut list: Vec<(u16, OptionValue)> = world.options(h).map(|o| o.entries().to_vec()).unwrap_or_default();
-        if let Some(l) = world.sly2.as_deref() {
-            // Typed argument lists are kept apart; put them back in stream order is not possible here, so they
-            // follow the stored values (the props' items are plain values on the disc).
-            list.extend(l.actions.iter().filter(|a| a.0 == h.index()).map(|a| (a.1, OptionValue::Args(a.2.clone()))));
+        if let Some(list) = world.sly2.as_deref().and_then(|l| l.prop_lists.get(&h.index())) {
+            return Prop::from_entries(list);
         }
+        let list: Vec<(u16, OptionValue)> = world.options(h).map(|o| o.entries().to_vec()).unwrap_or_default();
         Prop::from_entries(&list)
     }
 

@@ -138,6 +138,9 @@ pub struct Sly2Level {
     /// Actions of the option lists, in load order: (slot, option ID, arguments). Their meanings are per class and
     /// not specified yet; option 26 is applied at load.
     pub actions: Vec<(u32, u16, Box<[Arg]>)>,
+    /// The whole option lists of the reactive props (class 98), values and actions together in stream order, by slot:
+    /// an item belongs to the event read before it (interactables.md 3.1).
+    pub prop_lists: alloc::collections::BTreeMap<u32, Vec<(u16, crate::object::OptionValue)>>,
     /// Transform lists relative to their object's transform (see [`Sly2Object::pose`]).
     pub pose: Vec<Affine>,
     /// Objects the game itself provides to scripts (operations 118 and 137), made on first use: (operation, slot).
@@ -174,9 +177,19 @@ pub struct Sly2Level {
     pub hold_bentley: bool,
     /// A sequence made this character the player (command 632), for the session: its object.
     pub play_as: Option<Handle>,
-    objects: Vec<Sly2Object>,
+    /// Objects a sequence put somewhere this frame (command 647: object, transform), for the session: a gang
+    /// character keeps its own position, so the gang must be told.
+    pub puts: Vec<(Handle, Affine)>,
+    /// The pad objects scripts have asked for, by their owner's slot (`behavior::vehicles::flight`).
+    pub pads: alloc::collections::BTreeMap<u32, crate::behavior::vehicles::flight::PadState>,
+    /// World velocities of the scripted machines and thrown objects, by slot (`behavior::vehicles::flight`).
+    pub velocities: alloc::collections::BTreeMap<u32, [f32; 3]>,
+    /// The object each character stands on and moves with (script ID 710, stream option 717), by the character's slot
+    /// (vehicles-and-minigames.md 5.2: the elephants).
+    pub supports: alloc::collections::BTreeMap<u32, Handle>,
+    pub(crate) objects: Vec<Sly2Object>,
     /// Slots by object ID (built at load; a destroyed object leaves it), for the ID searches.
-    ids: alloc::collections::BTreeMap<i32, Vec<u32>>,
+    pub(crate) ids: alloc::collections::BTreeMap<i32, Vec<u32>>,
     records: Vec<RecordKey>,
     paths: Vec<u32>,
 }
@@ -197,6 +210,9 @@ impl Sly2Level {
     pub(crate) fn forget(&mut self, slot: u32) {
         self.masks.remove(&slot);
         self.starters.remove(&slot);
+        self.velocities.remove(&slot);
+        self.supports.remove(&slot);
+        self.prop_lists.remove(&slot);
         let Some(o) = self.objects.get_mut(slot as usize) else { return };
         if let Some(v) = self.ids.get_mut(&o.id) {
             v.retain(|&s| s != slot);
@@ -322,6 +338,10 @@ impl World {
         if self.sly2.is_none() {
             return self.find_sly3_id(id, context); // Sly 3 hook: the Sly 2 behaviours run on Sly 3 worlds
         }
+        // An object a script passed to the action being run stands for its ID, whichever copy it is of.
+        if let Some(&h) = self.action_objects.iter().find(|&&h| self.sly2_id(h) == Some(id)) {
+            return Some(h);
+        }
         let l = self.sly2.as_deref()?;
         let copy = context.and_then(|h| self.sly2_object(h)).map(|o| o.copy);
         let pick = copy
@@ -430,9 +450,16 @@ pub enum CustomValue {
 /// copies 1 and up get clones), by slot: copies numbered in load order per package. Objects whose module a
 /// placement bound are left out, so they keep the shared frame. Empty for other worlds.
 pub fn copy_ordinals(world: &World) -> alloc::collections::BTreeMap<u32, u32> {
+    copy_ordinals_with(world, false)
+}
+
+/// [`copy_ordinals`], with the objects placement binds gave a module too (`bound`): the object clone, which clones
+/// the frame, comes before the bind, so their earlier module's frame is still their copy's own, and the bound
+/// module's frame continues in it (scripts.md 1; the boardroom's four desks 91471 each keep their own task).
+pub fn copy_ordinals_with(world: &World, bound: bool) -> alloc::collections::BTreeMap<u32, u32> {
     use alloc::collections::BTreeMap;
     if world.sly3.is_some() {
-        return world.sly3_copy_ordinals(); // Sly 3 hook (scripts.md 7.4)
+        return world.sly3_copy_ordinals_with(bound); // Sly 3 hook (scripts.md 7.4)
     }
     let mut out = BTreeMap::new();
     let Some(l) = world.sly2.as_deref() else { return out };
@@ -447,7 +474,7 @@ pub fn copy_ordinals(world: &World) -> alloc::collections::BTreeMap<u32, u32> {
                 copies.len() - 1
             }
         };
-        if !l.bound.contains(&slot) {
+        if bound || !l.bound.contains(&slot) {
             out.insert(slot, n as u32);
         }
     }

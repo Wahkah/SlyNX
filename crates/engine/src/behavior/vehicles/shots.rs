@@ -7,8 +7,9 @@
 //! an attack of kind `0x100` (3.3); and the gang's characters (not the shooter's driver), which take the contact
 //! (kind `0x100`, 10) through `World::shared.gang_hits`. A shot ends at
 //! its first hit or when its life runs out. The projectiles' own objects (pool templates, option 1701's templates)
-//! are not spawned; the sessions draw a streak for each (`game::shot_marks`). Speeds: turret its launcher's (option 1003's
-//! object, option 509; else the missiles' default, 800), combat car solved for its target, biplane (Sly 3) option
+//! are not spawned; the sessions draw a streak for each (`game::shot_marks`). A Sly 2 turret's shots are not among them:
+//! its script launches real objects (`flight`, `behavior::sly2_world::Thrown`). Speeds: Sly 3 turret the missiles'
+//! default, 800, combat car solved for its target, biplane (Sly 3) option
 //! 1703.
 //!
 //! **Jobs** ([`follow_job`], called with the current job after the job system's step: Sly 2 in the game loop, Sly 3
@@ -47,6 +48,8 @@ pub struct Shared {
     pub shots: Vec<Projectile>,
     /// The job being followed: its ID, the machines active when it began, and the machine it handed to the player.
     pub job: Option<(i32, Vec<Handle>, Option<Handle>)>,
+    /// The machines active at the last look; `None` before the first in this world.
+    pub active: Option<Vec<Handle>>,
     /// Hits counted (guards, characters, machines).
     pub hits: [u32; 3],
     /// The objects the machines look for every frame (guards, machines, biplanes), so they need not scan the whole
@@ -100,7 +103,8 @@ pub const DAMAGE: f32 = 10.0;
 /// Classes the player can drive, per game.
 pub fn driveable(world: &World, class: i16) -> bool {
     if world.sly2.is_some() {
-        matches!(class, 69 | 72 | 77)
+        // The turrets (69) and scripted machines (50) take control by script (ID 806, `flight::set_control`).
+        matches!(class, 72 | 77)
     } else {
         world.sly3.is_some() && matches!(class, 68 | 74 | 81..=85 | 87 | 88)
     }
@@ -108,7 +112,9 @@ pub fn driveable(world: &World, class: i16) -> bool {
 
 /// Classes whose objects a shot hits as machines.
 fn is_machine(world: &World, class: i16) -> bool {
-    driveable(world, class) || (world.sly2.is_some() && class == 73) || (world.sly3.is_some() && class == 75)
+    driveable(world, class)
+        || (world.sly2.is_some() && matches!(class, 50 | 69 | 73))
+        || (world.sly3.is_some() && class == 75)
 }
 
 /// Fires a projectile from `owner`.
@@ -199,9 +205,13 @@ fn active_machines(world: &mut World) -> Vec<Handle> {
         .collect()
 }
 
-/// Follows the current job (`job` its object ID, `task` the current task's internal name): see the module.
+/// Follows the current job (`job` its object ID, `task` the current task's internal name) in Sly 2 and Sly 3: see the
+/// module.
 pub fn follow_job(world: &mut World, job: Option<i32>, _task: Option<&str>) {
     let st = world.shared.vehicles.job.clone();
+    // A job's own events can bring its machine into the world in the frame it begins, before this look.
+    let now = active_machines(world);
+    let before = world.shared.vehicles.active.replace(now.clone()).unwrap_or_else(|| now.clone());
     match (job, st) {
         (None, None) => {}
         (None, Some((_, _, handed))) => {
@@ -221,12 +231,12 @@ pub fn follow_job(world: &mut World, job: Option<i32>, _task: Option<&str>) {
                         world.shared.driving = None;
                         world.shared.camera_follow = None;
                     }
-                    (active_machines(world), None)
+                    (before, None)
                 }
             };
             let mut handed = handed;
             if world.shared.driving.is_none() && handed.is_none() {
-                let new = active_machines(world).into_iter().find(|h| !baseline.contains(h));
+                let new = now.into_iter().find(|h| !baseline.contains(h));
                 if let Some(m) = new {
                     world.shared.driving = Some(m);
                     world.shared.camera_follow = Some(m);

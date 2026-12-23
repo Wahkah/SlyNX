@@ -6,12 +6,12 @@
 //! when the input opposes it, and is capped at `1.3·f·0.9` (pan) and `1.3·f·0.8` (tilt); pan and tilt are clamped
 //! to the limits. The right stick's vertical axis zooms: `u` changes at `(2 − u²)·y·|y|` per second and the field
 //! of view runs from the far value at u = 0 to the near value at 1 (to half of it when they are equal). Any of the
-//! eight face and shoulder buttons pressed fires: script event 5 on the turret, and a shot. Pan turns about the
-//! turret's own +Z, tilt about its +Y [I]. The reverse-aim setting is not read (normal aim).
+//! eight face and shoulder buttons pressed fires. In Sly 2 that only raises script event 5 on the turret, because no
+//! turret on the disc has a projectile pool and launcher (options 1002 and 1003); the shots come from the turret's
+//! script, which leases and launches them while R1 is held and the turret is not overheated (3.3; [`super::flight`]).
+//! Pan turns about the turret's own +Z, tilt about its +Y [I]. The reverse-aim setting is not read (normal aim).
 //!
-//! **Stand-in [I]:** the shot is the class's own, one along the barrel per press (`shots::fire`). In the game the
-//! turret's scripts fire it: they take a projectile from the pool of option 1002 and throw it from the launcher 1003,
-//! whose method is not built.
+//! **Stand-in [I]:** in Sly 3 a press also fires the class's own shot, one along the barrel (`shots::fire`).
 
 use super::{Pad, Title, button, pad_for};
 use crate::behavior::{ClassBehavior, Cx};
@@ -20,13 +20,8 @@ use crate::object::Handle;
 use crate::physics::spring::{SmoothParams, Smoother};
 use crate::world::World;
 
-/// A turret shot's default speed: the missile family's, used when the turret has no launcher or its launcher has no
-/// speed setting (10.4).
+/// A Sly 3 turret shot's speed: the missile family's (10.4).
 pub const SHOT_SPEED: f32 = 800.0;
-/// The Sly 2 turret's launcher option (class 112's object; set by the turret jobs' scripts) and the launcher's speed
-/// setting (script ID 509) (10.4).
-pub const LAUNCHER_OPTION: u16 = 1003;
-pub const LAUNCHER_SPEED: u16 = 509;
 
 /// The object a turret option names (a Sly 2 or Sly 3 ID, resolved from the turret).
 fn referenced(world: &World, me: Handle, option: u16) -> Option<Handle> {
@@ -37,22 +32,6 @@ fn referenced(world: &World, me: Handle, option: u16) -> Option<Handle> {
     if world.sly2.is_some() { world.find_sly2_id(id, Some(me)) } else { world.find_sly3_id(id, Some(me)) }
 }
 
-/// A turret's shot speed: its launcher's speed setting (Sly 2 option 1003's object, option 509), else
-/// [`SHOT_SPEED`] (10.4).
-pub fn shot_speed(world: &World, me: Handle) -> f32 {
-    if world.sly2.is_none() {
-        return SHOT_SPEED;
-    }
-    referenced(world, me, LAUNCHER_OPTION)
-        .and_then(|l| world.options(l))
-        .map_or(SHOT_SPEED, |o| o.f32_or(LAUNCHER_SPEED, SHOT_SPEED))
-        .max(0.0)
-}
-
-/// A turret shot's range in Sly 2, a *working value*: the range is not traced and the turret jobs set no launcher
-/// (options 1002 and 1003), and m2_turret's chopper rides carrier 118341 between points about 9,900 and 6,300
-/// from the turret (vehicles-and-minigames.md 3.3), so the shots reach 12,000. Sly 3 keeps 4 s of flight.
-pub const SLY2_SHOT_RANGE: f32 = 12_000.0;
 /// A Sly 3 turret shot's life (s).
 pub const SHOT_LIFE: f32 = 4.0;
 
@@ -153,6 +132,9 @@ impl ClassBehavior for Turret {
     }
 
     fn update(&mut self, cx: &mut Cx<'_>) {
+        if cx.world.sly2.is_some() {
+            super::flight::raise_hits(cx);
+        }
         let driven = super::driven(cx.world, cx.me);
         // The camera rides the mount (option 1008's object, else the turret) while the turret is driven; no eye
         // offset (none in the spec) [I].
@@ -170,17 +152,16 @@ impl ClassBehavior for Turret {
         if let Some(mut w) = cx.world.world_transform(cx.me) {
             w.cols = self.rotation();
             cx.world.set_world_transform(cx.me, w);
-            if fired {
-                // Stand-in [I] (module documentation): a shot along the barrel (+X) at its launcher's speed (10.4);
-                // its blast and damage are `shots::BLAST_RADIUS` and `shots::DAMAGE`.
+            if fired && cx.world.sly3.is_some() {
+                // Stand-in [I] (module documentation): a shot along the barrel (+X) (10.4); its blast and damage are
+                // `shots::BLAST_RADIUS` and `shots::DAMAGE`.
                 let fwd = w.cols[0];
-                let speed = shot_speed(cx.world, cx.me);
                 super::shots::fire(
                     cx.world,
                     super::shots::Projectile {
                         position: crate::math::madd(w.t, fwd, 100.0),
-                        velocity: crate::math::scale(fwd, speed),
-                        life: if cx.world.sly2.is_some() { SLY2_SHOT_RANGE / speed.max(1.0) } else { SHOT_LIFE },
+                        velocity: crate::math::scale(fwd, SHOT_SPEED),
+                        life: SHOT_LIFE,
                         owner: cx.me,
                         damage: super::shots::DAMAGE,
                         gravity: 0.0,

@@ -4,6 +4,7 @@
 //! | Module | Sly 2 classes | Sly 3 classes |
 //! |---|---|---|
 //! | [`turret`] | 69 turrets | 68 turret |
+//! | [`flight`] | 50 scripted machines, 112 launchers, 137 pads, thrown objects' velocities | |
 //! | [`hack`] | 72 hack ship, 73 enemies, 75 dock | 74 hack ship, 75 enemies, 77 dock |
 //! | [`car`] | 77 combat car (with 108 ammo) | 81 truck, 85 remote cars |
 //! | [`air`] | | 82 biplanes (player and computer flight, shots) |
@@ -16,7 +17,8 @@
 //! one (the combat car), else stays put. Machines move by setting their world transform, following the ground
 //! through the physics bridge's collision queries ([`ground_follow`]).
 //!
-//! Not covered: Sly 2's class-50 machines (the RC chopper, the tank) are flown by their scripts (2); the Sly 3 lock
+//! Sly 2's class-50 machines (the RC chopper, the tank) are steered by their scripts (2), which read a pad object and
+//! set a velocity; [`flight`] provides both. Not covered: the Sly 3 lock
 //! minigame (79) has no rules in the spec; the Sly 3 safe (80) is `behavior::sly3::devices::Safe`.
 
 pub mod air;
@@ -24,6 +26,7 @@ pub mod boss;
 pub mod car;
 pub mod craft;
 pub mod dance;
+pub mod flight;
 pub mod hack;
 pub mod shots;
 pub mod turret;
@@ -246,6 +249,7 @@ pub fn for_class(world: &World, h: Handle) -> Option<Box<dyn ClassBehavior>> {
     let class = world.class(h)?;
     if world.sly2.is_some() {
         return match class {
+            50 => Some(Box::new(flight::Machine)),
             69 => Some(Box::new(turret::Turret::new(world, h, Title::Sly2))),
             72 => Some(Box::new(hack::HackShip::new(world, h, Title::Sly2))),
             73 => Some(Box::new(hack::HackEnemy::new(world, h, Title::Sly2))),

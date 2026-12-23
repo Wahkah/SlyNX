@@ -2,6 +2,7 @@
 //! disc): every machine type spawns in its world, takes the pad through the session's `drive`, moves (or turns),
 //! and does so deterministically (engine `behavior::vehicles`).
 
+use engine::behavior::Behavior;
 use engine::game::systems::FrameInput;
 use formats::geometry::Affine;
 use game::sly2::Sly2Session;
@@ -154,20 +155,24 @@ fn sly2_job_run(path: &std::path::Path, row: usize, task: &str, class: i16) -> (
     let mut hashes = Vec::new();
     let mut fired = 0;
     for f in 0..120 {
-        s.update(&input(f), 1.0 / 60.0);
+        let mut i = input(f);
+        if class == 69 {
+            // The turret's script fires while R1 is held (vehicles-and-minigames.md 3.3).
+            i.buttons |= Buttons::ZR.0;
+        }
+        s.update(&i, 1.0 / 60.0);
         hashes.push(s.state_hash());
-        fired += s.game.as_ref().unwrap().world.shared.vehicles.shots.len();
+        let w = &s.game.as_ref().unwrap().world;
+        fired += w.shared.vehicles.shots.len();
+        // The turret's shots are objects its script leases and its launcher sends.
+        fired += w
+            .handles()
+            .filter(|&h| w.in_world(h) && matches!(w.behavior(h), Some(Behavior::Sly2Thrown(t)) if t.thrower.is_some()))
+            .count();
     }
     let w = &s.game.as_ref().unwrap().world;
     let end = w.world_transform(m).unwrap();
     let (moved, turned) = delta(&start, &end);
-    if class == 69 {
-        let launcher = w.options(m).and_then(|o| o.i32(engine::behavior::vehicles::turret::LAUNCHER_OPTION));
-        eprintln!(
-            "turret: launcher option {launcher:?}, shot speed {}",
-            engine::behavior::vehicles::turret::shot_speed(w, m)
-        );
-    }
     (true, Run { live: true, moved, turned, hashes }, fired)
 }
 

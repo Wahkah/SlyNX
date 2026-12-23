@@ -42,6 +42,8 @@ pub struct Sequence {
     pub end: usize,
     /// The thread this run is (625's ID), or −1 for the main line.
     pub thread: i32,
+    /// Seconds left of the wait (660) the run is in.
+    pub wait: Option<f32>,
 }
 
 /// A sequence command the session runs.
@@ -74,6 +76,14 @@ pub enum SeqCommand {
         wait: bool,
         /// Apply flags (option 106's: 8 loop, 16 back and forth, 32 hold).
         flags: i32,
+    },
+    /// Option 647: put an object at the target's position and heading, with no speed (sequence-commands.md 4). The
+    /// object is the run's current one (633) where the option gives −1; still −1 when the list set none.
+    Put {
+        /// Whose position and heading.
+        target: i32,
+        /// The object put there.
+        object: i32,
     },
     /// Option 627: stop the named thread (a sequence run), retracting the playback it waits for.
     StopThread(i32),
@@ -161,6 +171,20 @@ pub enum SeqCommand {
         /// "Cut".
         cut: bool,
     },
+    /// Option 644: a label (its name), where a 645 goes on from.
+    Label(i32),
+    /// Option 645: go to the label of this name; `to` is its index (sequence-commands.md 2).
+    Goto {
+        /// The label's name.
+        label: i32,
+        /// The index of its 644.
+        to: usize,
+    },
+    /// Option 628: wait until every block (625) with one of these names has ended (−1: none).
+    WaitThreads([i32; 4]),
+    /// Option 660: wait this many seconds (sequence-commands.md 2). Turning a character to an object meanwhile is
+    /// not done.
+    Wait(f32),
     /// Option 636: start a sub-sequence (with the starter passed on), waiting for it to end unless `no_wait`.
     Start {
         /// The sequence.
@@ -174,8 +198,20 @@ pub enum SeqCommand {
 
 /// Option 636: start a sub-sequence (sequence, starter or −1, no-wait flag).
 pub const START_SUB_SEQUENCE: i16 = 636;
+/// Option 644: a label (name).
+pub const LABEL: i16 = 644;
+/// Option 645: go to a label (name).
+pub const GOTO: i16 = 645;
+/// Option 628: wait for blocks (names, up to four).
+pub const WAIT_THREADS: i16 = 628;
+/// Option 660: wait (seconds, object to face, object).
+pub const WAIT: i16 = 660;
 /// Option 642 (command 0x11): set a task's state (task, state).
 pub const TASK_STATE: i16 = 642;
+/// Option 633: set the run's current object (object).
+pub const CURRENT_OBJECT: i16 = 633;
+/// Option 647: put an object at a target (target, flag, object).
+pub const PUT: i16 = 647;
 /// Option 670: add an object (object, time, flag).
 pub const ADD_OBJECT: i16 = 670;
 /// Option 671: remove an object.
@@ -291,6 +327,8 @@ pub fn sequence_commands(world: &World, h: Handle) -> Vec<SeqCommand> {
     let Some(list) = r.options() else { return Vec::new() };
     let bytes = &world.level.bytes;
     let mut nth = [0usize; 4];
+    // The current object (633) by stream order, which is the run's own: a list sets it before the commands using it.
+    let mut current = -1;
     let mut out = list
         .options
         .iter()
@@ -324,6 +362,22 @@ pub fn sequence_commands(world: &World, h: Handle) -> Vec<SeqCommand> {
             if o.id == THREAD_END {
                 return Some(SeqCommand::ThreadEnd);
             }
+            if o.id == LABEL {
+                return Some(SeqCommand::Label(int_of(typed_args(v)?.first()?.1)));
+            }
+            if o.id == GOTO {
+                return Some(SeqCommand::Goto { label: int_of(typed_args(v)?.first()?.1), to: usize::MAX });
+            }
+            if o.id == WAIT_THREADS {
+                let mut names = [-1; 4];
+                for (n, a) in names.iter_mut().zip(typed_args(v)?) {
+                    *n = int_of(a.1);
+                }
+                return Some(SeqCommand::WaitThreads(names));
+            }
+            if o.id == WAIT {
+                return Some(SeqCommand::Wait(floats::<1>(typed_args(v)?.first()?.1)?[0]));
+            }
             if o.id == SET_PLAYER {
                 return Some(SeqCommand::SetPlayer(int_of(typed_args(v)?.first()?.1)));
             }
@@ -349,6 +403,18 @@ pub fn sequence_commands(world: &World, h: Handle) -> Vec<SeqCommand> {
                     screen: int_of(a.first()?.1),
                     label: a.get(1).map_or(-1, |x| int_of(x.1)),
                     wait: a.get(2).is_none_or(|x| int_of(x.1) == 0),
+                });
+            }
+            if o.id == CURRENT_OBJECT {
+                current = int_of(typed_args(v)?.first()?.1);
+                return None;
+            }
+            if o.id == PUT {
+                let a = typed_args(v)?;
+                let object = a.get(2).map_or(-1, |x| int_of(x.1));
+                return Some(SeqCommand::Put {
+                    target: int_of(a.first()?.1),
+                    object: if object < 0 { current } else { object },
                 });
             }
             if o.id == STOP_THREAD {
@@ -399,7 +465,18 @@ pub fn sequence_commands(world: &World, h: Handle) -> Vec<SeqCommand> {
         .collect::<Vec<_>>();
     pair_camera_blocks(&mut out);
     pair_threads(&mut out);
+    pair_labels(&mut out);
     out
+}
+
+/// Gives each 645 the index of its label (a 645 without one goes on with the next command).
+fn pair_labels(cmds: &mut [SeqCommand]) {
+    for i in 0..cmds.len() {
+        if let SeqCommand::Goto { label, .. } = cmds[i] {
+            let at = cmds.iter().position(|c| *c == SeqCommand::Label(label)).unwrap_or(i + 1);
+            cmds[i] = SeqCommand::Goto { label, to: at };
+        }
+    }
 }
 
 /// Gives each thread's 625 the index of its matching 626 (threads nest; an unclosed thread runs to the end).
@@ -494,6 +571,8 @@ pub struct Sly2Sound {
     music: MusicQueue,
     /// The sequences running at the start of this update.
     live: Vec<Handle>,
+    /// Their runs (sequence, block name).
+    live_threads: Vec<(Handle, i32)>,
     cues: Vec<TimedRecord>,
     /// Sly 2 hook (lip sync and eyes): the timed records fired, with their line's speaker class, for the session to
     /// apply to the speaker's state machines (`engine::game::sly2_anim`); the session drains it.
@@ -527,6 +606,7 @@ impl Sly2Sound {
             camera_cues: Vec::new(),
             music: MusicQueue::new(),
             live: Vec::new(),
+            live_threads: Vec::new(),
             cues: Vec::new(),
             fired: Vec::new(),
             speaker: -1,
@@ -556,7 +636,15 @@ impl Sly2Sound {
         let any = !commands.is_empty();
         if any {
             let end = commands.len();
-            self.sequences.push(Sequence { object: h, commands, at: 0, started_sub: false, end, thread: MAIN });
+            self.sequences.push(Sequence {
+                object: h,
+                commands,
+                at: 0,
+                started_sub: false,
+                end,
+                thread: MAIN,
+                wait: None,
+            });
         }
         any
     }
@@ -668,8 +756,9 @@ impl Sly2Sound {
         self.fired.extend(self.cues.drain(..).map(|c| (speaker, c)));
         let mut running = core::mem::take(&mut self.sequences);
         self.live = running.iter().map(|s| s.object).collect();
+        self.live_threads = running.iter().map(|s| (s.object, s.thread)).collect();
         for seq in &mut running {
-            self.run(seq, confirm);
+            self.run(seq, confirm, dt);
         }
         // Runs that passed their end or that a 627 stopped; a sequence ends when none of its runs is left.
         let stops = core::mem::take(&mut self.stop_threads);
@@ -697,7 +786,7 @@ impl Sly2Sound {
         self.music_clock
     }
 
-    fn run(&mut self, seq: &mut Sequence, confirm: bool) {
+    fn run(&mut self, seq: &mut Sequence, confirm: bool, dt: f32) {
         while seq.at < seq.end
             && let Some(&cmd) = seq.commands.get(seq.at)
         {
@@ -733,11 +822,43 @@ impl Sly2Sound {
                         started_sub: false,
                         end: end.min(seq.commands.len()),
                         thread: id,
+                        wait: None,
                     });
                     seq.at = end.saturating_add(1);
                     continue;
                 }
                 SeqCommand::ThreadEnd => {
+                    seq.at += 1;
+                    continue;
+                }
+                SeqCommand::Label(_) => {
+                    seq.at += 1;
+                    continue;
+                }
+                // The loop goes on in the next frame, so one without a wait can't hang the update.
+                SeqCommand::Goto { to, .. } => {
+                    seq.at = to;
+                    break;
+                }
+                SeqCommand::WaitThreads(names) => {
+                    let me = seq.object;
+                    if names.iter().any(|&n| {
+                        n >= 0
+                            && (self.live_threads.contains(&(me, n))
+                                || self.spawned.iter().any(|s| (s.object, s.thread) == (me, n)))
+                    }) {
+                        break;
+                    }
+                    seq.at += 1;
+                    continue;
+                }
+                SeqCommand::Wait(seconds) => {
+                    let left = seq.wait.map_or(seconds, |t| t - dt);
+                    if left > 0.0 {
+                        seq.wait = Some(left);
+                        break;
+                    }
+                    seq.wait = None;
                     seq.at += 1;
                     continue;
                 }
@@ -780,6 +901,7 @@ impl Sly2Sound {
                 }
                 SeqCommand::AddObject(_)
                 | SeqCommand::RemoveObject(_)
+                | SeqCommand::Put { .. }
                 | SeqCommand::Value(_)
                 | SeqCommand::StopSequence(_)
                 | SeqCommand::SetPlayer(_)
@@ -848,6 +970,26 @@ impl Sly2Sound {
     /// The subtitle to show at game time `t`.
     pub fn subtitle(&self, t: f32) -> Option<Subtitle> {
         self.talk.subtitle(t)
+    }
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::{SeqCommand, pair_labels};
+
+    #[test]
+    fn a_goto_finds_its_label_and_one_without_goes_on() {
+        // m2_boardroom_brawl's 2028: 644 5531, a wait, 645 5531.
+        let mut c = [
+            SeqCommand::Value(1),
+            SeqCommand::Label(5531),
+            SeqCommand::Wait(3.0),
+            SeqCommand::Goto { label: 5531, to: usize::MAX },
+            SeqCommand::Goto { label: 7, to: usize::MAX },
+        ];
+        pair_labels(&mut c);
+        assert_eq!(c[3], SeqCommand::Goto { label: 5531, to: 1 });
+        assert_eq!(c[4], SeqCommand::Goto { label: 7, to: 5 });
     }
 }
 

@@ -196,6 +196,9 @@ pub struct World {
     pub unhandled_actions: alloc::collections::BTreeMap<u16, u32>,
     /// The object an action gives back to the script that called it (a method's result), set by the behaviour.
     pub action_result: Option<Handle>,
+    /// Sly 2 hook: the objects the script passed to the action being run. Actions name objects by ID, which several
+    /// copies of a package share, so [`World::find_sly2_id`] gives the object passed for its ID.
+    pub action_objects: Vec<Handle>,
     /// Sly 2 hook: the Sly 2 world data when this world was loaded by [`World::load_sly2`], else `None`. Sly 1
     /// option meanings (generic option effects, option 2) are not applied to a Sly 2 world.
     pub sly2: Option<alloc::boxed::Box<sly2::Sly2Level>>,
@@ -273,6 +276,7 @@ impl World {
             probe_collects: false,
             unhandled_actions: alloc::collections::BTreeMap::new(),
             action_result: None,
+            action_objects: Vec::new(),
             sly2: None, // Sly 2 hook
             sly3: None, // Sly 3 hook
         }
@@ -887,7 +891,9 @@ impl World {
         for k in 0..self.movers.len() {
             let m = self.movers[k];
             let i = m.slot as usize;
-            if self.flags[i] & flags::ACTIVE == 0 || self.is_postponed(m.slot, t) {
+            // Sly 2 hook: operation 107 delays only the object's script update there, so a postponed object keeps
+            // moving (the rule of `Game::update_objects`).
+            if self.flags[i] & flags::ACTIVE == 0 || (self.sly2.is_none() && self.is_postponed(m.slot, t)) {
                 continue;
             }
             let step = if self.flags[i] & flags::REAL_CLOCK != 0 { real_dt } else { dt };
