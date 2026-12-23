@@ -74,8 +74,14 @@ sources:
   - kind: reference-project
     what: SafeHouse @ c70803ce, Sly2-Release/splicemap.cpp, sw.cpp, loaders.cpp, update.cpp; sly2-decomp @ 33e2bab9 (object clone, frame clone, procedure clone)
     used_for: when modules are evaluated (section 1) [R]
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/bif.cpp, projectile.cpp, launcher.cpp, update.cpp (2026-12-23)
+    used_for: operation 2, homing, launcher spin, events 10 and 11 [R]
+  - kind: executable
+    what: "SCUS_973.16, option table at 0x2AC880, entries 402 to 412 (field of each) (2026-12-23)"
+    used_for: the missile options [X]
 reviewed_by: pending
-date: 2026-11-28
+date: 2026-12-23
 ---
 
 # Sly 2 world scripts
@@ -498,7 +504,7 @@ object's script ID 810 (stream option 888, a field at +0x150 on classes 50 and 6
 | 504 | 461 | +0x50 | the aim point, in the target's frame, or in the world without a target |
 | 545 / 546 | 462 / 463 | +0x70 / +0x80 | lead time: a polynomial in the distance, and its clamp |
 | 547 / 548 | 464 / 465 | +0x90 / +0xA0 | how far toward the aim point to throw: a polynomial in the distance, and its clamp |
-| 549 | 466 | +0xA8 | the range of a random spin speed |
+| 549 | 466 | +0xA8 | the range of a random spin speed, in radians per second. Default (0, 0): no spin. When the upper value is above 0, a speed is drawn from the range and the object turns about a random axis (each component drawn from −1 to 1, then scaled to length 1) |
 | 550 | 467 | +0xB0 | pitch share for ballistic throws (0: the straight line's elevation, 1: straight up) |
 | 508 | 468, method `0x001058F0` → `0x001D6B00`, one argument | | **launch** the object given |
 
@@ -511,14 +517,43 @@ object's script ID 810 (stream option 888, a field at +0x150 on classes 50 and 6
   3. The object is added to the world, freed of its constraints and taken out of its parent, keeping its world
      place.
   4. Its velocity is set:
-     - class 82 and derived: its speed along its own x;
+     - class 82 (homing missile): its speed along its own x (see "Homing" below);
      - class 81: straight at the destination at its speed;
      - anything else: a ballistic arc that reaches the destination under the object's own gravity, lifted by the
        pitch share.
 
      The speed is option 509 when set; the missile family (class 80 and derived) defaults to 800.
   5. A random spin is added if the spin range is set.
-  6. Class 80 and derived also get their own launch slot (homing set-up) with the target.
+  6. A homing missile (class 82) is also given the target: the target object with the aim point in its frame, or the
+     aim point in the world.
+- **Where it starts.** There is no launch slot or muzzle in the launcher. The object starts from **where it already is**:
+  taking a lease puts the copy at its placement's position and heading (classes/placement.md 2.1), and the launch
+  keeps that. The muzzle is therefore the placement the script leases from. For a homing missile the placement's
+  heading matters too, because it leaves along its own x.
+- **Homing (class 82)** (added 2026-12-23) [R; X for the fields].
+
+  | Stream option | Meaning | Default |
+  |---:|---|---:|
+  | 402 | look along the motion | on |
+  | 406 | launch speed | 800 |
+  | 407 | how strongly the look leads the motion | 1 |
+  | 410 | flight time in seconds; 0 = worked out | 0 |
+  | 411 | speed limit | 1,500 |
+  | 412 | a fixed arrival velocity, used in the frame-by-frame rule in place of the formula below when it isn't 0 | 0 |
+
+  - **The flight time `T` is fixed at launch.** With option 410 set it is that. Otherwise it is the shortest time between
+    1 s and 4 s for which the speed on arrival stays within the limit. Arrival velocity =
+    `1.5 × (target − start) / T − 0.5 × launch velocity`, with the length of the second part held to 0.75 × the
+    limit.
+  - **Every frame**, with `t` the time left: predict where the target will be in the smaller of `t` and 0.5 s. Then follow
+    the smooth cubic that starts at the present position and velocity and reaches that point after `t`, with the
+    end velocity `1.5 × (point − position) / t − 0.5 × velocity`.
+  - So it bends more and more sharply towards the target and arrives on time. There is **no turn-rate limit** and no
+    gravity; only the choice of `T` keeps the speed down.
+  - A target that moves in the last half second can still be missed; otherwise it ends on what it touches.
+  - With option 402 on, its x axis is turned along the motion. Its flight clip loops.
+- **Straight missiles (class 81)** fly without gravity. Their speed moves smoothly from the launch speed (406) toward
+  option 409 (default 2,000), at the rate of option 408 (default 5,000) [R; X for the fields].
 - **Ownership.** A projectile (class 79 and derived) records the launcher as its thrower, so its noise is the
   thrower's (guards.md 4.2).
 - **Returning it.** The launch keeps no lease of its own. The thrown copy stays leased until its holder unlocks or
@@ -549,6 +584,17 @@ derived from it), not exact match. So `((op111 x 3) 56)` is true for every class
 90–95. 26, 81 and 92 are leaves, so they match exactly. The full tree is in [object-stream.md](object-stream.md) 3.1.
 
 ## 6. Events
+
+**Events 10 and 11: a hit** (added 2026-12-23). When a contact is accepted as a hit, event **11** is raised on the object
+that was hit and event **10** on the one that hit it [R].
+
+- The arguments are the object itself, the **other object** (for 11 the attacker, for 10 the victim), and the
+  **contact kind** as bits [R].
+- The third is therefore **not the damage**. The disc's handlers compare it with single kinds, for example 2048, 4096 and
+  16384 [D]. The kinds are listed in characters.md 2.3 (2 cane or punch, 256 thrown object, 262144 sleep dart …).
+- A script that wants the damage reads it from the attacker, for example a thrown object's contact value (script ID
+  498), or compares the hit points before and after [D].
+- Both are queued: they run after the frame's collision work, not in the middle of it [R].
 
 **When event 1 (the per-frame update) is raised** (added 2026-11-26):
 

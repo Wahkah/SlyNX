@@ -70,6 +70,8 @@ pub struct Body {
     pub fixed: bool,
     /// Disabled bodies are ignored by queries.
     pub enabled: bool,
+    /// The player passes through it (a barrier meant for others): queries made for the player ignore it.
+    pub open_to_player: bool,
     bounds: Aabb,
 }
 
@@ -90,6 +92,8 @@ pub struct QueryFilter {
     pub camera: bool,
     /// Leave this body out (for example the querying character's own body).
     pub ignore: Option<BodyId>,
+    /// The query moves the player: bodies open to the player are left out.
+    pub player: bool,
 }
 
 /// A ray hit.
@@ -195,7 +199,17 @@ impl CollisionWorld {
     pub fn add_body(&mut self, shape: ShapeId, transform: Affine, material: i16, user: u32, fixed: bool) -> BodyId {
         let inverse = affine_inverse(&transform).unwrap_or(Affine::IDENTITY);
         let bounds = body_bounds(&self.shapes[shape.0 as usize], &transform);
-        self.bodies.push(Body { shape, transform, inverse, material, user, fixed, enabled: true, bounds });
+        self.bodies.push(Body {
+            shape,
+            transform,
+            inverse,
+            material,
+            user,
+            fixed,
+            enabled: true,
+            open_to_player: false,
+            bounds,
+        });
         self.boxes.push(bounds);
         BodyId(self.bodies.len() as u32 - 1)
     }
@@ -230,6 +244,11 @@ impl CollisionWorld {
         self.bodies[body.0 as usize].enabled = enabled;
     }
 
+    /// Lets the player through a body, or not.
+    pub fn set_open_to_player(&mut self, body: BodyId, open: bool) {
+        self.bodies[body.0 as usize].open_to_player = open;
+    }
+
     /// A body.
     pub fn body(&self, id: BodyId) -> &Body {
         &self.bodies[id.0 as usize]
@@ -242,7 +261,7 @@ impl CollisionWorld {
 
     fn usable(&self, i: u32, filter: &QueryFilter) -> Option<&Body> {
         let b = &self.bodies[i as usize];
-        (b.enabled && filter.ignore != Some(BodyId(i))).then_some(b)
+        (b.enabled && filter.ignore != Some(BodyId(i)) && !(filter.player && b.open_to_player)).then_some(b)
     }
 
     /// The nearest hit of a ray from `origin` along `dir` (any length; normalised here) within `max_distance`.

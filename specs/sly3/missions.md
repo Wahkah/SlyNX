@@ -56,7 +56,7 @@ marked otherwise.
 | 1366 | task at +0x5C | — | the job's **resume task**: when the previous job completes, the job that follows it supplies this task as the forced checkpoint (section 4.1) [X]. Only on Kaine Island's jobs (tasks 1841 to 1843) | 40 |
 | 1372 | screen object (class 158) at +0x78 | — | a screen shown for the job, e.g. 121565 `m2_shaman_info` [D]. *Interpretation:* the job's info card, the counterpart of Sly 2's "job complete" screen (1258) [I] | 22 |
 | 1385 | item-table record at +0xF8 | — | an **item granted when the job completes** (38, 39, 40: the three disguises, and others) [X: section 4.1] | 21 |
-| 1386 | task at +0xFC | — | a task paired with 1385 (3451, 2353, 3885, …); its use is open | 21 |
+| 1386 | task at +0xFC | — | a task paired with 1385 (3451, 2353, 3885, …): while the job is current, the item 1385 counts as owned only once this task is done [X] ([scripts.md](scripts.md) 4.2, operation 146) | 21 |
 | 1362 | bool at +0x70 | — | **the job ignores the player's defeat**. The job's task-event handler (`0x00186730`) reacts to event **12** (the player's defeat, [level-flow.md](level-flow.md) 7) only when 1362 is 0. With 0 it calls `0x00186EC0`, or `0x00186FE8` when the job is not the current one; the latter requests the checkpoint reload (`0x00189F38`) and runs the job's failure path (`0x001878E0`) [X]. With 1 the job does nothing, so a scripted sequence handles the defeat [I] | 30, all 1 |
 | 1363 | bool at +0x74 | — | open; the job's own methods also set and clear this field at run time (`0x0018B700`, `0x0018B780`) | 4 |
 | 1367 | value type `0x108A` at +0x40 | — | **completion mode**: 2 = on completion the first task goes back to state 0, so the job can be played again; otherwise (1) the last task is closed unless 1361 is set [X: section 4.1] | 62: 1 ×37, 2 ×25 |
@@ -170,7 +170,7 @@ The routine at `0x00187270`:
 1. If the job's 1367 is 2, the **first task goes back to state 0** (`0x00189B08(first task, 0)`). Otherwise, unless
    1361 is set, the last task is closed (state 3).
 2. If 1385 names an item, the item is **granted** (`0x0021F5D0(item, 1)`: `0x0021F510` with the value 1, then a refresh).
-   *Interpretation:* that sets the item's owned flag [I].
+   That sets the item's owned flag and raises task event 76 [X] ([scripts.md](scripts.md) 4.2, operation 147).
 3. Among the last task's successors, it finds one whose job has a resume task (1366). If there is one, that task's
    ID and world are written to `oidCheckpointForce` and `widCheckpointForce` ([saving.md](saving.md) 3). Starting
    episode 8 then resumes there ([level-flow.md](level-flow.md) 3).
@@ -311,12 +311,9 @@ macro group is therefore present in every world of the episode.
   2. Script 2113 makes Sly use 138208.
   3. The point's module starts lock 138191 with the user, and player 0 controls the lock.
   4. When the lock gets event 5, 2115 is requested done.
-- **Partly settled** (the lock minigame is in [interactables.md](interactables.md) 5): `lock_sequences` object 113853 passes an event 5 on to its owner, the lock, through script method 12 (raise event 5). What raises event 5 on 113853 is still open. Earlier notes: The lock's own code (`0x001C9B00` to `0x001CB400`) raises no
-  event 5. On entering state n it runs the command script at +0x19C + 4n with the user (`0x001CAC30` →
-  `0x00225EE8`). No script in v_interpol uses `0x12` on 138191, and `v_cell_lock` holds no command scripts.
-  The likely sources are the lock's completion state or the control hand-back. The lock's states run 0 to 5:
-  losing control below 4 resets to 0, and losing control at 4 or 5 goes to state 5 (`0x001CAAC0`). State 3 runs
-  the solve effects (`0x001CAD10`, `0x001CB008`). Tracing which of these raises event 5 is still open.
+- **What raises event 5 on the lock** is settled in [interactables.md](interactables.md) 5: solving the lock runs
+  script 1871, and the end of that script raises event 5 on 113853 (`lock_sequences`), which passes it on to the
+  lock. The lock's own code raises none.
 - The trigger 138189 runs script 2098, which is a guard's dialogue loop, not the completion.
 
 **The task mode, event 24 and requests during the restore** [X]:
@@ -397,10 +394,12 @@ macro group is therefore present in every world of the episode.
   An engine that does not add a set's 1029 conditions to the match, or that picks set 20 or 23, misses the wheel.
   The choice is made at world load. No code was found that re-evaluates conditions during play [I]. So a later
   task that needs another set relies on a reload, for example an exit or checkpoint.
-- **Open question:** what raises script event 5 on path 139626. The code-29 broadcast follows from any event 5
-  on it (4.2). No script uses `0x12` on 139626, 139617 or 139637 in v_ext, and the path carries no options.
-  *Interpretation:* a character's path movement raises it on reaching or entering the path, the listening spot
-  on the wheel [I, not traced].
+- **What raises event 5 on 139626: Sly starts to climb it** [X]. Class 10 is a **climbing pipe**
+  ([interactables.md](interactables.md) 5b). When he takes hold of a pipe, the climbing code raises script event 5
+  on it (`0x001BFB2C`), and event 6 when he lets go (`0x001BFDA8`). The shared handler then broadcasts task event
+  29 with the pipe. So 2269 starts when Sly grabs the short pipe on the wheel. The same events come from hooks he
+  swings on or hangs from (`0x001AE5CC`, `0x001AEB58`) and from the rails and points of his other moves
+  (`0x001B4528`, `0x001B461C`).
 
 **Crew members removed by scripts** [D] [X]:
 
@@ -573,10 +572,8 @@ map; partial]:
   - The exact meaning of slot 56 is not settled [I: show or reset].
 - **Script ID 424 on a guard** (class 58, stream option 297, one argument) returns an integer computed from a
   vector field of the guard (`0x002533C0` → `0x00253190`). Its meaning is not settled.
-- **Crew option 938** (stream option 936, value type `0x102A`, read through an accessor; Sly 2's 1111 in the
-  reference's option map) is an enum on the playable characters. **Whether 2 means "down", and how guards' strikes
-  damage the crew in Sly 3, are open questions.** Sly 2's health rules (Sly 2 characters.md 2) are the reference
-  until traced.
+- **Crew option 938** (stream option 936, value type `0x102A`) is the character's status: 0 well, 1 hurt or flashing,
+  **2 down** (no health left) [X]. Capacities and hit amounts: [characters.md](characters.md) 5a.
 
 **Option-set choice at a world load** ([conditions.md](conditions.md) 3.1) [X]. The choice is made in this
 order: the current job's table-A entry, then the checkpoint task's table-B entry, then the **last table-B entry
@@ -686,8 +683,8 @@ For m1_turf_war: 1826 `t1_chalktalk2` is current (state 1) when v_ext loads, so 
 
   Lists 2148 to 2150, given to the boss 139253, presumably set 139302 and 139308 the same way [I: not decoded]. The script's runners wait on
   these and then finish.
-- **`0x1F (1, 3)`** holds the game for the player (hold on, kind mask 3); `0x1F (0, 3)` releases it. It is
-  paired in 2333 [I for the meaning of the mask bits].
+- **`0x1F (1, 3)`** holds the player (hold on, kind mask 3); `0x1F (0, 3)` releases it. It is paired in 2333. While
+  it is on, hits on the player do not count (scripts.md 7.3b) [X].
 - **Still not traced:** Carmelita's controls, movement, clips and death.
 
 **m1_ball (job 2168, v_ext): Murray launched as a ball at tanks** [D: job 2168's module, v_macro module 36;
@@ -896,10 +893,10 @@ where marked]:
      (checkpoint 140036; 2394), 2396 `apt3_puzzle`, 2397 `apt3_alarm` (1399; 2398), then 2400 `escape_intro` (v_ext, checkpoint 140071, Bentley; 2402) and 2405
      `complete` (2406), the job's last task (1365). 2405's successor is 1827 `t1_chalktalk3`, outside the job.
 - **The job's module** (v_macro module 84), as decoded:
-  - **Gates:** the job pairs gate objects with tasks: (139877 2357), (139878 2371), (139879 2385) and
-    (139879 2388). On **task event 80** whose object is the gate's current instance (`(op117 (op33 gate) 1208)`)
-    it requests that gate task **→ 4 (make current)**. *Interpretation:* code 80 is a guard at the gate
-    accepting the disguise [I].
+  - **Gates:** the job pairs gate objects with tasks: (139877 2357), (139878 2371), (139879 2385) and (139879
+    2388). On **task event 80** whose object is the gate's current instance (`(op117 (op33 gate) 1208)`) it
+    requests that gate task **→ 4 (make current)**. Code 80 is the guard accepting the password
+    ([guards.md](guards.md) 4f).
   - On task event **16** from one of those gate instances, in v_ext, it calls the job's **1259 with 1223**:
     the failure line [I: the disguise seen through].
   - **Disguise:** custom methods 2707 / 2708 (v_ext) take and give back an instance from a pool passed in.
@@ -942,11 +939,10 @@ where marked]:
        starts **2389**, the final pass (exit 2048 to v_apt at 140036).
   - **None of the other routes is used:** the job module has no 2385 → 2 or 2388 request outside event 80, and
     2385 has no 1398.
-- **Task event 80** is broadcast from `0x0018BB20`, at `0x0018BE98`. That routine is a 14-state routine of the
-  **task / job base** [X]: its callers are `0x0018B700` and `0x0018B780`, which are vtable slots 62 / 63 of jobs
-  (class 168) and 116 / 117 of tasks (class 169), and `0x0018B828`. Which state raises 80, and what object it
-  carries, was not settled. *Interpretation:* the gate guard accepting Sly's disguise [I]. The job
-  requires the event's object to be the gate guard's current instance.
+- **Task event 80** is broadcast when a guard has accepted the password, with that guard as the object
+  ([guards.md](guards.md) 4f) [X]. Task event 81 is the failure. Correction: the routine `0x0018BB20` is not part
+  of the tasks and jobs, as an earlier version said, but of the guards' password job. The job requires the event's
+  object to be the gate guard's current instance.
 - **Game-object method 1002** (stream option 1002, handler `0x0010AE38` → `0x001B6E58`, the reference's
   ShowJtAura) **shows Sly's highlight ("aura") on the object passed**. The job uses it for the safe-house door
   15152 in v_ext and for the apartment doors (use points) 139884 to 139886 in v_apt, on task event 78 [X for the routine;
@@ -1090,10 +1086,8 @@ where marked]:
   script ID 1278, read by `0x00188A38`: **true when the task's state is 2 or higher** (for state −1 it evaluates
   the task's stored condition instead) [X]. *Interpretation:* the door is highlighted while the safe is still
   shut; why the game highlights the way out at that point is not known [I].
-- **Open:** the disguise mechanic itself (putting it on with 2707 / 2708 and what it changes), and how the
-  task-base routine's state that raises event 80 relates to the gate guard. Both were not resolved after a
-  dedicated pass. Their state machines are set by their 1417, and their
-  triggers 139916 / 139971 / 140046 are switched in by their 1416.
+- **The disguise mechanic** is in [guards.md](guards.md) 4f. Still open: what 2707 / 2708 do in detail when they
+  put it on. The triggers 139916 / 139971 / 140046 are switched in by their tasks' 1416.
 
 **m1_heist (job 2419, after `t1_chalktalk3` 1827): the episode-1 finale** [D; X where marked]
 
@@ -1214,6 +1208,50 @@ where marked]:
     5, and at 0 sets it back to 5 and makes the reaction **8** (the full reaction). In mode 14059 the reaction is
     always made 4. Event 12 is raised before the hit is delivered (`0x00240A28`), so the change takes effect [X].
     The small hit only plays clip 8891 (option 277) and does not interrupt him; the full reaction does.
+    - **The full reaction is state 5, not state 6**: bit 8 is the ordinary reaction ([guards.md](guards.md) 4c). His
+      template has no clip for state 6.
+    - It plays clip **455**, 2.33 s long, but not from end to end [D]. At 0.4 s the clip jumps to a loop at 1.67 to
+      1.83 s, and at 0.65 s to one at 2.0 to 2.33 s. It ends itself at 1.42 s; the last 0.25 s run at speed 0.6.
+    - *Interpretation:* the loops hold him in the air and then on the ground, and the game moves the clip on (to
+      0.42 s, then to 0.67 s) when he lands and when he stops sliding. That gives **about 1.6 s plus the time in the
+      loops** [I; the code that leaves the loops was not read, and nothing was timed in play].
+    - It throws him back 519 units. From 1.08 s to its end a contact part around him (25134) costs Murray 3.
+  - **His speeds** [D: root travel of the clips; R: a guard moves by his clip's travel]:
+
+    | Moving | Clip | Speed |
+    |---|---:|---:|
+    | **chasing** (states 47, 49, 51 and 60), out of the tar | 8938 | **1,400** |
+    | walking (state 14), out of the tar | 9156 | 208 |
+    | stepping back; to the side, out of the tar | 8940; 8942, 8944 | 1,000; 900 |
+    | any of these **in the tar** | 145507 to 145513 | **200** |
+    | mode 14059 | 145469 | 660 |
+
+    So he is much faster than Murray outside the tar. Pursuit range 1,500 near and 2,000 far in 92484, else 500 and
+    650.
+  - **His strikes** [D]. Each mode gives him some attack objects (class 142). An attack is allowed in its distance
+    range (option 397), and plays one of its clips; the weights are the numbers in brackets [I].
+
+    | Mode | Attack | Distance | Clips |
+    |---|---:|---|---|
+    | 92484, stage 1, free | 145440 | 400 to 1,000 | charge |
+    | 140525, stage 1, in the tar | 145444 | 0 to 600 | slam (1), swipe (2) |
+    | | 145442 | 400 to 1,100 | 145522, tar balls |
+    | 140571, stage 2, free | 145435 | 400 to 1,000 | charge (2), 148057 (1), a voice clip timed like 145527 |
+    | 140570, stage 2, in the tar | 145438 | 0 to 750 | slam (1), voice (1) |
+    | | 140569 | 0 to 2,000 | voice |
+    | | 145442 | 400 to 1,100 | 145522, tar balls |
+
+    | Clip | Length | Hits during | Part, kind, amount |
+    |---|---:|---|---|
+    | 148055, charge (1,000 forwards) | 2.33 s | 1.00 to 2.00 s | 25132, `0x200`, **5** |
+    | 148058, slam | 2.17 s | 1.25 to 1.42 s, then 1.42 to 2.00 s | 9661, `0x400`, **5**; then 145429, `0x200`, **5** |
+    | 148059, swipe | 1.75 s | 1.00 to 1.33 s | 25132, `0x200`, **5** |
+    | 145527, voice | 3.00 s | — | projectile `voicestream_ammo`, `0x200`, default amount **10** |
+
+    The tar balls (`gooball_ammo`) are also kind `0x200` with the default amount 10. The default comes from the
+    projectile set-up (`0x0014BFE4`) [X]. Murray has 60 health ([characters.md](characters.md) 5a). After a hit he
+    can't be hurt until 0.5 s after his reaction, so the slam's two parts cost him 5 once. The clip names are
+    descriptions [I].
   - **While he is reacting** the state masks of [guards.md](guards.md) 4c apply. He keeps the defaults: during a
     full reaction only kinds in `0x20F800` pass (the Triangle punch and the shock wave, not the Square punch), and a
     second such hit in the same reaction does not [X for the masks and defaults].
@@ -1282,6 +1320,17 @@ where marked]:
   1 (restoring) this follow-up is skipped.
 - **A job that ends clears the job key.** The job end (`0x00186298` → `0x00186610`) calls the job setter with
   none.
+- **When a task's play count rises** (+0x54, script ID 1277, tested by 1888) [X: `0x00188658`]. It rises by 1, and is
+  saved, each time the task **becomes** current **in a world of its own** (+0x40 = 0) in a mode other than 3.
+  - In another world the task does become the current task, but nothing else happens: no count, no task event 39, no
+    script event 22, no start actions.
+  - The restore at a world start makes it current again in mode 1, and that does count. The count is raised before task
+    event 39 and script event 22 are.
+  - A task that is already current is not counted again. The count goes back to 0 when the task is reset
+    (`0x00188D50`, `0x0018A4EC`).
+  - **Example: 2488.** It becomes current in v_canal (not its world): count 0. The restore in v_ext makes it 1, so
+    script 2489's test 1888 passes and the boss's intro plays. After a retry from the checkpoint the count is 2 and
+    the intro is skipped.
 - **Make-current does not test the state.** `0x00188540` returns early only when the task is already current.
   The world start's step 2 relies on the keys having been cleared, and does not refuse a closed task.
 - So a build that still holds 2327 in the key after the exit is missing the "state 0 or 3 → stop being current"
@@ -1312,6 +1361,21 @@ where marked]:
     - at 0, effect 37190 plays, the boat removes itself, and Sly (24) and Bentley (25) get method 130 with (256, 0,
       #t, boat). *Interpretation:* the fail and retry [I];
     - otherwise the hit reaction 150009 starts.
+  - **How much each hit takes** [D] [X]. The hull is **100** (option 937 on 2003), and **every hit takes 10**, so the
+    tenth sinks the boat:
+
+    | Source | Kind | Amount |
+    |---|---|---:|
+    | an enemy crew's shot (`ground_flower_throw_ammo`, `knife_ammo`: no 438 or 439, so the projectile defaults) | `0x100` | 10 |
+    | the boss's shots (`gooball_ammo`, `voicestream_ammo`: 438 = `0x200`, default amount) | `0x200` | 10 |
+    | a crate, bridge, gondola or police boat he runs into | `0x200` | 10 |
+    | the boss boat's mine and shocker | `0x200` | 10 |
+
+    - Only kinds `0x100` and `0x200` are accepted (option 53), so the crew shot's own contact part (`0x1000`, 5) does
+      nothing. The defaults, `0x100` and 10, are set at `0x0014BFE0`.
+    - **The amount is not scaled by the difficulty help.** The scaling applies to a target of class 49, and the
+      target here is the boat 139806, class 47 (`0x00172268`).
+    - Which of the two shots a crew fires was not traced; the amount is the same.
   - **Firing:** the boat takes an instance of projectile placement **150052** (`v_boat_player_missile`, class
     89) with script ID 825. It calls 2749 / 2748 on the art script 139819 for the heat counter [I: the overheat
     gauge]. The rest of the firing code was not decoded here.
@@ -1630,7 +1694,7 @@ Each job and task is saved under its own name in the save tree, with the keys of
 
 ## 7. Open questions
 
-1. The job options still open (1363, 1369, 1386, 7), the readings of 1372, 1403 and 1404, and the arguments of the job methods 1355 to 1359 (3.2).
+1. The job options still open (1363, 1369, 7), the readings of 1372, 1403 and 1404, and the arguments of the job methods 1355 to 1359 (3.2).
 2. The fifth argument of 1416 and the seventh of 1417 (always 0 on the commonest values).
 3. Whether Sly 3 has a resume-after-loading rule at all.
 4. Every [R] rule needs checking in play.
@@ -3766,7 +3830,10 @@ Section 4.1a holds the other jobs and the details of the lock (2115), the simuld
   and entering again starts it anew.
 - **2308's hint** (2309) comes after 5 s inside trigger 139739.
 - **2322, the hack:**
-  - Generator 139785 brings a new group every 15 s, or 0 to 1 s after the last group is beaten.
+  - Generator 139785 brings **one guard at a time**, with at most three alive. The first comes after 1 s, the next
+    15 s later, or 0 to 1 s after all are beaten. (Correction: an earlier version said a group.)
+  - Guards from placement 145216 go for Bentley. They go for Sly only while he is within 800 of them and within 500 of
+    their line to Bentley. Those from 145213 pursue in the ordinary way.
   - Bentley's health is shown on bar 139786. If he is pushed out of trigger 140818 he walks back (2325).
   - The clock is 30 + 15 + 10 + 5 = **60 s**. Then the script waits until trigger 139787 has no guard in it and neither
     Sly nor Bentley is down (938 = 2).

@@ -423,6 +423,9 @@ pub const PULL_REWARD: u32 = 0x20000;
 /// See [`PULL_REWARD`].
 pub const PULL_REACH: f32 = 300.0;
 
+/// Whether the bottle has been collected (read by the scripts of the cases that hold bottles; script option 687).
+pub const COLLECTED: u16 = 624;
+
 /// A clue bottle (pickups-and-progress.md 4.1).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bottle {
@@ -451,6 +454,10 @@ impl Bottle {
 impl ClassBehavior for Bottle {
     fn ticks(&self) -> bool {
         !self.collected
+    }
+
+    fn get_option(&self, _world: &World, _me: Handle, id: u16) -> Option<crate::object::OptionValue> {
+        (id == COLLECTED).then_some(crate::object::OptionValue::Byte(u8::from(self.collected)))
     }
 
     fn post_load(&mut self, cx: &mut Cx<'_>) {

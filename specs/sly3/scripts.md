@@ -260,7 +260,23 @@ given, Sly 2 section 4.2 and 4.3 apply unchanged [R]; otherwise the meaning is o
 | 140 | 2 | 8 | set a **progress (save) variable**: the first argument names it, the second is the value [R: Sly 2's 132 in the reference's correspondence table] | 132 |
 | 141 | 1 | 225 | symbol value in the running procedure's defining environment | 133 |
 | 145 | 0 | 237 | a fixed game object (its options 1149 and 1150 are read, the class-158 screen objects' options) [D] | 137 |
-| 146, 147 | 1, 2 | 122, 66 | is a pickpocket item collected; mark it collected | 138, 139 |
+| 146, 147 | 1, 2 | 122, 66 | **item ownership**: is item n owned; set item n's owned flag. Not pickpocket items (correction; see below) [X] | 138, 139 |
+
+**146 and 147: item ownership** [X] (`0x00127600`, `0x00127658`). Both work on the owned flags of the item table,
+`powerUps/mppukfAcquired` ([saving.md](saving.md)), 67 flags indexed by item-table record. The argument is the record
+index (7, 11, 13, 17, 27, 28 in the literal calls [D]).
+
+- **147 (item, boolean)** calls `0x0021F5D0`, the same routine as buying in the shop (`0x0021FFBC`), a job that grants
+  its item 1385 (`0x001872E0`) and one more caller (`0x00154B04`). It writes the flag as true or false, so **false
+  takes the item away**. When the value is true it raises **task event 76** with the item index, also if the item was
+  already owned; false raises nothing. Either way the players' item lists are then refreshed.
+- **146 (item)** calls `0x0021F410`: the flag's value, so bought, granted and starting items all count (the starting
+  ones, 1 to 7, 17 and 41, are written into the same flags when the save variables are set up, `0x0025B600`). An index outside 0 to 66
+  gives false.
+- **One exception in 146**: while a job is current (or, with none, the job in `0x0036DB98` is set) and its option 1385
+  is the item asked for, the flag is not read. The answer is then whether the job's paired task **1386** has reached
+  state 2 (done) or more. So in a job that hands out a disguise, the item counts as owned only from that task on, also
+  on a replay.
 
 **47: evaluate in the caller's environment** [X]. The value of the argument is evaluated as an expression **in the
 environment of the call to 47 itself** (`0x00123AE8`). It is not the world's environment, not the module's, and not
@@ -289,6 +305,19 @@ calls, and the 1249 values compared.
 (`0x00226190`). Starting a script (733 or 247, which do nothing if it runs already; `0x00225EE8`) sets the bit before the start
 event. Stopping it (583, `0x00226050`), or its last runner ending, clears it before the end event. So inside a
 script's own end handler it already reads false.
+
+**Where an object is: script IDs 36, 37 and 43** (every placed object) [X].
+
+| ID | Stream option | Value | Set |
+|---:|---:|---|---|
+| 36 | 22 | its **position in the world**, a vector (`0x002BE5F8`) | yes |
+| 37 | 23 | its **orientation in the world**, a rotation matrix: the three axes of the object's world matrix (`0x002BE628`) | yes |
+| 43 | 28 | **is it in the world**: true or false (`0x002BE5E0`) | no: use 41 to add and 42 to remove |
+
+**An object's state machine: script ID 190** (stream option 76, classes 47 and up) [X]. It takes a state machine's
+ID, or −1 for any, and returns the object's first running state machine with that ID, or nothing (`0x001015F0`,
+`0x0023FB68`). The result is the **running** machine, not the class-132 record, so its state is read and set on it
+(for example with 248). It is to state machines what 189 is to clips ([animation.md](animation.md) 4a).
 
 **The world object.** The objects returned by 123, 124 and 125 are recognised by which options scripts read from
 them [D]: the script option IDs read from 123's object (1002, 984, 983, 1000, 989, …) occur only in the option map
@@ -397,6 +426,23 @@ Every handler's parameter count equals its signature length except event 28's fi
 event 32's (four more). As in Sly 2, a procedure binds as many values as it has parameters; a port should bind
 missing parameters to "no value" [I]. The type codes are not decoded here (`0x2002` is the commonest, 17 of 55).
 
+**Events 17 and 18: taken into use and given back** [X]. They are about the object as a whole, not about being in the
+world. The event's second value is the placement that owns the object, or nothing.
+
+| When | Who gets event 17 |
+|---|---|
+| the end of a world load, after the restore of the tasks (`0x001FC458`) | every object loaded at top level and every object below it, **whether or not it is in the world** at that moment. Second value: nothing |
+| a fresh placement takes a copy from its group's pool (`0x001FBB08` → `0x001FC3A0`) | every object of that copy, with the placement as second value; then the placement itself, with the copy's root as second value (`0x001FBDC8`) |
+| script method 948 of characters and guards (`0x0010A520`) | that object: 18, then 17 |
+
+- Copies that wait in a pool of a streaming group are left out at the world load (`0x001FC1F0`). They get 17 when a
+  placement takes them.
+- **Event 18** is the mirror: a copy goes back to its pool or passes to another placement (`0x001FB710`: the copy's
+  objects, then the placement), and the end of the world (`0x001FC6A0`).
+- **Adding to the world and removing from it (script methods 42 and 41, commands, option 27) raise neither.** A script
+  that needs those must watch script ID 43.
+- Class 8 itself skips the plain form of both events; it gets them only with a copy.
+
 ## 7. Command scripts (class 135)
 
 Sly 3's equivalent of Sly 2's sequence objects. The body layout is in
@@ -459,10 +505,10 @@ in section 9.
 | `0x1A`, `0x1B` | 314, 226 | show, hide a screen object |
 | `0x1D` | 1,127 | a time-scale ramp |
 | `0x1E` | 3,679 | set a task's state as at a checkpoint |
-| `0x1F` | 4,387 | pause or resume the run |
+| `0x1F` | 4,387 | hold or release the player (7.3b) |
 | `0x20` | 564 | a **label**; does nothing when reached (7.3) [X] |
 | `0x21` | 315 | go to a label of this script (7.3) [X] |
-| `0x22` | 5,950 | place the target on an object, or start an interaction |
+| `0x22` | 5,950 | place the target on an object, or start an interaction (7.3) [X] |
 | `0x26`, `0x28` | 46, 15 | move a character along its path |
 | `0x29` | 1,114 | set the target character's interaction object |
 | `0x2A`, `0x2C` | 40, 137 | (character interactions) |
@@ -477,7 +523,7 @@ in section 9.
 | `0x40`, `0x41` | 711, 440 | (a timed effect); a character command |
 | `0x43` | 987 | (meaning not established) |
 | `0x44` | 15 | (meaning not established) |
-| `0x45` | 23,653 | a camera key: the camera moves from key to key |
+| `0x45` | 23,653 | a camera key: the camera moves from key to key; when the script goes on is in 7.3 [X] |
 | `0x46`, `0x47` | 278, 278 | open, close the binocucom |
 | `0x4A` | 648 | binocucom camera targets |
 | `0x4E` | 35 | show a button prompt and wait for the buttons |
@@ -514,6 +560,25 @@ a placement (class 8), its current instance is used (`0x001FBEC0`). Example [D]:
 **`0x20`, `0x21`: label and go to** [X]. `0x20` shares the switch's do-nothing entry (`0x002293DC`). `0x21`
 (`0x002277A4` → `0x0022BF08`) searches the script's command tree, children included, for the `0x20` whose argument
 equals its own (`0x00226828`) and makes that the runner's next command.
+
+**`0x22`: place** [X] (`0x002277B8`). Arguments: an object, a flag used only for characters, and a flag for the ground.
+
+- If the object is of class 25 and the target is a character, an interaction starts instead. Class 39 has its own
+  routine (`0x0027FA30`).
+- Otherwise the target takes the object's position and **only its heading**; pitch and roll are dropped. With the
+  ground flag set, the position is first dropped onto the ground, looked for from 100 above to 350 below.
+- The position and rotation are given to the target's **body transform**, not to its root
+  ([transforms.md](transforms.md) 1). The two differ on the truck of world 9 by 600.54.
+- If the target has physics, its **velocity and spin become 0** (`0x0023DA68`). It isn't put to rest: gravity,
+  constraints and the iced state stay as they were. So this isn't the "put to rest" operation of
+  [../sly2/physics.md](../sly2/physics.md) 4.
+
+**`0x45`: how long a camera key holds the script** [X] (`0x00229C40`, `0x0022BB78`). After the field of view come the
+time of the move and the time to stay. A key first waits until the runner's previous key is over. Then it starts, and the
+script goes on **at once**. It is over after move + stay seconds; with a stay of 0 it has no end of its own, and the
+next key doesn't wait for it. A runner whose commands are done stays until its last key is over. Example [D]: script 2708
+places the truck, gives a key of 0 + 7 s, places the truck again in the same frame, then gives a key of 2.3 + 1.8 s.
+The command after that runs 7 s after the start.
 
 **`0x6C`: dialogue menu** [X] (`0x00228DE0`; its wait and its result from `0x0022A200`). Arguments: a menu line, a
 list of choice lines and a list of labels of the same length. The choice lines this script run has already used are
@@ -633,10 +698,16 @@ falls and failed sections [I]. The record field names are not established.
   - adds 1 to +0x1184 through the second routine;
   - then refreshes the record (`0x001A97B8`), which reconnects or disconnects the record's input objects
     (+0x1108, +0x110C, +0x1110) depending on the counts.
-- **What the bits cover in play is not established** [I]: bit 1 is likely the controller input to the character
-  and bit 2 the camera or menus. A hand-off with `0x13` changes the record's controlled object (+0x110C) but does
-  **not** change the hold counts. The refresh after a hand-off still applies them, so a hold that is never
-  released should keep blocking the new character too.
+- **What the bits cover.** Correction: bit 1 is not the controller input.
+  - Any hold, whatever its bits, raises the hold count, and that count is what holds the player.
+  - **Bit 1** shows the subtitle and letterbox box. **Bit 2** only has its own counter; its use was not traced.
+  - **Bit 4: hits still count.** The crew's hit routine refuses a hit while the hold count is above 0, unless the bit 4
+    counter is above 0 too (`0x001C34B0`, with `0x001A9478` and `0x001A9600`).
+  - On the disc the kinds of `(1, kind)` are 3 (3,290 uses), 2 (168), 1 (127), 0 (75), 7 (43), 4 (10), 6 (5) and
+    5 (4) [D]. So **under the usual hold, `(1, 3)`, hits on the player do not count**; under 4 to 7 they do.
+- A hand-off with `0x13` changes the record's controlled object (+0x110C) but does **not** change the hold counts.
+  The refresh after a hand-off still applies them, so a hold that is never released should keep blocking the new
+  character too.
 - **For 2142.** The game lets the player control Carmelita (via `0x13`) and later leave the safe house, so
   2142's hold must be released before then. The runner that issues it most likely retires: the forever loop runs
   in a separate, spawned runner (`0x00` starts a new runner), so the issuing runner can finish while the loop goes

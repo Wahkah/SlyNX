@@ -25,7 +25,10 @@ sources:
   - kind: reference-project
     what: sly2-decomp @ 33e2bab9, nonmatching and src/new_1c90d0 (lease routines)
     used_for: what the lease routines do (section 2.1) [R]
-date: 2026-11-27
+  - kind: disc
+    what: "the package tables of all 43 worlds, copy counts against placements (2026-12-23)"
+    used_for: pool sizes (section 2.1) [D]
+date: 2026-12-23
 ---
 
 # Prefab placement layout (Sly 2)
@@ -170,7 +173,24 @@ return them [R for the search, D for the records].
   the lease routines excludes it.
 - So a spawner's list can hold ammo placements, and an attempt that reaches one can lease ammo when a spare ammo copy
   is free [I]. In practice the rats' throws hold the ammo copies, so whether this happens depends on the pool sizes and
-  on the list order, which follows the class lists' order [I]. Those were not traced.
+  on the list order, which follows the class lists' order [I]. The pool sizes are below; the list order was not traced.
+
+**How many copies a pool has** (added 2026-12-23) [D for the numbers, R for the rule].
+
+- The number is the package entry's **copy count** (world-file.md 3.1, offset 80). All of them are prepared when the
+  world loads. No more are ever made, so the pool is the whole supply for every placement of that package together.
+  A placement has no number of its own.
+- Copy placements use up the first ones, one each. What is left is the pool: *copy count − number of copy placements*.
+- On the disc every one of the 621 shared packages has a pool left. In 6,402 of the 6,871 unshared packages the count
+  equals the number of copy placements exactly.
+- **Projectiles and thrown things have 4** nearly everywhere: `bullet`, `npc_dimitri_bullet`, `rock_throw_ammo`,
+  `pipe_bomb_throw_ammo`, `bomb_throw_ammo`, `sword_missile`, `laser_bird_gazelle`, `carmelita_missile_fast` and
+  `_slow`, `p_missile_contessa`, `p_vulture_guard_bullet_hs`, `tank_bullet`, `rc_chopper_bomb`, `puck_missile`. The exceptions are
+  `bullet` and `rock_throw_ammo` with 5 in some worlds, `tank_bullet_battlezone` 6, `spotlight_shooter_bullet` 4, 8 or
+  10, and `mortar_shell` 10.
+- **Creatures** vary by world: goats 1 to 4, monkeys 4 to 6, rats 3 or 5, wolves 4 to 12, spiders 2 to 6.
+- When a fifth shot is wanted while four are flying, the lease depends on the method. 1019 (minimum grade 2) fails and
+  nothing is fired. 1021 (minimum grade 1) takes a copy that is still in the world, if it isn't locked.
 
 **Automatic leases and option 1178** (script ID 1022, field +0xE4, a flag) [D for the test, R for the rest].
 

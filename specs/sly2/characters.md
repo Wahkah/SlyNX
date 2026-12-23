@@ -88,8 +88,14 @@ sources:
   - kind: reference-project
     what: SafeHouse @ c70803ce, Sly2-Release/damage.cpp (damage states, the end of a reaction), task.cpp (event 0x10) (2026-11-26)
     used_for: death: the reactions, the defeat event, the restart (section 2.1) [R]
+  - kind: disc
+    what: "row 2: the clips of section 2.3 with their timed events, the collision parts they switch and the shapes of those parts carried through the clips (2026-12-23)"
+    used_for: the timing and reach table of section 2.3; times [D], reach calculated [I]
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/sly.cpp (2026-12-23)
+    used_for: which swing is chosen and the combo markers (section 2.3) [R]
 reviewed_by: pending
-date: 2026-11-26
+date: 2026-12-23
 ---
 
 # Sly 2 playable characters
@@ -333,6 +339,50 @@ target's contact bytes (script ID 125) are set against. Parts and the clips that
 | Murray | 6948, 6961 | `0x1000` | −10 | (not switched by a clip in the hub) |
 | Murray | 6956 | `0x80` | −10 | (not switched by a clip in the hub) |
 | Bentley | 7413 | `0x2` | −10 | (not switched by a clip in the hub) |
+
+**When each part is on, and how far it reaches** (added 2026-12-23; row 2). The switch times are the clips' own events 15
+and 16 [D]. The reach is calculated from the part's shape carried through the clip while it is on; it is
+measured from the character's centre (transform 1, about 75 above the floor for Sly, 68 for Murray), with his heading as
+forward [I: calculated, not measured in play].
+
+| Move | Clip (length) | Part on, s | Forward / back | Left / right | Up / down | Farthest, level |
+|---|---|---|---|---|---|---:|
+| Sly, first swing standing | 285 (0.8333) | 0.1333–0.3333 | 298 / 75 | 231 / 190 | 67 / 72 | **307** |
+| Sly, return swing (even clips 286–294) | 0.6667 | 0.0833–0.2 | 252 / 105 | 190 / 197 | 95 / 6 | **252** |
+| Sly, swing while moving, or in the stance with the stick ahead or released | 287 (0.6667) | 0.0333–0.25 | 262 / 144 | 218 / 168 | 102 / 69 | **272** |
+| Sly, stance, stick back | 289 (0.6667) | 0.0333–0.25 | 159 / 203 | 213 / 149 | 181 / 104 | 217 |
+| Sly, stance, stick left | 291 (0.6667) | 0.0333–0.25 | 207 / 175 | 107 / 225 | 146 / 67 | 228 |
+| Sly, stance, stick right | 293 (0.6667) | 0.0333–0.25 | 217 / 172 | 219 / 155 | 102 / 69 | 249 |
+| Sly, Triangle strikes | 194 (0.8333), 195 (0.6667) | 0.0833–0.2 | 206 / 51 | 40 / 40 | 212 / 104 | 210 |
+| Sly, charged strike, Lightning Spin | 297, 348 (1.0) | 0.1167–0.9667 | 349 / 314 | 303 / 337 | 127 / 75 | **373**, all round |
+| Sly, air attack (Square) | 190 (0.6667) | 0.1667–0.6667 | 244 / 64 | 50 / 50 | 198 / 167 | 249 |
+| Sly, air attack (Triangle) | 191 (2.0) | 0.3333–1.75 | 300 / 270 | 292 / 292 | 51 / 149 | **300**, all round |
+| Sly, Knockout Dive | 189 (0.9167) | 0.05–0.4667 | 116 ahead of him | 88 / 88 | 156 / 89 | 145, on a 360 dive |
+| Murray, Square punches | 424, 425 (0.6667) | 0.1–0.2 | 296 / 52 | 239 / 149 | 118 / 11 | 297 |
+| Murray, Triangle punches | 434, 435 (0.6667) | 0.1667–0.25 | 224 | 18 / 82 | 179 / 58 | 239 |
+| Murray, juggling punch | 196 (0.9167) | 0.3333–0.5 | 184 / 136 | 122 / 177 | 116 / 24 | 192 |
+| Murray, Thunder Flop | 417 (1.6667), 508 | 0.25–1.2, 0.25–1.0 | 363 / 310 | 314 / 308 | 67 / 79 | **363**, all round |
+| Murray, Berserker Charge | 441 (0.5, repeats) | the whole clip | 159 / 47 | 77 / 77 | 73 / 19 | 176 |
+| Bentley, strikes | 560, 561 (0.5) | 0.0667–0.1667 | 126 / 32 | 126 / 128 | (from his base) 150 / 0 | 129 |
+
+- **A hit happens where the shape touches**, at the moment it touches; there is no separate distance test for these parts.
+  The table's figures are the outer limits over the whole swing, not a filled circle. A target's own size comes on top: its
+  shape has to overlap, so its centre can be farther away.
+- **"Area" attacks have no radius value.** The charged strike, Lightning Spin, the Triangle air attack and the
+  Thunder Flop are large flat shapes switched on for a long time. If you need a single number, use 373, 300 and 363.
+  The shock effect of Murray's flop is a separate object (package `murray_stomp`) and isn't in this table.
+- Where a clip moves the character (Murray's Square punches go 200 forward, his Triangle punches 100), that travel
+  is extra.
+- Bentley's row is only his two sideways strike clips without the crossbow blend (5.3), so take it as rough.
+- **Which swing** (Square) [R]. The situation picks a pair of clips: standing 285/286, moving 287/288. While he moves in the
+  fight stance the stick's direction against his heading picks it: within 45° ahead 287/288, more than 135° away 289/290,
+  to the left 291/292, to the right 293/294. The first swing uses the pair's first clip, or its second when the cane is
+  already on his left side. Each further swing of a combo changes from first to second or back, with the pair picked
+  anew. Triangle alternates 194 and 195 in the same way.
+- **The combo** [D for the times, R for the meaning]. From **0.5 s** into a swing (marker 356) the next press is taken, up to
+  0.35 s old. At the same moment marker 357 checks the button: if Square has been held since the swing began, the wind-up
+  starts instead (295 or 296), and marker 358, 0.1667 s into that, allows the charged strike on release.
+- The part goes off when the clip ends or is replaced, even if its off event wasn't reached [D].
 
 - **Kinds not from the gang's parts:**
   - `0x100`: thrown and fired objects (projectiles and carried objects, option 391's default);

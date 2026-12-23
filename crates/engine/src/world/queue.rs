@@ -34,6 +34,30 @@ pub enum AnimCommand {
         /// Owner's tag.
         tag: u32,
     },
+    /// Sly 1: a script's playback: `segment` on `root` (method 185), numbered `playback`.
+    PlayOn {
+        /// The segment object.
+        segment: Handle,
+        /// The object it plays on (`None`: the root its record names).
+        root: Option<Handle>,
+        /// Start time in seconds (negative: where a playback of it already is, else its start).
+        time: f32,
+        /// Speed.
+        speed: f32,
+        /// The playback's number.
+        playback: u32,
+    },
+    /// Sly 1: moves playback `playback` in time and sets its speed (method 197).
+    Seek {
+        /// The playback's number.
+        playback: u32,
+        /// From where (0 its start, 1 where it is, 2 its end) and the seconds from there.
+        to: Option<(u8, f32)>,
+        /// The speed.
+        speed: Option<f32>,
+    },
+    /// Sly 1: removes a playback (method 198).
+    StopPlayback(u32),
     /// Stop whatever the owner started with `tag`.
     Stop {
         /// The owner.
@@ -71,11 +95,12 @@ pub enum Request {
         /// Wipe kind (exit option 166): 0 fade, 1 iris, 2 world map, 3 freeze.
         wipe: u8,
     },
-    /// Load the world with this name (animation events 25 and 26).
-    LoadWorldNamed {
-        /// The level name in the event.
-        name: alloc::string::String,
-        /// Arrival warp OID.
+    /// Load the world with this world id (episode << 8 | slot), for destinations the rules name by episode
+    /// (level-flow.md 7 and 10).
+    LoadLevel {
+        /// The world id.
+        id: u32,
+        /// Arrival warp OID or alias.
         warp: Option<i16>,
         /// Wipe kind.
         wipe: u8,

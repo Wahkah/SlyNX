@@ -31,6 +31,7 @@ pub mod script_host;
 pub mod sly2_anim; // Sly 2 hook: state-machine and clip playbacks on world objects.
 pub mod sly2_hud; // Sly 2 hook: what the HUD shows (vitals, prompts).
 pub mod sly2_jobs; // Sly 2 hook: the Sly 2 job and progression system.
+pub mod story;
 pub mod systems;
 
 use alloc::vec;
@@ -138,6 +139,10 @@ impl Game {
             outer_refused: 0,
         };
         let world_id = g.world.info.id;
+        if g.world.sly1_meanings() {
+            story::on_load(&mut g.world, &g.progress);
+            g.progress.enter_episode(world_id >> 8);
+        }
         g.progress.level(world_id).flags |= level_flag::VISITED;
         // Sly 1 world option meanings (sky, fog, lens) only for Sly 1 worlds: the same IDs mean other things in
         // Sly 2 and Sly 3 worlds, whose lens and fog stay at the defaults until their options are mapped.
@@ -206,6 +211,12 @@ impl Game {
                 let props = crate::world::sly2::custom_properties(&g.world);
                 let mut host = Self::host(&mut g.world, &mut g.rng, 0.0, g.systems.physics.queries());
                 crate::world::sly2::seed_custom_properties(&props, &mut interp, &mut host);
+            }
+            // Sly 1: the custom properties the records themselves set (options 14 to 20).
+            if g.world.sly1_meanings() {
+                for (h, id, v) in script_host::sly1::record_properties(&g.world) {
+                    interp.set_custom_property(h.to_script(), id, v);
+                }
             }
             g.scripts = Some(interp);
             // Event 0, once per object, in load order.
@@ -437,6 +448,9 @@ impl Game {
                 s.subtitle = None;
             }
         }
+        if self.world.sly1_meanings() {
+            story::before_frame(&mut self.world, &self.progress);
+        }
         if self.world.player.is_some() {
             self.clock.power = self.world.shared.time_scale;
         }
@@ -513,6 +527,9 @@ impl Game {
             crate::behavior::effects::step_particles(&mut self.world.shared.particles, steps.game);
         }
         self.world.shared.screen.step(steps.real);
+        if self.world.sly1_meanings() {
+            story::after_frame(&mut self.world, &mut self.progress, steps.game);
+        }
         self.route_dialogue_requests();
         // Alarms during a sprint speed its countdown up (pickups-and-progress.md 5).
         let new_alarms = self.world.shared.alarms_triggered - alarms_before;

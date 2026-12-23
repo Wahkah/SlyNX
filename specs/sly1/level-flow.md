@@ -299,7 +299,8 @@ Screen mask: OID 1367 in every world; the shape bytes (from the point count to t
 
 [R] unless marked.
 
-- **Bosses.** Beating a boss marks its episode complete and wipes (iris) to The Hideout, with the boss's movie
+- **Bosses.** Beating a boss marks its episode complete and wipes (kind 0, fade; correction: not iris) to The
+  Hideout, with the boss's movie
   ([movies.md](movies.md) 1.2: Raleigh Hung out to Dry, Muggshot Busted, Mz Ruby Vexed, The Panda King on Ice). [D]
   for the movie references in worlds 11, 20, 29, 38
 - **Movie menu unlocking.** One bit per movie title (title index *i*, [movies.md](movies.md) 1.2). Entering an

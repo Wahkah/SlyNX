@@ -21,7 +21,7 @@ sources:
   - kind: reference-project
     what: sly-rs @ 5777345d (2026-11-05), docs/research/memory-card.md
     used_for: the files the game writes on a blank memory card and their sizes, as logged from the running game; marked [R]
-date: 2026-11-18
+date: 2026-12-23
 ---
 
 # Pickups, counters, level goals and saving
@@ -243,9 +243,45 @@ Behaviour [R]:
   selects/moves to the next dial, left or Square back, up or Triangle and down or Cross change the digit [R]. When all
   three dials match, the vault opens [R].
 - **Opening** marks the level's vault goal done (task bit 2), counts a vault for the world, and grants the vault's
-  reward: one bit of a game-wide reward mask. The rewards are the player's power-ups (player-moves.md); bits seen in
-  the reference: 2 and 16, 4 and 1024, 8 and 4096, 32 (coins and clue bottles are pulled toward the player), 64,
-  128, 512, 32768, 0x20000 [R]. The tutorial vault in Paris has no reward bit [R].
+  reward: one bit of a game-wide reward mask (4.3).
+
+### 4.3 Which reward a vault gives
+
+**It depends on the order in which the player opens vaults, not on the vault.** [X 0x19A390 to 0x19A488] The bit is
+chosen when the world loads (not when the vault opens), if its vault is still closed:
+
+1. In Paris (world 3 of the prologue) the vault gives **bit 0x1**, which is no power-up. (Correction: the earlier
+   text said it gives no bit.)
+2. Otherwise, if exactly **two** vaults of this episode are already open, so that this is the third, it gives the
+   episode's **blueprint**: episode 1 0x20000000, 2 0x40000000, 3 0x80000000, 4 0x10000000.
+3. Otherwise it gives the **lowest bit from 0x2 to 0x8000 that the player does not have yet**.
+
+That is 15 ordinary rewards and 4 blueprints for the 19 vaults of episodes 1 to 4. The ordinary ones, in order:
+
+| Order | Bit | What it does [R] |
+|---:|---:|---|
+| 1 | 0x0002 | dive power-up, on the ground (rush) |
+| 2 | 0x0004 | rolling ball |
+| 3 | 0x0008 | slow motion |
+| 4 | 0x0010 | dive power-up, in the air |
+| 5 | 0x0020 | coins are pulled toward the player |
+| 6 | 0x0040 | mine |
+| 7 | 0x0080 | speed-up |
+| 8 | 0x0100 | falling into water costs nothing |
+| 9 | 0x0200 | decoy |
+| 10 | 0x0400 | the rolling ball attacks what it touches |
+| 11 | 0x0800 | guard information in the binoculars |
+| 12 | 0x1000 | slow motion is not cut short by landing |
+| 13 | 0x2000 | casual hiding: laser sensors ignore the player |
+| 14 | 0x4000 | falling into a pit costs nothing |
+| 15 | 0x8000 | stun |
+
+- A blueprint shows its episode's remaining bottles and similar objects in the binoculars. [R]
+- Bit 0x10000 does the same as 0x2000 and comes from finishing world 29, not from a vault. [R] Bit 0x20000 pulls
+  clue bottles toward the player; nothing was found that gives it.
+- Opening also plays the explanation dialogue of that reward: the vault holds one per reward, picked by the bit's
+  place in a list of 28 at 0x26A9E0 (0x2, 0x4, 0x8, 0x10, 0x10000, 0x20, 0x40, 0x80, 0x100, 0x200, 0x20000, 0x400,
+  0x800, 0x2000, 0x1000, 0x4000, 0x8000, six zeros, 0x10000000, 0x20000000, 0x40000000, 0x80000000, 0x1). [X]
 
 ## 5. Master Thief Sprint (timed goal)
 
@@ -375,4 +411,4 @@ that affect it) [D]; every bottle option 288 = 1, option 110 = 24 [D]; charms op
 - What the fourth adaptive-difficulty record (`0x261DD0`) is for.
 - The exact byte layout of the save files and whether the record has a real checksum.
 - Which hit kinds options 91 and 115 encode (shared with the player-moves spec).
-- The exact power-up per reward bit (shared with player-moves.md).
+- (Settled: which vault gives which reward bit, section 4.3.) Where reward bit 0x20000 comes from.

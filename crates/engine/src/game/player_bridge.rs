@@ -16,6 +16,7 @@ use platform_api::Buttons;
 
 use super::systems::{CollisionQueries, FrameInput, PlayerSystem, StepInfo};
 use crate::anim::rig::Rig;
+use crate::collision::world::Body;
 use crate::collision::{Ledge, QueryFilter};
 use crate::math::{add, length, scale, sub};
 use crate::object::Handle;
@@ -23,7 +24,7 @@ use crate::object::class::id;
 use crate::player::controller::{AttackKind, Player, PlayerEvent};
 use crate::player::status::{DamageKind, Hiding as PHiding};
 use crate::player::{
-    Button, Feature, FeatureKind, PlayerAnimator, PlayerConstants, PlayerInput, PlayerWorld, world_ledges,
+    Button, Feature, FeatureKind, PlayerAnimator, PlayerConstants, PlayerInput, PlayerWorld, place_ledge, world_ledges,
 };
 use crate::world::shared::Hiding;
 use crate::world::{Notice, World};
@@ -55,6 +56,9 @@ pub const RUSH_SHAPE: EffectShape =
 /// See [`SWEEP_SHAPE`].
 pub const DIVE_SHAPE: EffectShape =
     EffectShape { at: [-6.9, 0.0, -40.0], min: [-54.9, -53.6, -42.1], max: [54.9, 53.6, 42.1] };
+/// How far from the player's capsule a solid still counts as touched. Stand-in [I]: the controller keeps the capsule
+/// a skin away from what it stands on or runs into.
+pub const CONTACT_MARGIN: f32 = 4.0;
 /// Radius of a target marker (player-moves.md 6, "Aiming").
 pub const TARGET_RADIUS: f32 = 25.0;
 
@@ -74,6 +78,34 @@ pub fn in_shape(s: &EffectShape, pos: [f32; 3], yaw: f32, p: [f32; 3], radius: f
     let d = sub(p, pos);
     let local = [d[0] * cs + d[1] * sn - s.at[0], -d[0] * sn + d[1] * cs - s.at[1], d[2] - s.at[2]];
     (0..3).all(|k| local[k] >= s.min[k] - radius && local[k] <= s.max[k] + radius)
+}
+
+/// Options scripts set on the player (options-by-class.md 2.2).
+mod opt {
+    /// Translation: 1 locked.
+    pub const LOCK_MOVE: u16 = 131;
+    /// Touches nothing.
+    pub const NO_CONTACTS: u16 = 139;
+}
+
+/// The sweep's shape follows the cane through the swing (player-moves.md 6): seen from the player, the ring its long
+/// side (27.6 to 201.2 from the hand) passes through ahead. Stand-in [I]: the swing covers 100 degrees to each side,
+/// and the cane is held at the height of the natural hit point.
+const SWEEP_ARC: [f32; 5] = [-1.5, -0.75, 0.0, 0.75, 1.5];
+const SWEEP_HALF_ANGLE: f32 = 1.75;
+/// The ring's middle and half its width.
+const SWEEP_RING: f32 = 114.4;
+const SWEEP_RADIUS: f32 = 86.8;
+
+/// Whether a point is in the way of a sweep.
+pub fn in_sweep(pos: [f32; 3], yaw: f32, p: [f32; 3]) -> bool {
+    let d = sub(p, pos);
+    let away = length([d[0], d[1], 0.0]);
+    if away > SWEEP_RING + SWEEP_RADIUS + TARGET_RADIUS || d[2].abs() > SWEEP_RADIUS + TARGET_RADIUS {
+        return false;
+    }
+    let ahead = d[0] * crate::math::cos(yaw) + d[1] * crate::math::sin(yaw);
+    away <= SWEEP_RING - SWEEP_RADIUS + TARGET_RADIUS || ahead >= away * crate::math::cos(SWEEP_HALF_ANGLE)
 }
 
 /// Controller buttons (Switch layout; the bottom face button jumps like the original's Cross).
@@ -103,7 +135,46 @@ pub struct SlyPlayer {
     features: Vec<Feature>,
     ledges: Vec<Ledge>,
     consts: Option<PlayerConstants>,
+    /// Sly 1: the solids the player touched last frame.
+    touching: Vec<Handle>,
+    /// What the smash under way has hit.
+    smashed: Vec<Handle>,
+    /// A script had him in hand last frame.
+    puppet: bool,
+    /// Sly 1: where the objects behind the features were when those were last gathered, and whether they were there.
+    sources: Vec<(Handle, Affine, bool)>,
+    /// Sly 1: the bodies behind the ledges.
+    ledge_bodies: Vec<LedgeBody>,
+    /// Sly 1: what the player stands on.
+    ride: Option<Ride>,
 }
+
+/// A collision body's ledges.
+struct LedgeBody {
+    /// In its own space.
+    own: Vec<Ledge>,
+    /// Where it was, and whether it was there, when its ledges were last placed in the world.
+    was: Affine,
+    there: bool,
+    /// Its first ledge in the world's list.
+    first: usize,
+}
+
+/// What carries the player: an object, its transform a frame ago and the player's position then.
+#[derive(Clone, Copy, Debug)]
+struct Ride {
+    on: Handle,
+    was: Affine,
+    at: [f32; 3],
+}
+
+/// How far below the player's feet the solid that carries them may be. Stand-in [I].
+const RIDE_REACH: f32 = 15.0;
+/// A platform that jumps further than this in a frame (a machine put into another state) leaves the player behind.
+/// Stand-in [I].
+const RIDE_STEP: f32 = 300.0;
+/// The classes of [`SlyPlayer::feature_of`].
+const FEATURE_CLASSES: [i16; 5] = [58, 112, 113, 118, 129];
 
 impl SlyPlayer {
     /// A player system; `consts` from `PlayerConstants::from_executable` (else the spec's values).
@@ -111,41 +182,140 @@ impl SlyPlayer {
         SlyPlayer { consts, ..Default::default() }
     }
 
-    fn gather_features(world: &World) -> Vec<Feature> {
-        let mut out = Vec::new();
-        for h in world.handles() {
-            if !world.is_active(h) {
-                continue;
+    /// The feature an object is for the player, where it is now.
+    fn feature_of(world: &World, h: Handle) -> Option<Feature> {
+        let kind = match world.class(h)? {
+            112 => {
+                let pts = crate::behavior::sensor::curve_points(world, h);
+                match (pts.first(), pts.last()) {
+                    (Some(&a), Some(&b)) if pts.len() >= 2 => {
+                        let (bottom, top) = if a[2] <= b[2] { (a, b) } else { (b, a) };
+                        FeatureKind::Pipe { bottom, top }
+                    }
+                    _ => return None,
+                }
             }
-            let kind = match world.class(h) {
-                Some(112) => {
-                    let pts = crate::behavior::sensor::curve_points(world, h);
-                    match (pts.first(), pts.last()) {
-                        (Some(&a), Some(&b)) if pts.len() >= 2 => {
-                            let (bottom, top) = if a[2] <= b[2] { (a, b) } else { (b, a) };
-                            FeatureKind::Pipe { bottom, top }
-                        }
-                        _ => continue,
+            113 => {
+                let points = crate::behavior::sensor::curve_points(world, h);
+                if points.len() < 2 {
+                    return None;
+                }
+                FeatureKind::Rail { points }
+            }
+            129 => FeatureKind::Perch { position: world.position(h).unwrap_or([0.0; 3]) },
+            118 => FeatureKind::Hook { position: world.position(h).unwrap_or([0.0; 3]) },
+            58 => FeatureKind::HidingPlace { position: world.position(h).unwrap_or([0.0; 3]) },
+            _ => return None,
+        };
+        Some(Feature { id: h.index(), kind })
+    }
+
+    fn gather_features(world: &World) -> Vec<Feature> {
+        world.handles().filter(|&h| world.is_active(h)).filter_map(|h| Self::feature_of(world, h)).collect()
+    }
+
+    /// Sly 1: many perches, pipes, hooks and ledges are on parts that move, or that appear later (a boss' door, what a
+    /// button starts), so they are brought up to date each frame, and what the player stands on or hangs from takes
+    /// them along.
+    fn follow_world(&mut self, world: &World, collision: &dyn CollisionQueries) {
+        let mut n = 0;
+        for class in FEATURE_CLASSES {
+            for &s in world.slots_of_class(class) {
+                let Some(h) = world.handle(s) else { continue };
+                let now = (h, world.world_transform(h).unwrap_or(Affine::IDENTITY), world.is_active(h));
+                if self.sources.get(n) != Some(&now) {
+                    self.features.retain(|f| f.id != h.index());
+                    if now.2 {
+                        self.features.extend(Self::feature_of(world, h));
+                    }
+                    if n < self.sources.len() {
+                        self.sources[n] = now;
+                    } else {
+                        self.sources.push(now);
                     }
                 }
-                Some(113) => {
-                    let points = crate::behavior::sensor::curve_points(world, h);
-                    if points.len() < 2 {
-                        continue;
-                    }
-                    FeatureKind::Rail { points }
-                }
-                Some(129) => FeatureKind::Perch { position: world.position(h).unwrap_or([0.0; 3]) },
-                Some(118) => FeatureKind::Hook { position: world.position(h).unwrap_or([0.0; 3]) },
-                Some(58) => FeatureKind::HidingPlace { position: world.position(h).unwrap_or([0.0; 3]) },
-                _ => continue,
-            };
-            out.push(Feature { id: h.index(), kind });
+                n += 1;
+            }
         }
-        out
+        self.sources.truncate(n);
+        let Some(p) = self.player.as_mut() else { return };
+        if let Some(cw) = collision.collision_world() {
+            if self.ledge_bodies.len() != cw.bodies().len() {
+                let own = |b: &Body| cw.shapes[b.shape.0 as usize].main.ledges();
+                let body = |b| LedgeBody { own: own(b), was: Affine::IDENTITY, there: false, first: 0 };
+                self.ledge_bodies = cw.bodies().iter().map(body).collect();
+            }
+            // The ledge the player hangs from: its body, and its place among the body's.
+            let hanging = match p.state {
+                crate::player::State::LedgeHang { ledge } => self.ledges.iter().position(|l| *l == ledge),
+                _ => None,
+            };
+            let hanging = hanging.and_then(|i| {
+                let k =
+                    self.ledge_bodies.iter().position(|k| k.there && (k.first..k.first + k.own.len()).contains(&i))?;
+                Some((k, i - self.ledge_bodies[k].first))
+            });
+            if cw.bodies().iter().zip(&self.ledge_bodies).any(|(b, k)| b.enabled != k.there) {
+                self.ledges.clear();
+                for (b, k) in cw.bodies().iter().zip(&mut self.ledge_bodies) {
+                    (k.was, k.there, k.first) = (b.transform, b.enabled, self.ledges.len());
+                    if b.enabled {
+                        self.ledges.extend(k.own.iter().map(|l| place_ledge(l, &b.transform)));
+                    }
+                }
+            } else {
+                for (b, k) in cw.bodies().iter().zip(&mut self.ledge_bodies) {
+                    if b.enabled && b.transform != k.was {
+                        k.was = b.transform;
+                        for (l, out) in k.own.iter().zip(&mut self.ledges[k.first..]) {
+                            *out = place_ledge(l, &b.transform);
+                        }
+                    }
+                }
+            }
+            if let (Some((k, i)), crate::player::State::LedgeHang { ledge }) = (hanging, &mut p.state) {
+                let k = &self.ledge_bodies[k];
+                if k.there {
+                    let now = self.ledges[k.first + i];
+                    p.position = add(p.position, crate::math::sub(now.ends[0], ledge.ends[0]));
+                    *ledge = now;
+                }
+            }
+        }
+        if let Some(r) = self.ride.take()
+            && !p.airborne()
+            && let Some(now) = world.world_transform(r.on)
+            && now != r.was
+            && p.position == r.at
+            && let Some(inv) = crate::math::affine_inverse(&r.was)
+        {
+            let by = crate::math::sub(now.transform_point(inv.transform_point(r.at)), r.at);
+            if length(by) < RIDE_STEP {
+                p.position = add(p.position, by);
+                let turned = now.mul(&inv).cols[0];
+                p.yaw += crate::math::atan2(turned[1], turned[0]);
+            }
+        }
+    }
+
+    /// Remembers what the player stands on after their step.
+    fn mount(&mut self, world: &World, collision: &dyn CollisionQueries) {
+        let Some(p) = self.player.as_ref().filter(|p| !p.airborne()) else { return };
+        let from = [p.position[0], p.position[1], p.position[2] + RIDE_REACH];
+        let filter = QueryFilter { player: true, ..QueryFilter::default() };
+        self.ride = collision.collision_world().and_then(|cw| {
+            let hit = cw.ray_cast(from, [0.0, 0.0, -1.0], 2.0 * RIDE_REACH, &filter)?;
+            let on = collision.object_of_body(world, hit.body)?;
+            Some(Ride { on, was: world.world_transform(on)?, at: p.position })
+        });
     }
 
     fn add_water(&mut self, world: &World, collision: &dyn CollisionQueries) {
+        // Sly 1: water is a closed shape, often a ring round an island, so its bounds say nothing: touching it counts
+        // (`report_contacts`, `hazard::Water`).
+        if world.sly1_meanings() {
+            return;
+        }
         let Some(cw) = collision.collision_world() else { return };
         for b in cw.bodies() {
             let Some(h) = world.handle(b.user) else { continue };
@@ -176,6 +346,45 @@ impl SlyPlayer {
         }
     }
 
+    /// Sly 1: the solids the player's body touches learn of it (contact buttons, solid hazards, conveyors, barriers:
+    /// interactables.md 1.1, 7, 8, 9), and touch events 6 and 7 mark the changes. The body is the capsule grown by
+    /// [`CONTACT_MARGIN`].
+    fn report_contacts(&mut self, world: &mut World, player: Handle, collision: &dyn CollisionQueries) {
+        if !world.sly1_meanings() {
+            return;
+        }
+        let Some(p) = self.player.as_ref() else { return };
+        let (radius, height) = match p.state {
+            crate::player::State::Ball => (p.consts.ball_radius, p.consts.ball_radius * 2.0),
+            _ => (p.tun.radius, p.tun.height),
+        };
+        let mut found = Vec::new();
+        let top = (height - radius).max(radius);
+        for z in [radius, (radius + top) * 0.5, top] {
+            let c = [p.position[0], p.position[1], p.position[2] + z];
+            collision.overlap_sphere(world, c, radius + CONTACT_MARGIN, &mut found);
+        }
+        found.retain(|&h| h != player);
+        for &h in &found {
+            world.notify(h, Notice::Touched(player));
+        }
+        // A hang button learns of who hangs from the hook below it (interactables.md 1.1, kind 4).
+        if let crate::player::State::Swing { id, .. } = p.state
+            && let Some(button) = world.handle(id).and_then(|h| world.parent(h))
+        {
+            world.notify(button, Notice::Hang(player));
+        }
+        for (new, old, event) in
+            [(&found, &self.touching, script::event::TOUCH_BEGIN), (&self.touching, &found, script::event::TOUCH_END)]
+        {
+            for &h in new.iter().filter(|h| !old.contains(h)) {
+                world.raise(h, event, alloc::vec![script::Value::Object(Some(player.to_script()))]);
+                world.raise(player, event, alloc::vec![script::Value::Object(Some(h.to_script()))]);
+            }
+        }
+        self.touching = found;
+    }
+
     /// Hits what an attack's effect shape holds (targets' positions, with the target-marker radius).
     fn attack_shape_hits(
         world: &mut World,
@@ -184,6 +393,7 @@ impl SlyPlayer {
         pos: [f32; 3],
         yaw: f32,
         collision: &dyn CollisionQueries,
+        told: &mut Vec<Handle>,
     ) {
         let (shape, _, _) = attack_shape(k);
         let reach =
@@ -195,12 +405,45 @@ impl SlyPlayer {
                 .filter(|&h| world.position(h).is_some_and(|p| crate::behavior::dist_sq(p, pos) <= reach * reach))
                 .collect();
         }
+        // Sly 1: the solids the cane passes through, besides the objects whose own position it passes.
+        let sly1 = world.sly1_meanings();
+        let sweep = sly1 && matches!(k, AttackKind::SweepMoving | AttackKind::SweepStanding);
+        let mut swept = Vec::new();
+        let mut part = Vec::new();
+        let mut through = |at: [f32; 3], radius: f32| {
+            part.clear();
+            if collision.overlap_sphere(world, at, radius, &mut part) {
+                swept.extend_from_slice(&part);
+            }
+        };
+        if sweep {
+            for a in SWEEP_ARC {
+                let (sn, cs) = (crate::math::sin(yaw + a), crate::math::cos(yaw + a));
+                through(add(pos, [SWEEP_RING * cs, SWEEP_RING * sn, 0.0]), SWEEP_RADIUS);
+            }
+        } else if sly1 && k == AttackKind::Smash {
+            for z in [shape.min[2] + shape.max[0], shape.max[2] - shape.max[0]] {
+                through(add(pos, add(shape.at, [0.0, 0.0, z])), shape.max[0]);
+            }
+        }
         for t in near {
             if t == player || world.parent(t) == Some(player) {
                 continue;
             }
-            if world.position(t).is_some_and(|p| in_shape(&shape, pos, yaw, p, TARGET_RADIUS)) {
-                world.notify(t, Notice::Attack { by: player, kind: k as u32 });
+            let hit = world.position(t).is_some_and(|p| {
+                if sweep { in_sweep(pos, yaw, p) } else { in_shape(&shape, pos, yaw, p, TARGET_RADIUS) }
+            });
+            if !hit && !swept.contains(&t) {
+                continue;
+            }
+            // A guard is hit through its body's solids.
+            let guard = core::iter::successors(sly1.then_some(t), |&h| world.parent(h))
+                .find(|&h| matches!(world.behavior(h), Some(crate::behavior::Behavior::Guard(_))));
+            for h in [Some(t), guard].into_iter().flatten() {
+                if !told.contains(&h) {
+                    told.push(h);
+                    world.notify(h, Notice::Attack { by: player, kind: k as u32 });
+                }
             }
         }
     }
@@ -333,10 +576,14 @@ impl PlayerSystem for SlyPlayer {
     }
 
     fn decide(&mut self, world: &mut World, input: &FrameInput, step: &StepInfo, collision: &dyn CollisionQueries) {
-        let (Some(p), Some(h)) = (self.player.as_mut(), world.player) else { return };
+        let Some(h) = world.player.filter(|_| self.player.is_some()) else { return };
         if !world.contains(h) {
             return;
         }
+        if world.sly1_meanings() {
+            self.follow_world(world, collision);
+        }
+        let Some(p) = self.player.as_mut() else { return };
         let Some(cw) = collision.collision_world() else { return };
         let (charms, lives) = world.shared.vitals;
         p.vitals.charms = charms.clamp(0, 2) as u8;
@@ -347,7 +594,19 @@ impl PlayerSystem for SlyPlayer {
         // Damage dealt to the player since last frame.
         let damage = world.take_damage_events();
         let mut keep = Vec::new();
+        // Sly 1: a script that locks the player in place (131) or takes his contacts away (139) has him in hand, for
+        // an arrival or a dialogue: nothing hurts him meanwhile (player-moves.md 7) and he stays where he was put.
+        let o = world.options(h).filter(|_| world.sly1_meanings());
+        let locked = o.is_some_and(|o| o.i16(opt::LOCK_MOVE) == Some(1));
+        // So does a cutscene or a jump guide that has the controls: an arrival cannot kill. [I]
+        let guided = world.sly1_meanings() && world.shared.player.hands_off.is_some();
+        let puppet = locked || guided || o.is_some_and(|o| o.bool_or(opt::NO_CONTACTS, false));
+        // What was raised while he was still held came from where he was held.
+        let puppet = core::mem::replace(&mut self.puppet, puppet) || puppet;
         for d in damage {
+            if puppet && (d.target.is_none() || d.target == Some(h)) {
+                continue;
+            }
             if d.target.is_none() || d.target == Some(h) {
                 let mut out = Default::default();
                 let r = p.damage(DamageKind::from_code(d.kind as i16), &mut out);
@@ -368,16 +627,40 @@ impl PlayerSystem for SlyPlayer {
         }
         world.shared.damage = keep;
 
-        let pin = player_input(input, world.shared.camera_yaw);
+        // A script that writes the player's position or rotation moves the controller with it.
+        if let Some(at) = world.shared.player.moved_to.take() {
+            p.position = at;
+            p.velocity = [0.0; 3];
+            // Whatever held it (a pipe, a rail, a perch it was jumping at) is no longer there.
+            if !matches!(p.state, crate::player::State::Hurt { .. } | crate::player::State::Dead { .. }) {
+                p.state = crate::player::State::Air { target: None };
+            }
+        }
+        p.position = crate::math::add(p.position, core::mem::take(&mut world.shared.player.carried));
+        if let Some(yaw) = world.shared.player.turned_to.take() {
+            p.yaw = yaw;
+        }
+        // The pad belongs to the dials, a confrontation or the machine the player drives while one of them has it.
+        let held = locked
+            || world.shared.player.controls_locked
+            || world.shared.player.hands_off.is_some()
+            || world.shared.driving.is_some();
+        let idle = FrameInput::default();
+        let pin = player_input(if held { &idle } else { input }, world.shared.camera_yaw);
         let pw = PlayerWorld {
             cw,
-            filter: QueryFilter::default(),
+            filter: QueryFilter { player: true, ..QueryFilter::default() },
             features: &self.features,
             ledges: &self.ledges,
             in_shadow: false,
             in_cover: false,
         };
+        let place = (p.position, p.yaw);
         let out = p.update(step.game_dt, &pin, &pw);
+        if locked {
+            (p.position, p.yaw) = place;
+            p.velocity = [0.0; 3];
+        }
         events.extend(out.events.iter().copied());
 
         // Place the object and animate.
@@ -406,6 +689,7 @@ impl PlayerSystem for SlyPlayer {
         let s = &mut world.shared.player;
         s.hiding = hiding;
         s.airborne = p.airborne();
+        s.dead = matches!(p.state, crate::player::State::Dead { .. });
         s.velocity = p.velocity;
         s.base = Some(p.position);
         s.invulnerable = p.flash > 0.0;
@@ -413,6 +697,20 @@ impl PlayerSystem for SlyPlayer {
         let yaw = p.yaw;
         let pos = p.position;
         let vel = p.velocity;
+        let smashing = p.state == crate::player::State::Smash;
+        self.report_contacts(world, h, collision);
+        if world.sly1_meanings() {
+            self.mount(world, collision);
+        }
+        // Sly 1: a smash's effect object is out from its start, so it also hits what the player falls past
+        // (player-moves.md 6), each once.
+        if world.sly1_meanings() && smashing {
+            let mut told = core::mem::take(&mut self.smashed);
+            Self::attack_shape_hits(world, h, AttackKind::Smash, pos, yaw, collision, &mut told);
+            self.smashed = told;
+        } else if !events.iter().any(|e| matches!(e, PlayerEvent::SmashLanded { .. })) {
+            self.smashed.clear();
+        }
         for e in &events {
             match *e {
                 PlayerEvent::Attack(k @ (AttackKind::SweepMoving | AttackKind::SweepStanding | AttackKind::Rush)) => {
@@ -421,10 +719,11 @@ impl PlayerSystem for SlyPlayer {
                     if let Some(p) = self.player.as_mut() {
                         p.yaw = yaw;
                     }
-                    Self::attack_shape_hits(world, h, k, pos, yaw, collision);
+                    Self::attack_shape_hits(world, h, k, pos, yaw, collision, &mut Vec::new());
                 }
                 PlayerEvent::SmashLanded { position, .. } => {
-                    Self::attack_shape_hits(world, h, AttackKind::Smash, position, yaw, collision)
+                    let mut told = core::mem::take(&mut self.smashed);
+                    Self::attack_shape_hits(world, h, AttackKind::Smash, position, yaw, collision, &mut told);
                 }
                 PlayerEvent::DiveLanded { position, affect_radius, .. } => {
                     Self::attack(world, h, position, affect_radius, AttackKind::Dive as u32, collision)

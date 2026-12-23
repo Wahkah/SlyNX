@@ -128,6 +128,24 @@ A clip is class **130**. Starting it gives a **running clip** (a playback), clas
   options 116 (a value plus a slope times d) and 117 (its limits).
 - The pose is applied at once, not on the next frame. On a playback that has already ended the call does nothing.
 
+## 4b. Which way a rig faces [D]
+
+**Every character rig faces its own +X axis, with +Y to its left and +Z up.** The clips show it: a character's root
+is transform 1, and its walking and running clips move the root along +X. Backward clips go along −X, and side steps
+along +Y and −Y.
+
+| Rig | Forward | Back | Side steps |
+|---|---|---|---|
+| Sly (`jt`) | 308: +340 in 0.667 s | 179: −500 in 0.5 s | 312, 313: ±500 in 0.333 s |
+| Carmelita | 8842: +440 in 0.5 s | 8840: −300 in 0.5 s | 8836, 8838: ±300 in 0.5 s |
+| the first boss (`v_lion_boss`) | 8938: +700 in 0.5 s | 8940: −500 in 0.5 s | 8942, 8944: ±450 in 0.5 s |
+| `doberman_guard`, Murray | +X in every walk and run read | | |
+
+- This holds for a rig moved by clips or by a state machine's clips. Its heading is the angle of its world matrix's
+  +X axis (atan2 of y and x).
+- A body without a root (a prop, a boat part) has no facing of its own. The game takes the +X axis there too where it
+  needs one, for example for ships and the raft ([vehicles-and-minigames.md](vehicles-and-minigames.md)) [X].
+
 ## 5. Counts
 
 42,891 clips (174 at top level), 2,846 state machines, 6,411 command scripts. [D] Vector track kinds: 3 (681k),

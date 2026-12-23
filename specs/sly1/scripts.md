@@ -21,8 +21,8 @@ sources:
     used_for: >-
       evaluation rules of each special form, the meaning and argument order of each built-in operation, the event
       numbers and their arguments, state-machine routing; the reference's built-in operations are partly
-      reconstructed, so edge cases are marked "to confirm"
-date: 2026-11-14
+      reconstructed, so edge cases are marked "to confirm"; rwm, jsg and actseg for sections 12 and 13
+date: 2026-12-23
 ---
 
 # World scripts and state machines
@@ -470,7 +470,82 @@ These answer the questions raised while implementing this spec. [D] disc, [X] ex
     or the empty list, section 7), the empty list, a number or an object. It is a no-op apart from the error value
     it returns, which (item 7) behaves like any other value.
 
-## 12. Open questions
+## 12. Methods asked for by number
+
+Script numbers and stream numbers are different lists; an answer needs both.
+
+- **Stream 199 and 200 are methods of a running clip** (class 146), script numbers 370 and 371 [X] [R]:
+  - 199 (one argument, force): puts every object the clip drives exactly where the clip says at its current time,
+    with the clip's velocity. With force off, only the channels that are driven by velocity.
+  - 200 (two arguments: OID, mode): lets go of one object. The clip stops driving the object with that OID and runs
+    on for the others. The disc's scripts use it when a hand lets go of something it carries.
+  - **Script** numbers 199 and 200 are something else, on every object: the reactions to the cane's rush and smash
+    (stream 112 and 113).
+- **Stream 662, 663; script 715, 716** on guards: guards.md 8.4. Script 716 is "force a state". Stream **716**, on
+  bombs and missiles (script 766), is a flag: it goes off or damages on touch. [R]
+- **1783 is not an option**: it is the OID of the boss's launcher in world 38. Script numbers from 1173 up are custom
+  properties, whose meaning is each world's own. [D]
+- **Launchers** (class 140), script number → meaning [R] [X for the numbers]; stream number = script − 35 for 949
+  to 963:
+
+  | Script | Meaning |
+  |---:|---|
+  | 942, 943 | methods: add ammunition; use ammunition shared with others |
+  | 944, 945 | which ammunition store is used: by kind, by index |
+  | 946, 947, 948 | methods: enable, disable, resize the store |
+  | **949** | method, no argument: forget the loaded projectile and load the next free one from the current store; nothing is loaded if none is free (all in flight) or the store is disabled |
+  | **950** | method, argument "aim", result bool: fire (loading first if nothing is loaded). With true the aim settings below are used; with false the projectile only gets the fire settings. False comes back when nothing could be loaded or no aim exists |
+  | **951** | read only: the loaded projectile, or the null object. Scripts set options on it between 949 and 950 |
+  | **952** | method: forget the fire settings 954 to 962 |
+  | **953** | OID of the object to fire from (stream records set it) |
+  | **954, 955, 956** | fire from this object, this point, this transform marker |
+  | 957, 958 | fire position, orientation |
+  | 959, 960, 961 | speed vector, spin, random range of spin |
+  | 962 | lifetime in seconds, a range (default 5); sets when the projectile explodes |
+  | 963 | method: forget the target settings |
+  | 964, 678, 965, 869 | the target: by OID, object, transform marker, position |
+  | 966 | aim kind: 0 where the target is, 1 where it will be, 2 homing (the projectile keeps the target) |
+  | 967, 968, 969 | lead time as a quadratic of the distance (967 and 968), its limits (969) |
+  | 970, 971 | distance as a quadratic, its limits (default 0 to 20000) |
+  | 972, 973 | method: forget the aim limits; which limits hold (1 tilt, 2 pan, 4 speed) |
+  | 975 | transform marker the limits are measured from |
+
+  A shot raises event 13 on the launcher, with the projectile.
+
+## 13. Jump guides (class 143)
+
+A guide is a list of up to 128 steps that plays the player character. A script starts it with method 298 (argument:
+the player), and stops it early with 314. Its steps are in the record, in order, and scripts can add more. [R] [D]
+
+| Stream option | Arguments | Step | Ends when |
+|---:|---|---|---|
+| 1118 | OID | context: later OIDs are looked up below or near this object | at once |
+| 1119 | OID | cut: a warp is triggered; any other object: the player is put there at rest, in the falling state, facing as it does | at once |
+| 1120 | OID (−1 none) | camera base fixed at this object, 125 units up | at once |
+| 1121 | number | label: script event 24 with the number | at once |
+| 1122 | OID (−1 none) | tunnel camera forced in (added to the world for the time if absent) | at once |
+| 1123 | OID or −1, seconds | pause: the player stands still, facing as the object does if one is given | the time has passed |
+| 1124 | OID or −1, kind, landing, async | jump. Kind 0 fall, 1 jump, 2 jump with a boost at the top; landing 0 normal, 1 heavy, −1 the usual choice | he is no longer in the jump state |
+| 1125 | OID, speed 0 to 1, async | run straight at the object (along a rail if on one) with that stick deflection | within 25 units, horizontally |
+| 1126 | OID, speed, async | climb along the pipe, always at full stick | within 15 units along the pipe |
+| 1127 | OID, attack, async | attack: 2 sweep, 4 smash, else rush | the attack is over |
+| 1128 | clip OID, async | play a clip | the clip has stopped |
+| 1129 | rate | game clock rate | at once |
+| 1131 | — | come out of hiding | he stands |
+| 1130 | bool | not a step: hands-off for the whole guide (default on) | |
+
+- An **async** step does not hold up the next one; its stick input goes on until it ends or another step gives input.
+- **A guided jump is aimed**: the horizontal speed is chosen so that he comes down on the target when the jump's
+  own rise and fall take him to its height, with the speed of a moving target allowed for. If the target cannot be
+  reached he does not jump, and the guide goes on. For a pipe, rail, hook, perch or ledge the catching move starts
+  0.2 s into the fall, or 0.5 s after the boost.
+- Steps with no stick input leave the stick at rest; a hidden player has Circle held for him.
+- **Start**: script event 23, then hands-off on. **End** (list finished, or stopped): tunnel camera, camera base and
+  clip released, clock rate back to 1, event 25, then hands-off off. [X 0x17CE80 to 0x17CF1C] Event 25 comes while
+  hands-off is still on, so a dialogue started there leaves no gap.
+- Whether the player can be hurt during a guide: [player-moves.md](player-moves.md) 7.
+
+## 14. Open questions
 
 1. The exact numeric behaviour of a few operations (integer vs float results of 1 to 3 with mixed arguments, the
    fit of 85, the tilt of 82) comes from a partly reconstructed reference and should be confirmed by observation.

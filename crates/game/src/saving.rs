@@ -88,6 +88,7 @@ pub fn restore(state: &SlotState) -> Progress {
     p.charms = i32::from(state.charms);
     p.coins = i32::from(state.coins);
     p.rewards = state.reward_mask;
+    p.movies = state.unlocked_movies;
     if state.milestones & 1 != 0 {
         p.flags |= engine::game::progress::game_flag::FIRST_BOTTLE;
     }
@@ -102,7 +103,8 @@ pub fn restore(state: &SlotState) -> Progress {
             p.episodes |= 1 << e;
         }
         for (l, rec) in ep.levels.iter().enumerate() {
-            if rec.flags == 0 && rec.bottles == 0 && rec.checkpoints == 0 {
+            let kept = rec.script_values.iter().any(|&v| v != (0, 0));
+            if rec.flags == 0 && rec.bottles == 0 && rec.checkpoints == 0 && !kept {
                 continue;
             }
             let lr = p.level(world_id(e as u8, l as u8));
@@ -114,6 +116,10 @@ pub fn restore(state: &SlotState) -> Progress {
             }
             lr.difficulty.level = rec.difficulty;
             lr.difficulty.raw = rec.difficulty_raw;
+            // An unused pair is (0, 0), which reads the same as a kept zero.
+            for &(key, value) in rec.script_values.iter().filter(|&&v| v != (0, 0)) {
+                p.script_values.insert((world_id(e as u8, l as u8), key), value);
+            }
         }
     }
     p
@@ -303,6 +309,9 @@ impl Saves {
                     s.state.collect_bottle(e, l, i, total);
                 }
             }
+            if rec.checkpoints == 0 && have.checkpoints != 0 {
+                s.state.level_mut(e, l).checkpoints = 0; // cleared by a game over
+            }
             let reached = rec.checkpoints & !have.checkpoints;
             for i in (0..8).filter(|i| reached & (1 << i) != 0) {
                 s.state.reach_checkpoint(e, l, i);
@@ -311,6 +320,18 @@ impl Saves {
             lm.difficulty = rec.difficulty.level.clamp(0.0, 1.0);
             lm.difficulty_raw = rec.difficulty.raw.clamp(0.0, 1.0);
         }
+        for (&(id, key), &value) in &progress.script_values {
+            let Some((e, l)) = episode_level(id) else { continue };
+            let pairs = &mut s.state.level_mut(e, l).script_values;
+            let at = pairs
+                .iter()
+                .position(|p| p.0 == key && *p != (0, 0))
+                .or_else(|| pairs.iter().position(|p| *p == (0, 0)));
+            if let Some(i) = at {
+                pairs[i] = (key, value);
+            }
+        }
+        s.state.unlocked_movies |= progress.movies;
         s.state.lives = progress.lives.clamp(-1, 99) as i8;
         s.state.charms = progress.charms.clamp(0, 2) as u8;
         s.state.coins = progress.coins.clamp(0, 99) as u8;

@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 use crate::collision::world::{CollisionWorld, QueryFilter};
 use crate::collision::{Ledge, TriMesh};
-use crate::math::{Vec3, add, cos, length, mat_mul_vec, normalize, scale, sin, sqrt};
+use crate::math::{Affine, Vec3, add, cos, length, mat_mul_vec, normalize, scale, sin, sqrt};
 
 /// One button: held this frame, and pressed this frame (went down).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -132,14 +132,19 @@ pub fn world_ledges(cw: &CollisionWorld) -> Vec<Ledge> {
     for b in cw.bodies().iter().filter(|b| b.enabled) {
         let mesh: &TriMesh = &cw.shapes[b.shape.0 as usize].main;
         for l in mesh.ledges() {
-            out.push(Ledge {
-                ends: [b.transform.transform_point(l.ends[0]), b.transform.transform_point(l.ends[1])],
-                outward: normalize(mat_mul_vec(&b.transform.cols, l.outward)),
-                ..l
-            });
+            out.push(place_ledge(&l, &b.transform));
         }
     }
     out
+}
+
+/// A ledge of a body at `at`, in world space.
+pub fn place_ledge(l: &Ledge, at: &Affine) -> Ledge {
+    Ledge {
+        ends: [at.transform_point(l.ends[0]), at.transform_point(l.ends[1])],
+        outward: normalize(mat_mul_vec(&at.cols, l.outward)),
+        ..*l
+    }
 }
 
 /// The point of segment `a b` closest to `p`, and its parameter in [0, 1].

@@ -199,7 +199,9 @@ impl ClassBehavior for Barrier {
                     let w = cx.world.options(cx.me)?.i16(opt::BARRIER_WARP)?;
                     cx.world.position(cx.world.find_nearest(w, Some(cx.me))?)
                 });
-            if let Some(t) = target {
+            if let Some(t) = target.filter(|_| cx.world.player == Some(h)) {
+                cx.world.shared.player.moved_to = Some(t);
+            } else if let Some(t) = target {
                 cx.world.set_world_transform_position(h, t);
                 cx.world.physics.push(PhysicsCommand::Dynamic {
                     object: h,
@@ -263,6 +265,11 @@ impl ClassBehavior for Conveyor {
                 && let Some(p) = cx.world.position(h)
             {
                 let v = Conveyor::carry(cx.world, cx.me, self.speed, [0.0, 0.0, 1.0]);
+                if cx.world.player == Some(h) {
+                    let c = &mut cx.world.shared.player.carried;
+                    *c = crate::math::madd(*c, v, cx.dt);
+                    continue;
+                }
                 cx.world.set_world_transform_position(h, crate::math::madd(p, v, cx.dt));
             }
         }

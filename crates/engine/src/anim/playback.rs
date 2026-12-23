@@ -424,7 +424,9 @@ pub fn apply_segment(seg: &Segment, binding: &Binding, t: f32, target: &mut impl
 /// root-motion channel's position curve times the speed, in the character's facing frame (animation.md 4.2). The
 /// caller turns it into world space. `None` when the segment has no root-motion channel.
 pub fn root_motion_velocity(seg: &Segment, t: f32, speed: f32) -> Option<Vec3> {
-    let c = seg.root_motion()?;
+    // A segment without the flag moves its character by the channel of its own root (Sly 1's flashlight guards).
+    let own = || seg.channels.iter().find(|c| c.target == seg.root && c.position.is_some());
+    let c = seg.root_motion().or_else(own)?;
     let s = sample_vector(c.position.as_ref()?, t)?;
     Some(scale(s.rate, speed))
 }

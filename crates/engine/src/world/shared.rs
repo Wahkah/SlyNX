@@ -55,6 +55,16 @@ pub struct PlayerState {
     pub base: Option<[f32; 3]>,
     /// The game has taken control away (a cutscene, a confrontation dialogue).
     pub controls_locked: bool,
+    /// Sly 1: a cutscene segment has the player's controls (animation events 14 and 15): its playback.
+    pub hands_off: Option<u32>,
+    /// Sly 1: a script wrote the player's position: the controller goes there before its next step.
+    pub moved_to: Option<[f32; 3]>,
+    /// Dead, until the respawn.
+    pub dead: bool,
+    /// Sly 1: how far conveyors carried the player since its last step.
+    pub carried: [f32; 3],
+    /// Sly 1: a script wrote the player's rotation: the heading to take.
+    pub turned_to: Option<f32>,
     /// Held by an enemy (never outside a leash).
     pub grabbed: bool,
     /// Velocity, for search directions.
@@ -416,6 +426,18 @@ pub struct Shared {
     pub camera_binocucom: Option<(Handle, bool)>,
     /// Camera hook: a timed move to run (camera.md 2); the camera starts it when this changes to a new move.
     pub camera_move: Option<crate::camera::views::TimedMove>,
+    /// Sly 1: the playbacks the scripts can hold, by number (`game::script_host::sly1`).
+    pub playbacks: alloc::collections::BTreeMap<u32, crate::game::script_host::sly1::PlaybackInfo>,
+    /// The next playback's number.
+    pub next_playback: u32,
+    /// Sly 1: objects fading out of the world, with the seconds left.
+    pub fade_outs: Vec<(Handle, f32)>,
+    /// A wipe waiting for the player's button (animation event 26).
+    pub wipe_on_button: Option<super::Request>,
+    /// Sly 1: what the scripts and the hub read of the progress, and the boss fight (`game::story`).
+    pub story: crate::game::story::Story,
+    /// Sly 1: where Muggshot walks between the phases of his fight (his scripts set it).
+    pub boss_goal: Option<Handle>,
     /// Sly 3 hook: launches by bouncers for the game to apply (`behavior::sly3::devices`).
     pub launches: Vec<crate::behavior::sly3::devices::Launch>,
 }
@@ -510,6 +532,12 @@ impl Default for Shared {
             player_events: Vec::new(),
             camera_yaw: 0.0,
             camera_placement: None,
+            playbacks: Default::default(),
+            next_playback: 0,
+            fade_outs: Vec::new(),
+            wipe_on_button: None,
+            story: crate::game::story::Story::default(),
+            boss_goal: None,
             launches: Vec::new(),           // Sly 3 hook
             camera_follow: None,            // camera hook
             camera_pair: None,              // camera hook

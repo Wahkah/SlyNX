@@ -281,7 +281,10 @@ impl AnimationSystem for InstantAnimation {
                 self.finished.push((owner, tag))
             }
             AnimCommand::Stop { owner, tag } => self.finished.retain(|&f| f != (owner, tag)),
-            AnimCommand::Finish { .. } => {}
+            AnimCommand::Finish { .. }
+            | AnimCommand::Seek { .. }
+            | AnimCommand::StopPlayback(_)
+            | AnimCommand::PlayOn { .. } => {}
         }
     }
 

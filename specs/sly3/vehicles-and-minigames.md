@@ -441,7 +441,10 @@ Control, by the machine's mode word (+0x3B0) [X]:
 - **Modes 2 and 3, computer driving.** The machine finds the nearest point of its curve (+0x3B8), looks ahead by
   +0x3C0 along it, and steers toward that point by the angle atan2 of its local offset (mirrored in mode 2), wrapped
   to ±π and limited to ± the steering limit.
-- **Mode 0** sets steering and target speed to 0.
+- **Mode 0** sets steering and target speed to 0, so the machine brakes. The physics runs as in every other mode
+  (7.1.1). It is also the mode after loading: the truck's set-up (`0x00279F00`) enters mode 0 itself. Changing the
+  mode (`0x0027C860`) starts or stops the engine sounds, notes the time and, for modes 2 and 3, finds the nearest
+  curve point. It changes no gravity, velocity or constraint.
 - The resulting steering angle is written to the wheel parts; the four wheel objects are options 1618 to 1621
   (truck) and 1810 to 1813 (cars), class 45 [D].
 - The cars' engine sound falls off from 150 to 1,000 units (`0x00204E00`) [X]. Option 35 gives the gravity (truck
@@ -485,6 +488,30 @@ routine, which was not compared line by line.
   split]. Option 1632 is the mode, 1633 the curve and 1634 the look-ahead of computer driving. Option 1636 presets
   the target speed.
 - The truck's heat, tyres and flip belong to its script, not to the class: [missions.md](missions.md) 9.5.
+
+**The truck before script 2708 starts it (world 9, truck 120533).** Nothing was found that holds it still:
+
+- **Its physics runs.** The force routine never reads the mode: gravity, wheels, grip and the brake all work in mode
+  0. The per-frame routine also wakes the truck every frame. [X]
+- **It isn't fixed.** The record leaves both constraints (options 33 and 34) at 0, free, and its gravity is (0, 0,
+  −4500). Command `0x22` clears its velocity and spin and changes nothing else ([scripts.md](scripts.md) 7.3), so
+  hook 120592 has no constraint to free. It only lowers the gravity to −2000 for the jump. [D] [X]
+- **No ledge solid.** Under the marker and under all four wheels the only surface near the truck is the level object
+  (OID 1). [D]
+- **The marker places the body transform, not the root.** The truck's trailing references are (1, 2, 2)
+  ([transforms.md](transforms.md) 1). Transform 2 is **600.54 above the root** (−558.79 + 1159.33), and the wheels are
+  309 below transform 2. The root lies near the ground (18 above it where the truck is loaded). So with `0x22` the root
+  must end up 600.54 **below** the marker, or the truck starts 600 too high. [D] [X]
+- **The pose at marker 120590.** Only the marker's heading is used (−28.4°). Its 15° of nose-up pitch, which
+  follows the ramp, is dropped [X]. The ramp's surface is at about 3050 and 3070 under the front wheels, and their
+  hubs are at about 3070. So the front wheels start about 320 deep, far beyond their travel. The rear wheels are past
+  the ramp's lower edge, with the cliff face 1,450 to 1,600 below them. [D]
+- **When it starts.** Both `0x22` commands run in the same frame. The first camera key lasts 7 s and the second waits
+  for it, but the script goes on as soon as the second one *starts*. So hook 120592 comes **7.0 s** after the
+  placing, not after a further 2.3 s ([scripts.md](scripts.md) 7.3, `0x45`). [X] [D]
+- **Open:** what the truck does in those 7 s in the original. A wheel's push grows with its depth without a limit
+  (only u stops at 1), so this pose is pushed up hard, and it has no support behind. The code gives no reason for it to
+  stay. Until it has been watched in the original, keeping the truck at the marker until 120592 is a stand-in [I].
 ### 7.2 Biplanes (82)
 
 Set-up `0x00141058` writes these defaults (angles in radians: exactly 15°, 30°, 65° and 70°) [X]; the flight model

@@ -180,8 +180,14 @@ Sly 3's water options are new numbers (925 is Sly 2's 877 [R]); 929 lists curren
   - If a jump there takes 1.25 s or less, he jumps. Otherwise he is put there.
   - The entry used is taken off the list.
   - **With an empty list** he is hit again: the same kind, amount 10, until he is beaten.
-- Whether the game also has a lowest height for the world was not found. Command `0x69` puts the player back at the
-  nearest mission waypoint (scripts.md 7.3) [I].
+- **Falling out of the level** works the same way, through **deadly ground**: contact parts of kind **`0x4000`**, amount
+  10, on the ground body itself (object 1 of o_quarry, o_cave_a, o_cave_b, o_cave_murray, c_ext, c_flashback, m_vault
+  and m_gauntlet) [D], or a water object under the level. In v_canal that is water object 30387 at z = −1000 [D].
+  He loses 10 health and returns to a safe place.
+- **No lowest height was found** in the character's code. A search of the code for large negative constants gave no
+  such test, but not every constant was followed. A port that loses the player below a level without water or
+  deadly ground needs its own limit [I]. Command `0x69` puts the player back at the nearest mission waypoint
+  (scripts.md 7.3) [I].
 
 ## 5. Use points (class 33)
 
@@ -532,6 +538,18 @@ types [X]. The correspondence to Sly 2's trigger-volume options 432 to 443 (Sly 
 | 489 | method, 2 arguments | 108 | (task, state), e.g. (4644, 4) | 440 | task-state requests on enter |
 | 490 | method, 3 arguments | 82 | (script, alarm, alarm), e.g. (2213, 139505, −1), (2434, 50523, 50523) | — | **alarms on enter / leave** [X]: stored as triples (count +0x1FC, 12-byte entries from +0x200; `0x00106760` → `0x0015C688`). The enter / leave routine `0x0015BFF8` finds the script (class 135): on enter it adds the first alarm to the script's alarm set (`0x002261A0`, at most 16, no duplicates) unless −1; on leave, a second alarm equal to the first is removed (`0x002261F0`), so the alarm is held only while inside, and any other value except −1 is added. On enter the same routine then starts 491's script and applies the 489 pairs |
 | 491 | command script (class 135) at +0x70 | 37 | script IDs | 441 | script started on enter |
+
+**A trigger removed while occupied** [X]. When it leaves the world (`0x0015CD50`), its state is set back to "empty"
+(`0x0015BEF8`), and that runs the ordinary leave steps (`0x0015BF90`): **script event 6**, **task event 30** with the
+trigger as the object (`0x001C86B8`), then the leave alarms of 490 and the leave goals of 488. With 478 set, event 9 with
+an empty set comes first.
+
+- It happens only if the trigger was occupied, once, and at once, inside the removal.
+- The object is already marked as out of the world when the events are raised.
+- Who was inside does not matter. An object that is itself removed no longer counts as inside, so the trigger's next
+  test finds it gone and leaves in the ordinary way (`0x0015D2F0`).
+- When a pool copy is taken into use, its triggers start again from "empty" (`0x0015D2A8`), also with a leave if they
+  were occupied.
 
 Behaviour: Sly 2 section 5 [R]. Hiding spots (25), class 37 and the hooks (38): layouts in
 [classes/paths-and-volumes.md](classes/paths-and-volumes.md); behaviour Sly 2 sections 4 and 5 [R]. Thrown objects

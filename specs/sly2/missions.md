@@ -85,8 +85,11 @@ sources:
   - kind: reference-project
     what: SafeHouse @ c70803ce, Sly2-Release/task.cpp, trigger.cpp, scpt.cpp
     used_for: section 4.4, what options 1271 and 1272 do, when volumes and crawl spaces raise events [R]
+  - kind: disc
+    what: "row 10: the package table, the four creature placements and the job module of the boardroom fight (2026-12-23)"
+    used_for: the limit of 4 (section 4.4) [D]
 reviewed_by: pending
-date: 2026-12-22
+date: 2026-12-23
 ---
 
 # Sly 2 jobs and tasks
@@ -946,6 +949,14 @@ becomes current. 2028 runs the whole fight:
 2. Once he is there, the job's property 1826 begins the fight: Sly, Murray and Bentley get full health, **Murray
    becomes the player**, Bentley's health bar (screen 2031) appears and creatures start to come. Every 2 s, if fewer
    than **4** are alive, one more is made, from the two placements of the current pair in turn. They go for Murray, Bentley and Sly.
+   - **The 4 is the script's own count, not a pool size** (added 2026-12-23). It adds 1 for each creature made, and takes 1
+     away on task event 23 or 24 (a knock-out or death) about a creature that came from one of these four placements.
+   - The pools are large enough: `npc_swarmer_goat` has 4 copies and `npc_swarmer_monkey` 6 in this row. All four
+     placements are fixed (option 1178), so one placement can have several creatures out at once. The first pair
+     names 106722 twice and needs that.
+   - A creature is made with script ID 1019. If no copy is free, nothing is counted and the turn stays with the same
+     placement; the script tries again 2 s later. That can happen while a beaten goat is still in the world.
+   - What goats throw is `bomb_throw_ammo`, with 4 copies for all goats together. It has no part in the limit.
 3. Six pairs of placements follow one another. 106722 and 106724 are `npc_swarmer_goat`; 106723 and
    106725 are `npc_swarmer_monkey`: (106722, 106722), (106722, 106723), (106724, 106723), (106724, 106725),
    (106723, 106725), (106725, 106725). Each stage takes about 20 s with Sly beside Murray, a line, then 3 s with Sly

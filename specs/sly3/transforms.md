@@ -10,6 +10,9 @@ sources:
   - kind: reference-project
     what: earlier research (Games/Sly3-RE-notes.md, tools/sly3_geom.py, 2026-11); SafeHouse @ c70803ce, Sly3-Release transform loader and skin binding
     used_for: the composition rule, the placement order and the skin binding; marked [R]
+  - kind: executable
+    what: SCUS_974.64 (hash as in disc.md), transform loader 0x0028C338, position and rotation setters 0x0023D0E8, 0x0023D338
+    used_for: the meaning of the three trailing references [X]
 reviewed_by: pending
 date: 2026-11-14
 ---
@@ -26,6 +29,12 @@ layout, R for the rules] Tags as in [disc.md](disc.md).
 Field for field as Sly 2 section 2 (count, transforms, two-bone chains, mirror pairs, follower chains, three
 references); one transform as Sly 2's (parent, kind, ID, flags, the flagged fields, then the local matrix, or an
 `s16` mirrored-transform reference for kinds 8 and 14). [D]
+
+**The three trailing references** name the solid's **position**, **rotation** and **body** transforms, in this order
+(loader `0x0028C338`, object fields +0x48, +0x4C and +0x50) [X]. An object's world position and rotation, as scripts and
+physics read them, are those of the body transform. Setting the position moves the position transform so that the
+*body* transform lands on the wanted point (`0x0023D0E8`); setting the rotation turns the rotation transform
+(`0x0023D338`) [X]. The body transform can lie far from the root: 600.54 above it on the truck of world 9 [D].
 
 Values on the disc [D]:
 

@@ -203,10 +203,10 @@ The Grapple-Cam (class 86) carries 17 parts of its own (1864 to 1880) and 18 ani
 ## 5. Open questions
 
 1. The +40 to +56 fields.
-2. The Grapple-Cam's parts and controls; the disguises' effect on guard sight; Rocket Boots' speed factor; Be The
-   Ball's speed and Square boost; the Fishing Pole's reach and whether it needs the button held; the Treasure Map's
-   trail rules. None is in the item record, and the reference does not implement Sly 3's versions; each needs its
-   action code in the executable or observation.
+2. The Grapple-Cam's parts and controls; Rocket Boots' speed factor; Be The Ball's speed and Square boost; the
+   Fishing Pole's reach and whether it needs the button held; the Treasure Map's trail rules. None is in the item
+   record, and the reference does not implement Sly 3's versions; each needs its action code in the executable or
+   observation.
 3. Bentley's chair melee (Insanity Strike 12, Size Destabilizer 14): both are press items on a gadget slot (button
    use 2, power 10 and 5) [D]; how the chair hit is made (animation, reach, effect on the guard) is open.
 3. Every [R] rule needs checking in play.
@@ -306,11 +306,9 @@ The controller keeps a **phase** (+12, 0 to 6; jump table `0x003217C0`) and a **
 
 ### 6.6 Disguises (38 to 40) and guard sight
 
-- Putting a disguise on and off is the costume swap of 6.1 [X]. The routine that tests "a costume part is on"
-  (`0x00173428`: attachment +80 set and +100 clear) is used by all three characters' updates and by no guard code
-  [X], so guards do not test the disguise through it. **The effect on guard sight is still open**: no guard routine
-  reading Sly's costume was found. Candidates are the guards' sight test ([guards.md](guards.md)) checking an option
-  of the costume part, or scripts in the disguise hubs [I].
+- Putting a disguise on and off is the costume swap of 6.1 [X]. What it does to guards is in [guards.md](guards.md)
+  4f. Correction: an earlier version said that no guard code tests the costume. The guards do test it, through
+  `0x00156D48`.
 
 ### 6.7 Grapple-Cam (13)
 
@@ -322,8 +320,8 @@ The controller keeps a **phase** (+12, 0 to 6; jump table `0x003217C0`) and a **
 ### 6.8 Still open after this pass
 
 Rocket Boots' speed (6.2), the treasure trail's data rules (6.3), Be The Ball's rolling speed (6.4), the fishing
-pole's target rule and what it takes (6.5), the disguises' effect on guard sight (6.6) and the Grapple-Cam's controls
-(6.7). The routine addresses above are the starting points.
+pole's target rule and what it takes (6.5) and the Grapple-Cam's controls (6.7). The routine addresses above are
+the starting points.
 
 ### 6.9 Second pass (2026-11-18): Rocket Boots, disguises, Be The Ball [X]
 
@@ -358,11 +356,10 @@ Read from the machine code of SCUS_974.64 (hash as in the front matter); "Sly's 
 - **Items are blocked while a costume is on** [X]. Sly's "may this item start" routine `0x001AF308` checks the costume
   first (`0x00173428` on the attachment controller at +4360). While a costume is on, every item is refused except
   item 3 and the disguises 38–40, so the disguise button can still take the costume off.
-- **Guard sight: still not found.** 41 routines read Sly's attachment controller (+4360). Those outside the three
-  characters' own code (for example `0x00226BE0`, `0x00229438`, `0x0022B238`, `0x0018BB20`) only attach, detach or
-  re-place costume parts. None is part of a sight test [X], so the costume is not tested directly by the guards'
-  sight [I]. What remains possible: an option on the costume part that the guards read, or the scripts of the jobs
-  that use disguises.
+- **Guard sight:** settled in [guards.md](guards.md) 4f. An earlier search had missed the test: 41 routines read
+  Sly's attachment controller (+4360). Those outside the three characters' own code (for example `0x00226BE0`,
+  `0x00229438`, `0x0022B238`, `0x0018BB20`) only attach, detach or re-place costume parts, and `0x00156D48` is the
+  one that guards use [X].
 
 **Be The Ball (17): correction to 6.4.**
 

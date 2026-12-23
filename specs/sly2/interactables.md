@@ -31,8 +31,11 @@ sources:
   - kind: disc
     what: SCUS-97316 row 4 (`1_nightclub/03_0x03e`) walked 2026-11-26 (2,965 bodies, 0 failures); crawl space 124027, volume 133043 and their modules in `f_nightclub_disco_rig`
     used_for: section 9's class-27 example [D]
+  - kind: reference-project
+    what: SafeHouse @ c70803ce, Sly2-Release/projectile.cpp (2026-12-23)
+    used_for: when a flight ends (section 8) [R]
 reviewed_by: pending
-date: 2026-11-28
+date: 2026-12-23
 ---
 
 # Sly 2 interactables
@@ -362,6 +365,19 @@ radius for the playable characters) gets a contact message with the filter and t
 away from the impact (500 at `0x002BC9E0`, [D]); the owner's explosion plays; the fixed noise 709 sounds at the impact
 unless option 396 is 0; the object leaves the world and raises script event 5. A hit by another thrown object ends a
 flight 0.25 s later.
+
+**When a flight ends** (classes 79 to 82; added 2026-12-23) [R; X for the field of 392]. A leased or placed projectile has
+**no lifetime of its own**. It ends at the first of these:
+
+- a contact, when its flight kind (385) is 0. Kind 1 sticks instead and is not ended by contacts;
+- an accepted hit on it: at once, or 0.25 s later if the hitter is a thrown object;
+- the time a script sets with script ID **492** (seconds from now; it can only bring the end forward);
+- script ID **390**: at once;
+- its speed falling below option **392** (default 0, so normally never).
+
+A shot that misses everything therefore flies on for as long as it updates, and its copy stays out of the pool, unless
+its script used 492. Leaving the world is what makes the copy free again ([classes/placement.md](classes/placement.md) 2.1).
+Leasing it again clears the old end time.
 
 **Contact values and damage.** Sly 2 has no hazard-volume class: damage is the negative **contact value** that an
 object hands to whatever it hits or holds (thrown objects, option 395; water, option 876; guard attacks,

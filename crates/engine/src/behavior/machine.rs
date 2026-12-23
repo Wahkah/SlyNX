@@ -63,7 +63,7 @@ impl MachineHost for Host<'_> {
     }
 
     fn entered(&mut self, from: i16, to: i16) {
-        let me = Value::Object(Some(self.me.to_script()));
+        let me = Value::Object(Some(crate::game::script_host::sly1::run_object(self.me)));
         self.world.raise(
             self.me,
             script::event::STATE_ENTERED,
@@ -100,7 +100,11 @@ impl Machine {
 
     /// Starts the machine (event 17).
     pub fn start(&mut self, world: &mut World, me: Handle) {
-        world.raise(me, script::event::MACHINE_STARTED, vec![Value::Object(Some(me.to_script()))]);
+        world.raise(
+            me,
+            script::event::MACHINE_STARTED,
+            vec![Value::Object(Some(crate::game::script_host::sly1::run_object(me)))],
+        );
         self.with_host(world, me, |run, m, host| run.start(m, host));
     }
 

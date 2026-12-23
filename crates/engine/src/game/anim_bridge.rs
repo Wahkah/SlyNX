@@ -22,6 +22,12 @@ use crate::world::{AnimCommand, Request, World};
 /// Event types acted on here (animation.md 5.3).
 mod kind {
     pub const SOUND: i8 = 0;
+    pub const SHOW: i8 = 9;
+    pub const HIDE: i8 = 10;
+    pub const HANDS_OFF: i8 = 14;
+    pub const HANDS_ON: i8 = 15;
+    pub const START_SEGMENT: i8 = 28;
+    pub const RUMBLE: i8 = 37;
     pub const WIPE: i8 = 25;
     pub const WIPE_WAIT: i8 = 26;
     pub const DEFAULT_EXIT: i8 = 27;
@@ -46,6 +52,8 @@ struct Play {
     /// The segment object, for segments that are objects (script events 9 to 11 are raised on it).
     segment: Option<Handle>,
     root: Option<Handle>,
+    /// Its number among the playbacks scripts can hold.
+    number: u32,
 }
 
 /// Writes animated values into the world's local transforms.
@@ -104,6 +112,11 @@ impl AnimTarget for WorldTarget<'_> {
     fn set_pose_weight(&mut self, _node: u32, _pose: usize, _weight: f32) {}
 }
 
+/// Tag bit of a playback a script started (method 185), with its number below it.
+const PLAYBACK_TAG: u32 = 0x2000_0000;
+/// Tag bit of a playback another segment started (event 28), with the segment's slot below it.
+const START_TAG: u32 = 0x4000_0000;
+
 /// The segment player.
 #[derive(Default)]
 pub struct SegmentPlayer {
@@ -111,6 +124,8 @@ pub struct SegmentPlayer {
     lib: Vec<Segment>,
     lib_index: BTreeMap<usize, u32>,
     plays: Vec<Play>,
+    /// Sly 1: playbacks removed since their events were last carried out.
+    gone: Vec<Play>,
     events: Vec<crate::anim::playback::AnimatorEvent>,
     rotation: BTreeMap<u32, Mat3>,
     scale: BTreeMap<u32, Vec3>,
@@ -177,6 +192,7 @@ impl SegmentPlayer {
         offset: usize,
         owner: Handle,
         segment: Option<Handle>,
+        on: Option<(Option<Handle>, u32)>,
         tag: u32,
         speed: f32,
         time: Option<f32>,
@@ -187,7 +203,35 @@ impl SegmentPlayer {
             self.finished_now.push((owner, tag));
             return;
         };
-        let (root, binding) = Self::bind(world, &self.lib[seg as usize], segment.unwrap_or(owner));
+        let number = match on {
+            Some((_, n)) => n,
+            None => {
+                let n = world.shared.next_playback & 0x3_FFFF;
+                world.shared.next_playback = n + 1;
+                n
+            }
+        };
+        // A script names the object to play on; its record's root counts when that has the root's OID below it.
+        let (root, binding) = match on.and_then(|(r, _)| r) {
+            Some(r) => {
+                let seg = &self.lib[seg as usize];
+                let root = if seg.root > 0 { world.find_nearest(seg.root, Some(r)).or(Some(r)) } else { Some(r) };
+                let anchor = root.unwrap_or(r);
+                let b = Binding::resolve(seg, |oid| world.find_nearest(oid, Some(anchor)).map(|h| h.index()));
+                (Some(r), b)
+            }
+            None => Self::bind(world, &self.lib[seg as usize], segment.unwrap_or(owner)),
+        };
+        // Sly 1: a guard's own channel is how its state animations move it, never where it stands (guards.md 6); the
+        // guard reads it as root motion.
+        let mut binding = binding;
+        if world.sly1_meanings() && world.class(owner).is_some_and(crate::behavior::guard::is_guard_class) {
+            for t in &mut binding.targets {
+                if *t == Some(owner.index()) {
+                    *t = None;
+                }
+            }
+        }
         let speed = if reverse { -speed.abs() } else { speed };
         let id = self.animator.play(&self.lib, seg, binding, speed, &mut self.events);
         self.plays_segment.insert(id.0, seg);
@@ -200,14 +244,18 @@ impl SegmentPlayer {
             }
         }
         if let Some(s) = segment {
-            world.raise(s, script::event::SEGMENT_APPLIED, alloc::vec![Value::Int(id.0 as i32)]);
+            let playback = super::script_host::sly1::playback_object(number);
+            world.raise(s, script::event::SEGMENT_APPLIED, alloc::vec![Value::Object(Some(playback))]);
         }
-        self.plays.push(Play { id, owner, tag, segment, root });
+        let info = super::script_host::sly1::PlaybackInfo { segment, root, time: time.unwrap_or(0.0), speed };
+        world.shared.playbacks.insert(number, info);
+        self.plays.push(Play { id, owner, tag, segment, root, number });
     }
 
     fn handle_events(&mut self, world: &mut World) {
         for e in core::mem::take(&mut self.events) {
-            let Some(play) = self.plays.iter().find(|p| p.id == e.playback) else { continue };
+            let playing = self.plays.iter().chain(&self.gone).find(|p| p.id == e.playback);
+            let Some(play) = playing else { continue };
             let Some(ev) = e.event.get(&self.lib[e.segment as usize]) else { continue };
             let anchor = play.root.unwrap_or(play.owner);
             match ev.kind {
@@ -217,19 +265,50 @@ impl SegmentPlayer {
                         world.raise(
                             s,
                             script::event::SEGMENT_MARKER,
-                            alloc::vec![Value::Int(e.playback.0 as i32), Value::Int(v)],
+                            alloc::vec![
+                                Value::Object(Some(super::script_host::sly1::playback_object(play.number))),
+                                Value::Int(v)
+                            ],
                         );
+                    }
+                }
+                kind::SHOW | kind::HIDE => {
+                    // The object joins or leaves the world. Stand-in [I]: at once, not faded over the event's time.
+                    if let Some(h) = ev.i16_at(0).and_then(|oid| world.find_nearest(oid, Some(anchor))) {
+                        world.set_in_world(h, ev.kind == kind::SHOW);
+                    }
+                }
+                kind::HANDS_OFF => world.shared.player.hands_off = Some(e.playback.0),
+                kind::HANDS_ON => world.shared.player.hands_off = None,
+                kind::START_SEGMENT => {
+                    // Segment OID, root OID (-1: its own), start time, speed.
+                    if let Some(segment) = ev.i16_at(0).and_then(|oid| world.find_nearest(oid, Some(anchor))) {
+                        let speed = ev.f32_at(8).filter(|&s| s != 0.0).unwrap_or(1.0);
+                        let time = ev.f32_at(4).unwrap_or(0.0).max(0.0);
+                        let tag = START_TAG | segment.index();
+                        world.anim.push(AnimCommand::Play { segment, owner: play.owner, time, speed, tag });
+                    }
+                }
+                kind::RUMBLE => {
+                    if let (Some(k), Some(_)) = (ev.i16_at(0), ev.i16_at(2)) {
+                        // The second value is a duration in frames; the strength goes with the kind.
+                        world.request(Request::Rumble { kind: i32::from(k), strength: 1.0 });
                     }
                 }
                 kind::DEFAULT_EXIT => world.request(Request::DefaultExit),
                 kind::WIPE | kind::WIPE_WAIT => {
-                    // animation.md 5.3: the wipe kind, the arrival warp's OID, then a 32-byte level name.
+                    // animation.md 5.3: the wipe kind, the arrival warp's OID, then the destination's 32-byte file
+                    // descriptor (disc.md 4.1), as in an exit's record. An empty descriptor means this world.
                     let wipe = ev.i16_at(0).unwrap_or(0).clamp(0, 3) as u8;
                     let warp = ev.i16_at(2).filter(|&w| w > 0);
-                    if let Some(raw) = ev.payload.get(4..36) {
-                        let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
-                        let name: alloc::string::String = raw[..end].iter().map(|&b| b as char).collect();
-                        world.request(Request::LoadWorldNamed { name, warp, wipe });
+                    if let Some(Ok(d)) = ev.payload.get(4..36).map(formats::disc::Descriptor::decode) {
+                        let identity = d.map_or(world.info.identity, |d| d.identity);
+                        let request = Request::LoadWorld { identity, warp, wipe };
+                        if ev.kind == kind::WIPE_WAIT {
+                            world.shared.wipe_on_button = Some(request);
+                        } else {
+                            world.request(request);
+                        }
                     }
                 }
                 kind::DARKEN_NOW => {
@@ -307,14 +386,30 @@ impl SegmentPlayer {
                 _ => {}
             }
         }
+        self.gone.clear();
     }
 
     fn remove(&mut self, world: &mut World, i: usize) {
         let p = self.plays.remove(i);
         self.animator.remove(&self.lib, p.id, &mut self.events);
+        self.removed(world, p);
+    }
+
+    /// What follows a playback's removal, whoever removed it.
+    fn removed(&mut self, world: &mut World, p: Play) {
+        world.shared.playbacks.remove(&p.number);
+        // A segment that took the player's hands off gives them back when it goes, if nothing did before.
+        if world.shared.player.hands_off == Some(p.id.0) {
+            world.shared.player.hands_off = None;
+        }
         if let Some(s) = p.segment {
             let root = p.root.map_or(Value::Object(None), |r| Value::Object(Some(r.to_script())));
             world.raise(s, script::event::SEGMENT_REMOVED, alloc::vec![root]);
+        }
+        // Its retract events still need it (animation.md 5.3). Sly 1 only: they were never carried out before, and
+        // the other games' routes stand on that.
+        if world.sly1_meanings() {
+            self.gone.push(p);
         }
     }
 }
@@ -331,12 +426,58 @@ impl SegmentPlayer {
                 }
                 let Some(rec) = world.record(segment) else { return };
                 let offset = world.level.record(rec).offset + 6;
-                self.start(world, offset, owner, Some(segment), tag, speed, (time >= 0.0).then_some(time), false);
+                self.start(world, offset, owner, Some(segment), None, tag, speed, (time >= 0.0).then_some(time), false);
             }
             AnimCommand::PlayOwned { owner, index, reverse, speed, tag } => {
                 match Self::owned_offset(world, owner, index) {
-                    Some(offset) => self.start(world, offset, owner, None, tag, speed, None, reverse),
+                    Some(offset) => {
+                        // Sly 1: a machine's scripted animation has an object (its events run the script).
+                        let segment = world.children(owner).find(|&h| {
+                            world.class(h) == Some(id::SEGMENT)
+                                && world.record(h).is_some_and(|r| world.level.record(r).offset + 6 == offset)
+                        });
+                        self.start(world, offset, owner, segment, None, tag, speed, None, reverse);
+                    }
                     None => self.finished_now.push((owner, tag)),
+                }
+            }
+            AnimCommand::PlayOn { segment, root, time, speed, playback } => {
+                let Some(rec) = world.record(segment) else { return };
+                let offset = world.level.record(rec).offset + 6;
+                let owner = root.unwrap_or(segment);
+                let tag = PLAYBACK_TAG | playback;
+                self.start(
+                    world,
+                    offset,
+                    owner,
+                    Some(segment),
+                    Some((root, playback)),
+                    tag,
+                    speed,
+                    (time > 0.0).then_some(time),
+                    false,
+                );
+            }
+            AnimCommand::Seek { playback, to, speed } => {
+                let Some(id) = self.plays.iter().find(|p| p.number == playback).map(|p| p.id) else { return };
+                if let Some(pb) = self.animator.get_mut(id) {
+                    if let Some((from, offset)) = to {
+                        let base = match from {
+                            0 => 0.0,
+                            1 => pb.time,
+                            _ => pb.duration(),
+                        };
+                        pb.seek(base + offset);
+                    }
+                    if let Some(s) = speed {
+                        pb.set_speed(s);
+                    }
+                }
+            }
+            AnimCommand::StopPlayback(playback) => {
+                if let Some(i) = self.plays.iter().position(|p| p.number == playback) {
+                    self.remove(world, i);
+                    self.handle_events(world);
                 }
             }
             AnimCommand::Stop { owner, tag } => {
@@ -392,17 +533,25 @@ impl AnimationSystem for SegmentPlayer {
         }
         let mut target = WorldTarget { world, rotation: &mut self.rotation, scale: &mut self.scale };
         self.animator.update(&self.lib, step.game_dt, step.real_dt, &mut target, &mut self.events);
-        // Playbacks the animator removed itself (event 8) are gone: report them.
-        let alive: Vec<bool> = self.plays.iter().map(|p| self.animator.get(p.id).is_some()).collect();
-        let mut k = 0;
-        self.plays.retain(|p| {
-            let keep = alive[k];
-            k += 1;
-            if !keep {
-                self.finished_now.push((p.owner, p.tag));
+        for p in &self.plays {
+            if let (Some(pb), Some(info)) = (self.animator.get(p.id), world.shared.playbacks.get_mut(&p.number)) {
+                info.time = pb.time;
+                info.speed = pb.speed();
             }
-            keep
-        });
+        }
+        // Playbacks the animator removed itself (event 8) are gone: report them.
+        let mut i = 0;
+        while i < self.plays.len() {
+            if self.animator.get(self.plays[i].id).is_some() {
+                i += 1;
+                continue;
+            }
+            let p = self.plays.remove(i);
+            self.finished_now.push((p.owner, p.tag));
+            if world.sly1_meanings() {
+                self.removed(world, p);
+            }
+        }
         self.handle_events(world);
     }
 

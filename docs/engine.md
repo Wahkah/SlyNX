@@ -3786,29 +3786,63 @@ collision and physics bodies, post-load) takes 0.2 to 33 ms, 75 ms for The Swamp
 `sly1-cpu` run of Paris (600 frames): update 0.069 ms, renderer build 0.049 ms, whole frame 0.15 ms mean, and a
 second run matches.
 
+### Sly 1 from start to finish
+
+`crates/game/tests/smoke_sly1_route.rs` plays the 46 worlds in story order in one session and prints one row a world.
+It sets the player down next to each target (**placed**) and lets the game's rules do the rest; what play cannot
+complete is **forced** and counted (`FORCED`, which may only go down). Placing says nothing about whether the way there
+can be walked. `SLYNX_SLY1_EPISODES=1,3` and `SLYNX_SLY1_WORLD=<n>` limit it.
+
+- **Works**: every world loads; every level key (outside the minigames), every vault
+  but world 18's, and every hub door; every exit but those of
+  worlds 40 and 42 (and 9, whose exit needs its win); the Hideout's selector; the bosses of worlds 11, 20 and 38; every
+  row's progress survives a save and a reload.
+- **Forced** (19): the 13 minigames (worlds 9, 15, 16, 25, 27, 28, 34, 35, 37, 39, 40, 42, 43: classes 20 to 22, 24 to
+  26, 29, 66 to 69, 72, 95 and 104 have no behaviour), the exits of 9, 40 and 42, and the bosses of 29 (classes 19, 28,
+  144) and 45 (classes 27, 74, 75).
+- World 18's vault is forced as well: 8 of its 40 bottles come out of a slot machine whose hook the player hangs from.
+  The machine works, but the guards there kill the route's player before all are collected.
+
+What Sly 1 alone does (`World::sly1_meanings`): moving solids carry the player, and perches, pipes, hooks and ledges
+follow their objects (`SlyPlayer::follow_world`); water hurts inside its own shape, not its bounds; contact buttons,
+hazards and barriers work from the player's touch; guards patrol, keep their footing and hit through their effect
+objects; a script that locks the player (131) or takes their contacts (139) keeps them safe and in
+place; hanging from a hook presses the hang button it belongs to; the dials need every bottle.
+
+Stand-ins [I], each marked in the code:
+
+- **Guards**: a guard walks the route of his segment 404, at the segment's own time; the sweep covers 100 degrees to each
+  side; an attack effect hits within 60 of its shape (120 from its position without one), and guards without effect
+  objects hit at once, blunt; a guard a script moves more than 200 gets a new post there. A guard within 120 of his
+  route is back on it, keeps 60 from walls and stands at most 300 above the ground.
+- **Raleigh** sees 5,000 to 6,000 units, hops after the player for 10 s and rests for 8 s. **Muggshot**'s three phases
+  are one hit each (1026), his health left is 1027. A landed hit takes
+  one off the health of bosses 11 and 13; their stun counts are one below their phases. Two hits of one boss count
+  only when they are 0.5 s apart.
+- **Jump guides** (class 143): the moves are read from the kinds of their objects; the player goes straight or in an arc.
+- **Scripts**: playback options 191 root, 192 time, 193 speed; option 13 as "is below"; option 152 as the world position;
+  555 to 557 as visited, goal done and vault open.
+- **Props**: the vault's dials are in the order of the record; objects joining or leaving through animation events do it
+  at once; nothing hurts the player while a cutscene or a jump guide has the controls; a touch is within 4 units of the capsule;
+  the Hideout's selector states are read from its script.
+- **Riding**: the solid that carries the player is at most 15 below his feet; one that jumps more than 300 in a frame
+  leaves him behind.
+
 ### Open questions
 
 1. **Actions without a meaning.** Script action calls no behaviour implements have no effect and are counted in
-   `World::unhandled_actions` (not script errors). On the disc, by option (calls in two 90-frame runs of all 46
-   worlds): 4 (264; classes 2, 3, 54, 99), 9 (104; one argument; classes 2, 3, 33, 46, 47, 56, 59, 89), 90 (2), 117
-   (2), 118 (192; class 2, one argument), 126 (12; class 3), 228 (6; breakables), 282 (4; class 20), 606 (2; class
-   78), 613 (54; hazards), 663 (6; flashlight guards, one argument), 722 (180; class 62), 738 (2; the player), 888
-   (10; class 71), 913 / 914 (58 / 308; class 140), 1087 / 1088 (60 / 30; vehicles), 1156 (56; class 19). Implemented
-   from the specs: 311 / 312 and 315 / 316 (lasers on and off, beams extended and retracted over the given time),
-   362 to 364 (emitters paused for a time, forever, resumed), 657 (a guard state's animation).
-2. **Options read as nothing.** Script reads of options with no encoding that nothing set return `()` (the reads
-   with a meaning are live: 28 to 39, 188 a segment's duration, 547 the world's adaptive difficulty, 981). On the
-   disc: world 547 is now live; still `()`: 916 (class 140), 1103 and 7 (class 123), 514 (state machines), 624
-   (bottles), 686 / 688 (proximity guards), 1167 (class 13), 176 (class 126), 185 / 186 (segments), 229
-   (breakables), 8, 266, 283, 12, 11, 152, 151, 1078, 6, and world options 556, 563, 555, 557. Their kinds and
-   unset values are needed.
-3. **Remaining script errors** (not host errors): with scripts.md 11, items 15 to 18 applied (wrong kinds of
-   arguments read as 0, zero vectors or the identity; calls of nothing are no-ops), the smoke route has none (it
-   had 60, mostly `NotCallable` and operations 7, 115, 101, 2 and 0 rejecting `()`), and the 90-frame runs of all
-   46 worlds have 2, both `TooDeep` in Murray's Big Gamble (a handler that recurses until the game's state
-   changes).
-4. **Saves.** The dialogue flags and script values of a slot are not filled (their mapping to dialogue anchors is
-   not described). Start skipping a movie is our choice.
+   `World::unhandled_actions` (not script errors). In a 90-frame run of each of the 46 worlds, by option (calls; worlds):
+   90 (1; 8), 126 (6; 41), 228 (1; 21), 282 (4; 27, 35, 43, 45), 283 (2; 12), 613 (27; 17), 663 (5; 20, 30), 737 (1; 17),
+   738 (1; 39), 888 (5; 1, 17, 36, 41, 43), 913 (29; 24, 27, 35, 42), 914 (156; 15, 38, 40, 42), 915 (2; 38, 40), 1087
+   (30; 16, 37), 1088 (15; 37), 1147 (1; 45), 1156 (28; 29). Longer play adds 677 (16, 37), 732 (3, 11, 38) and 1168 (38).
+2. **Options read as nothing.** Script reads of options with no encoding that nothing set return `()`. World options 555
+   to 557 and 563, 176, 152, 185, 186, 514 and 1103 are answered now. Not known: 916 (class 140), 7 (class 123), 624
+   (bottles), 686 / 688 (proximity guards), 1167 (class 13), 229 (breakables), 8, 266, 283, 12, 11, 151, 1078 and 6.
+3. **Remaining script errors.** The 90-frame runs of all 46 worlds have 3: two `TooDeep` in world 15 (a handler that
+   recurses until the game's state changes) and one host error for option 932 in world 40.
+4. **Saves.** A slot keeps the level flags, bottles, keys, vaults, episodes and script values. The dialogue flags are not
+   filled (their mapping to dialogue anchors is not described), nor are the lock groups' bits. Start skipping a movie is
+   our choice.
 5. **Placeholders** left (marked in the code): the clue bottles' touch radius without option 133. Replaced from the
    spec answers: the walkers' turning (physics.md 5.1: F = 25·r, T = 0.25/√r), the emitters' distance (the
    drawable's maximum draw distance × max(1, k / field of view), unparented emitters always, groups as one),

@@ -167,7 +167,27 @@ impl World {
                 }
             }
         }
+        if r.class == crate::object::class::id::STATE_MACHINE && self.sly1_meanings() {
+            self.instantiate_scripted_segments(rec, slot, serial);
+        }
         Ok(slot)
+    }
+
+    /// Sly 1: a state machine's animations that have a script get an object below the machine, out of the world,
+    /// so that their events (applied, marker, retracted) reach the script (animation.md 5.3).
+    fn instantiate_scripted_segments(&mut self, rec: u32, machine: u32, serial: u32) {
+        let end = self.level.stream.records[rec as usize].subtree_end;
+        for k in rec + 1..end {
+            let r = self.level.record(k);
+            if r.parent != Some(rec) || r.context != Context::StateMachine || r.script < 0 {
+                continue;
+            }
+            let (class, oid, script) = (r.class, r.oid, r.script);
+            let persist = ((serial as u64) << 32) | k as u64;
+            let extra = if serial != 0 { flags::CLONE } else { 0 };
+            let s = self.create(class, oid, k, script, Affine::IDENTITY, machine, persist, extra);
+            self.flags[s as usize] &= !flags::IN_WORLD;
+        }
     }
 
     /// Direct children records of `rec` (records read inside its body whose parent is `rec`), in stream order.
@@ -313,6 +333,11 @@ impl World {
                     self.flags[slot as usize] &= !flags::IN_WORLD;
                 } else {
                     self.pending_actions.push((slot, id, args.clone()));
+                    // Sly 1: the behaviours read their add options (state animations, goal records, combinations,
+                    // group members) from the store.
+                    if self.sly1_meanings() {
+                        self.options[slot as usize].push(id, v);
+                    }
                 }
                 continue;
             }

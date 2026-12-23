@@ -21,7 +21,7 @@ sources:
     what: SafeHouse @ c70803ce, Sly2-Release/stepphys.cpp (contact setup and update), jump.cpp (the stuck test), damage.cpp (recovery) (2026-11-26)
     used_for: section 5.1 [R]
 reviewed_by: pending
-date: 2026-11-26
+date: 2026-12-23
 ---
 
 # Sly 2 physics and contact resolution
@@ -96,12 +96,20 @@ Options 33 (linear) and 34 (angular) take a value 0 to 7 [R]:
 |---:|---|---|
 | 0 | free | — |
 | 1 | fixed | — |
-| 2, 3, 4 | axis-limited, form A | X, Y, Z |
-| 5, 6, 7 | axis-limited, form B | Z, Y, X |
+| 2, 3, 4 | **only along** (or about) the axis | X, Y, Z |
+| 5, 6, 7 | **never along** (or about) the axis | Z, Y, X |
 
 Values on the disc [D]: option 33: 0 (313), 4 (48), 5 (27), 1 (19); option 34: 0 (53), 1 (36), 3 (15), 4 (6),
-5 (5), 2 (2). Which of the two axis-limited forms means "only along the axis" and which "only across it" is not yet
-established (open question 1).
+5 (5), 2 (2).
+
+What the two forms mean (settled 2026-12-23) [R; X for the kind table at `0x002C3C20` and the axis table at
+`0x002C3BA0`]:
+
+- **Form 2, 3, 4** keeps only the part of a velocity, push or contact answer that lies along the axis. A linear 4 moves
+  up and down only; an angular 4 turns only about Z.
+- **Form 5, 6, 7** removes the part along the axis and keeps the rest. A linear **5** slides in its own X–Y plane and
+  never rises or falls (for an upright object: level movement only). An angular 5 can tip but not spin about Z.
+- The axis is the object's own at the moment the constraint is set.
 
 Putting a solid to rest (a class operation) sets gravity to (0, 0, −1750) and both constraints to fixed [R].
 
@@ -159,7 +167,7 @@ Putting a solid to rest (a class operation) sets gravity to (0, 0, −1750) and 
 
 ## 7. Open questions
 
-1. The meaning of the two axis-limited constraint forms (along vs across the axis) and of the angular ones.
+1. (Settled 2026-12-23: the two axis-limited constraint forms, section 4.)
 2. What the sphere entry of options 80 to 82 is used for (characters pushing apart, or a broad-phase region) [I].
 3. How water acceleration (a per-class operation) and buoyancy work in Sly 2.
 4. The solver's iteration count and friction model (as Sly 1 open question 1).

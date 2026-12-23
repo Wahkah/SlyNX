@@ -15,12 +15,15 @@ sources:
     what: the game as played
     used_for: the list of moves and their controls
   - kind: reference-project
-    what: ProjectCane @ f77825d6 (2026-10-22), Sly1-Release, files jt, jt.h, jump, jump.h, step, steprun, stephide, steppipe, steppower, stepzap, stepcane, blend, act
+    what: >-
+      ProjectCane @ f77825d6 (2026-10-22), Sly1-Release, files jt, jt.h, jump, jump.h, step, steprun, stephide,
+      steppipe, steppower, stepzap, stepcane, blend, act
     used_for: >-
       jump rules and constants, gravity ratio, timers, input mapping, the lookup-list roles, damage selection, the
-      marker interval used for the run speed; values with an executable address there were read as stated and
-      re-read from the executable; values without one are [R] until located in the executable
-date: 2026-11-19
+      marker interval used for the run speed, what raises and tests the hands-off count; values with an executable
+      address there were read as stated and re-read from the executable; values without one are [R] until located in
+      the executable
+date: 2026-12-23
 ---
 
 # Player character moves
@@ -133,8 +136,20 @@ So the left stick's deflection used by the running rules (section 2, "u") is thi
 | toward a perch point or target | max(v_z, min(682 + 0.5·v_z, 682)) | [X] coefficients (682, 0.5, 0) at 0x264050, limits (−∞, 682) at 0x264060 |
 | **boosted (second press)** | max(v_z, min(682 + v_z, 682)): rising slower than 682, the speed becomes 682; falling, 682 is added to it | [X] coefficients (682, 1, 0) at 0x264070, limits (−∞, 682) at 0x264080 |
 
-In every case the jump never reduces an upward speed the player already has. Horizontal speed carries over and is
-then steered in the air. [R]
+In every case the jump never reduces an upward speed the player already has: the upward speed becomes the larger of
+the two, they are not added.
+
+**Horizontal speed at take-off is set, not carried over** [X 0x176878 to 0x1769A4]: it becomes the stick direction
+times (stick deflection × 518.8 units/s), with 518.8 × 0.7 for a jump out of water and × 0.6 for a ledge jump. A
+ledge jump with no stick gets 100 units/s along the facing. With no stick a jump from the ground goes straight up.
+(Correction: the earlier text said the horizontal speed carries over.)
+
+**Jumping off a moving platform** therefore does **not** keep the platform's horizontal speed: standing on a
+platform that moves at 300 units/s and jumping with no stick, the player rises straight up in the world and the
+platform moves on under him. A platform that rises or falls adds nothing either, unless it rises faster than the
+jump itself. In the air nothing refers to the platform: the stick asks for a speed in the world, not relative to
+it. Walking or falling off without a jump is different: no speed is set, so the player keeps what he has and is
+then steered by the rules below. [I for the last sentence]
 
 **Second press of the jump button** = the boosted jump. [R] It is accepted:
 
@@ -286,11 +301,41 @@ hit with a charm left uses one charm and flashes the player for 2 s.
 **Crush velocity**: on any crush hit (with or without a charm) the player's velocity is set to **(0, 0, −1000)**
 units/s, straight down (world axes), replacing his velocity [X 0x275040] [R]. There is no sideways knock-back.
 
-**Repeated hits**: there is no repeat timer. Damage is ignored while the player is already in a damage reaction,
-in a scripted (puppet) state, while flashing after a charm hit (2 s), or with the hands-off flag set (blunt,
-electric, fire, crush, thrown). Water and pits ignore flashing; they are ignored instead while the player is on a
-hook, a pipe or a ledge, in an aimed jump, already in a water or pit reaction or dying, or hidden (except the
-casual and reach hiding kinds). [R]
+**When a hit is ignored** [X 0x1D54E0, called first by the damage routine 0x1D4D08]: an ignored hit does nothing at
+all: no reaction, no charm, no flash. There is no repeat timer.
+
+- **Blunt, electric, fire, crush, thrown** (0, 1, 2, 4, 6): ignored while the player is already in a damage reaction,
+  in a scripted (puppet) state, flashing after a charm hit (2 s), or while the hands-off count is above 0.
+- **Water and pits** (3, 5): flashing does not stop them. They are ignored while the player is on a hook, a pipe or a
+  ledge, in an aimed jump, already in a water or pit reaction, or in a puppet state; and, in every state not named
+  here, while the hands-off count is above 0. While hidden they are ignored, except in the casual and reach hiding
+  kinds, where they always count. In a damage reaction other than those of water and pits they always count, too.
+  (Correction: the earlier text left hands-off out for these two kinds.)
+
+**Hands-off** is a count in the world, not a flag: each user adds one and takes its own away, and it is on while the
+count is above 0. [X 0x1DDA20, 0x1DDA50, 0x1DDA80] While on, the player's buttons are dead as well, most enemies do
+not detect him, and crushers do not hurt him. [R] Only these raise it [X: the seven callers of 0x1DDA20]:
+
+| Raised by | For how long |
+|---|---|
+| a jump guide (class 143) whose option 1130 is on, the default | from its start to its end (scripts.md 13) |
+| a dialogue of the "confront" kind | while it plays |
+| an animation clip with option 180, or between its events 14 and 15 | while it runs |
+| script methods 663 (on) and 664 (off) of the world | until the script calls the other one |
+| a level exit | from when the player leaves, to the end of the world |
+| the attract screen | while it shows |
+| the player's own pipe script state ("puppet on a pipe") [R] | while it lasts |
+
+**So, can the player be hurt in a jump guide or a cutscene?**
+
+- **In a jump guide: no**, by any kind of damage, in all 60 guides on the disc but 16. Those 16 are all in world 43
+  (A Temporary Truce) and set option 1130 to 0: there the guided character can be hurt as usual. [D]
+- **In a cutscene: only if nothing above is running.** A confront dialogue protects him; the other dialogue kinds
+  (binocular calls, instructions) do **not**, and neither does the letterbox (353, 354) by itself.
+- **Protection ends with its cause.** In the fight of world 38 only these protect him: the entry guides (OID 1608,
+  1710), the dialogue after them, and 0.5 s each time he is thrown back (guards.md 8.3); for the rest of the fight he
+  can be hurt, apart from the 2 s of flashing after a hit. A port whose player never dies there is holding the
+  count above 0 after the guide or dialogue has ended.
 
 ## 8. Power-ups
 
@@ -320,10 +365,11 @@ Both other values are speeds in units per second:
 - **Damage kinds**: section 7. **Water and pits do not bypass charms**: with a charm left, falling into water or a
   pit uses the charm (reaction 229 or 231) and the player is put back; only without a charm do they cost a life.
   [R] This replaces the earlier [I] guess.
-- **Power-ups from vaults** (pickups-and-progress.md 4.2): each power-up needs bits of the reward mask [R]:
-  dive attack 0x0012 (0x0002 rush on the ground, 0x0010 dive in the air), rolling ball 0x0004, slow motion 0x1008,
-  mine 0x0040, speed-up 0x0080, decoy 0x0200, stun 0x8000; bit 0x0020 pulls coins and clue bottles toward the
-  player. The power-up in use is chosen with a button and saved as the last power-up selected (save-format.md).
+- **Power-ups from vaults** (pickups-and-progress.md 4.2): each power-up needs bits of the reward mask [R]: dive
+  attack 0x0012 (0x0002 rush on the ground, 0x0010 dive in the air), rolling ball 0x0004, slow motion 0x1008, mine
+  0x0040, speed-up 0x0080, decoy 0x0200, stun 0x8000; bit 0x0020 pulls coins toward the player and 0x20000 clue
+  bottles. Which vault gives which: pickups-and-progress.md 4.3. The power-up in use is chosen with a button and
+  saved as the last power-up selected (save-format.md).
 
 ## 8.2 Animation OIDs by state
 

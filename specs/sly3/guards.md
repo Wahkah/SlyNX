@@ -112,6 +112,8 @@ Meanings that the values confirm [D] [I]:
   always / never sees (313 / 314); 337 / 338 strike without turn-taking / attack off screen (320 / 321); 315 the shot
   range, 300 … 1,200 as in Sly 2 (298); 313 / 314 the circling distances (296 / 297); 349 no surprise knock-out
   (333). [R for the pairing, D for the values]
+- **Turn-taking** (337, 338, 399 and the clip values 75 and 74): the rule, and what differs in Sly 3, are in
+  [../sly2/guards.md](../sly2/guards.md) 6.1a.
 - **267** is the animation table (Sly 2 243); 268, 270 and 271 are the other animation entries (244, 247, 248) [R],
   and 269 has the same list shape, probably Sly 2's 246 [I].
 - 35 = gravity (0, 0, −3000) on 55 templates, as Sly 2's boar and pelican guards. [D]
@@ -408,6 +410,60 @@ through every step or checked in play]
 - Every 1983 seconds the generator counts its members that are in the world and not in state 7. If there are fewer
   than 1981 it goes round its placements with 825 until one gives a copy.
 - Not examined: the mode-1 placements of the same groups (120941, 120942, 120982, 120201 to 120208).
+
+## 4f. The disguise and the password [X]
+
+**How a guard judges somebody he sees** (`0x002544E0`). His detector sees a disguised Sly as before. What changes is
+the answer to "who is this":
+
+| Answer | Meaning | What the guard does |
+|---:|---|---|
+| 0 | belongs here | leaves him alone |
+| **1** | **a stranger in uniform** | asks for the password |
+| 2 | an enemy | chases and attacks |
+| 3 | a target of a listed class (+0x3CC) | as 2 |
+
+Sly gets 0 or 1 instead of 2 only when all of these hold:
+
+1. He wears a costume **made for this episode** (`0x00156D48`): the number on the costume part (+0xEC) equals the
+   world's episode number, or is −1. By their texts, 38 works in Venice, 39 in China and 40 in Blood Bath Bay [D].
+2. The guard's script ID **509** (+0x11B8) is false. A script sets it to make a guard see through the disguise.
+3. Nobody is after him already: the count behind his +0x1160 is 0 [I for its meaning].
+
+Then the guard's script ID **493** (stream option 366, +0x11C0) decides:
+
+| 493 | Uses [D] | Rule |
+|---:|---:|---|
+| −1 | 8 | always 0: never asks |
+| 0 | all others | 1 until he has accepted the password, then 0 for good (until the guard is reset) |
+| 1 | 7: six in c_ext, one in v_ext | as 0, but he forgets it when he no longer has Sly in his detector, and asks again |
+
+"Accepted" is a value on the guard (+0x11BC), cleared when the guard is reset. A guard who has accepted greets Sly
+with a line when he sees him, at most every 5 s (not with 493 = 1).
+
+**The password** (AI job 231, `0x0018B700`; step routine `0x0018BB20`). It starts by itself when a guard's answer
+is 1, if Sly stands on something [I] and is not already talking to a guard. Sly is held in his states 21 and 22.
+
+| Step | What happens | Next |
+|---:|---|---|
+| 0 | 0.1 s | 1 |
+| 1, 2 | the guard hails him, and says the password. One of the episode's passwords is chosen (8 each in Venice and China) | when each line ends |
+| 3 | the four buttons are shown, one every 0.33 s | 4 |
+| 4 | the display closes; presses already count | 5 |
+| 5 | Sly repeats the four buttons. The first may take 1.5 s, each next one **0.75 s** after the one before | all four right, or one wrong: 6. Too slow: 12 |
+| 6 | 0.5 s | right: 7. Wrong: 9 |
+| 7 | Sly says the password | 8 |
+| **8** | the guard accepts him (+0x11BC = 1) and answers | end: **task event 80** |
+| 9, **10** | Sly says it wrong; the guard answers | end: **task event 81** |
+| 11 | broken off, for example by a hit | end: no event |
+| **12** | the guard answers that he was too slow | end: **task event 81** |
+
+- **Task event 80** therefore means "this guard has accepted the password". 80 and 81 carry the **guard** as their
+  object.
+- **After 81 the game takes the costume off** (`0x0018BEC4`). The guard now sees plain Sly.
+- **Venice's passwords** (`0x321AA0`: the line, then four pad bits; `0x10` triangle, `0x20` circle, `0x40` cross,
+  `0x80` square). The first two are (634: `0x80`, `0x40`, `0x80`, `0x80`) and (635: `0x20`, `0x20`, `0x40`,
+  `0x40`). China's start at `0x321B40`, Blood Bath Bay's at `0x321BE0`.
 
 ## 5. Test vectors [D]
 

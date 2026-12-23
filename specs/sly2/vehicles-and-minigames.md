@@ -50,8 +50,11 @@ sources:
   - kind: disc
     what: SCUS-97316 rows 8 and 11 (2026-12-22), job `m2_dance_audition`, task 2058 and sequence 1946
     used_for: section 5.1, what completes 2058 and how row 11 is reached [D]
+  - kind: executable
+    what: "SCUS_973.16, option table entries 717, 718 and 725; the jump code at 0x001990A0; the one read of the opponent flag at 0x00208ED8 (2026-12-23)"
+    used_for: what properties 710 and 410 do [X]
 reviewed_by: pending
-date: 2026-12-22
+date: 2026-12-23
 ---
 
 # Sly 2 driven machines, turrets, hacking, dance, the combat car and bosses
@@ -462,11 +465,32 @@ per elephant, one task each.
   - Each elephant (root 106972, package `npc_runner_elephant`) carries trigger volume **118720** on its back. Its
     module 1:
     - keeps property **1476** = true while something counting is inside (event 5 sets it, event 6 clears it);
-    - on entry, gives the first object inside (Sly) the elephant as its option 710 (the object he stands on and moves
-      with) and clears his 410;
+    - on entry, gives the first object inside (Sly) the elephant as his property 710 (the object his **jumps move with**,
+      see "Riding" below) and clears his 410;
     - when the elephant's 1840 is set and 13283 is in the world, sets the elephant's state machine 106973 to goal
       44220;
     - on leaving, undoes these and sets goal 388.
+  - **Riding: what 710 does and when it ends** (added 2026-12-23).
+    - 710 is a plain object field of a playable character (stream option 717). Beside it is a number, stream option
+      718, default 1 [X for the fields; R for the default].
+    - The game uses it **only in the air**: while he jumps or falls, the speed his stick asks for has the velocity of
+      that object × the number added to it. So Sly jumping on a running elephant keeps up with it and comes down on
+      its back [X].
+    - It does not hold him on the back. While he stands there, ordinary contact with the moving body carries him.
+    - **Nothing in the game ends it by itself**: not standing somewhere else, landing or being hit. It is set and
+      cleared by scripts; no other use of the field was found in the executable [X].
+    - So here it ends when volume 118720 reports that **nobody is inside** (event 6): its module then clears 710 and
+      sets 410 again. A volume looks again only when its hold time (1 s) is over, so a jump off and back on within that
+      time may go unnoticed (interactables.md 4) [R].
+    - Taking the volume out of the world while he is inside runs the same leave event first [R]. So removing the
+      elephant's back also ends it, provided the volume is properly removed and not just deleted.
+    - The elephant can also **throw him off**: on event 4 with value 119874 another of its modules clears the current
+      player's 710 and launches him to its point 118744 (elevation share 0.5, air-control share 0.25) [D for the script].
+    - **410** (stream option 725, a flag, default on [D]) only affects how guards are ranked as this character's
+      opponents. While it is off, a guard that is chasing him, hitting him or launching him doesn't get the top
+      rank, and a guard within 700 doesn't get the "near" rank; the ranks for standing in the guard's own area and for
+      being within 3,000 remain [R; X: read in that one place]. So he isn't pulled into the fight stance on the
+      elephant's back [I].
   - The headdress is a class-98 prop (for example 6451) with module 4. Its event-16 handler (every accepted hit) does
     nothing unless script ID 929, the hitter, is set (interactables.md 3.2). It counts the hit only while 118720's 1476
     is true, that is while Sly is **on the elephant**.
@@ -615,7 +639,7 @@ event 24 (object, action), and its answer allows or refuses the action:
   set to **2.5 … 3.5 s** when the job begins (Bison's custom property 1464).
 
 **Hit counting** (option 255, script ID 381: Bison's remaining hit points) [D for the script; I for the event]:
-whenever Bison raises event 11 (object, attacker, value; raised when he is hit), the job script counts the hit only
+whenever Bison raises event 11 (object, attacker, contact kind; raised when he is hit, see scripts.md 6), the job script counts the hit only
 if the attacker is **not Bentley** (object 8) **and** his remaining hit points went down since the last counted hit.
 900,000 hit points do not run out in play, so the count, not the hit points, ends the fight. On counted hits:
 

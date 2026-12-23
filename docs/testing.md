@@ -247,7 +247,8 @@ layer can play them back, so PC and Switch runs are comparable.
 
 `cargo run --release -p game --example smoke -- <disc.iso> [--game sly1|sly2|sly3] [--seconds N] [--worlds a,b]
 [--once]` plays a fixed route twice and compares every frame's state hash (`crates/game/tests/smoke_run/mod.rs`;
-`tests/smoke.rs` runs a short Sly 1 route). The Sly 1 route, the input patterns and the checks are `game::smoke`, which
+`tests/smoke.rs` runs a short Sly 1 route, `tests/smoke_sly1_route.rs` the whole game: engine.md, "Sly 1 from start to
+finish"). The Sly 1 route, the input patterns and the checks are `game::smoke`, which
 the Switch smoke build (`dist/slynx-smoke.nro`, docs/switch-build.md) runs on hardware:
 
 - **Sly 1**: the title, a new game through Splash into Paris, then the Hideout and each episode's first level.

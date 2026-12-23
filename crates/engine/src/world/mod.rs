@@ -836,7 +836,10 @@ impl World {
             return true;
         }
         let mut b = self.take_behavior(s);
+        let ticked = b.ticks();
         let done = b.action(self, h, id, args);
+        // A script's call may set an object going (a dialogue) that had nothing to do until now.
+        self.ticking_valid &= b.ticks() == ticked;
         self.put_behavior(s, b);
         done
     }

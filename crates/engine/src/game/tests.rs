@@ -341,8 +341,12 @@ fn the_vault_opens_on_its_combination() {
     g.world.probe = Some([50.0, 0.0, 0.0]);
     run(&mut g, 2);
     let press = |b: platform_api::Buttons| FrameInput { pressed: b.0, buttons: b.0, ..Default::default() };
-    // 0 1 2: next dial, up once, next dial, up twice.
+    // The dials do nothing before the context button (Circle) at the marker starts the vault.
+    g.step_fixed(&press(platform_api::Buttons::UP));
+    g.step_fixed(&FrameInput::default());
+    // 0 1 2: start, next dial, up once, next dial, up twice.
     for b in [
+        platform_api::Buttons::A,
         platform_api::Buttons::RIGHT,
         platform_api::Buttons::UP,
         platform_api::Buttons::RIGHT,

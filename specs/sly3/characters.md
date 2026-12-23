@@ -284,9 +284,68 @@ listed.
   Bomb is his free starting item. His darts keep Sly 2's aim depths (3.3). He still hacks (classes 73 to 77).
 - **Murray** [D] [O]: new Be The Ball (free); Temporal Lock moves to him; Atlas Strength is gone from the table.
   His knock-aside vectors are unchanged (3.3).
-- **Health and damage**: Sly 2's rules are taken as unchanged (capacity 40, flashing 2 s after a hit, scaling by the
-  job's difficulty help) [R, Sly 2 code carried over by the reference]; Sly 3's own values are not yet confirmed in
-  its executable (open question 2).
+- **Health and damage**: capacity 40, Murray 60; section 5a. Correction: an earlier version took Sly 2's rules as
+  unchanged, with 2 s of flashing after a hit.
+
+## 5a. Health and hits of the crew [X] [D]
+
+**Capacity**
+
+- Health is a whole number per character: current at +0x16C (script ID 940, stream option 938) and maximum at +0x170
+  (939, stream 937). Both setters keep the current value between 0 and the maximum (`0x001F43D0`, `0x001F43F8`).
+  Gadget power is at +0x174, with its maximum of 100 at +0x178.
+- Every playable character starts with **40** (`0x0015234C`). **Murray has 60**: his object 26 sets stream option 937 to 60
+  in every world where he is (31 records) [D]. No other playable character's record sets it.
+- Health and power are kept from world to world for each character in the running game (`0x00185720`; written near
+  `0x0025AED0`, read at `0x001525CC`). They are not in the save.
+
+**Amounts** [D, from the contact parts; stream option 438]
+
+| What hits | Kind | Amount |
+|---|---|---:|
+| ordinary guards, swarmers and Carmelita in Venice | `0x200` | 10 |
+| swarmers, second part | `0x1000` | 10 |
+| the ape `npc_ape` | `0x400` | 10 |
+| a blocker in the chase | `0x800` | 10 |
+| contact part 25134 (some guards and the first boss) | `0x200` | 3 |
+| the first boss's other parts (9661, 145429, 25132) | `0x400`, `0x200`, `0x200` | 5 |
+| a plant's thrown ammunition | `0x1000` | 5 |
+| electrical explosion 25175 | `0x200` | 20 |
+| deadly ground and water | `0x4000`, `0x2000` | 10 |
+
+A part without an amount deals 10. So an ordinary hit costs 10: Sly falls at the fourth, Murray at the sixth.
+
+**Scaling.** The amount is scaled once, when the hit is made (`0x00240C78` → `0x00172268`), and only when a player
+controls the target. The factor goes from **1** down to **0.5** as the difficulty help (`0x00171C98`) goes from 0 to 1.
+A positive amount never falls below 1. The hit routine itself does not scale again.
+
+**When a hit is refused** (`0x001C3470`)
+
+- While a script holds the player, unless the hold lets hits count (scripts.md 7.3b).
+- While he is hurt, flashing or down (the status below is not 0), and in the states that make him immune
+  (`0x001C3DB8` Sly, `0x001E0CC0` Murray, `0x0013F3B0` Bentley, `0x00153668` the others).
+- A hit marked fatal (script ID 125; `0x00250290`) skips the second rule. It takes all his health, and is refused
+  only when he is already down.
+
+**What a hit does**
+
+1. If he is hidden in an object, that object takes the hit.
+2. The amount becomes 0 if his no-damage flag is set (+0x2C4, script ID 389). Kind `0x100000` heals him by the amount.
+   A hit from a guard in state 14 or 16 at +0x112C (shrunk [I]) counts a **third**.
+3. The amount is taken from his health, and task event 10 is broadcast. Loot he carries is dropped (`0x00155ED8`).
+4. Task event 11 is broadcast when he recovers.
+5. After the hurt reaction he **flashes for 0.5 s** and can't be hurt. It is 1 s when the attacker was an object of
+   class 96 (`0x001C2CC0`).
+
+**Status, script ID 938** (stream 936; `0x00153718` → `0x001C4018`), read only:
+
+| Value | Meaning |
+|---:|---|
+| 0 | well |
+| 1 | hurt: in a hit reaction, or flashing after it |
+| **2** | **down**: in a hit reaction with no health left |
+
+Guards answer 938 through another routine (`0x00256FF8`), so these values are the crew's only.
 
 ## 6. Switching and when recruits are played [R] [O]
 
@@ -319,8 +378,7 @@ listed.
   | Dimitri | v_interpol, h_hotel, p_at_sea, p_dive, p_island_map, m_ext, m_underwater | played mainly diving (class 87, p_dive and m_underwater); on foot a guard-family character (83 clips) [O] |
   | Carmelita | Venice (v_ext, v_canal, v_interpol), the hubs, Kaine Island (m_ext, m_boss) | a guard-family character (class 60). **Played in Venice** in m1_turf_war's battles 2151, 2155, 2159 and 2163, where a pool copy (placement 139252, option 937 = 600) is given player 0's control and fights waves with her shock pistol (missions.md 4.1a) [D]. Her controls and pistol were not traced |
 
-- **Health of the recruits**: not in the data found so far; each has the shared actor table's parts (3.2), so the
-  Sly 2 health counter applies by default [I] (open question 2).
+- **Health of the recruits**: 40 each, as set for every playable character (section 5a) [X].
 
 ## 7. Test vectors [D]
 
@@ -335,7 +393,7 @@ listed.
 
 1. The recruits' moves in detail (states, inputs, speeds): no reference implements them; they need observation in an
    emulator and a reading of their loaders' code (the Guru `0x22C260`, Panda King `0x1E9438`, Penelope `0x1EFF30`).
-2. Health: Sly 3's capacity and hit amounts, per character, read from its own executable.
+2. Answered: health and hit amounts are in section 5a. Hit amounts were listed from the Venice worlds only.
 3. The item table's fields +24, +40 to +56 and the owner code 28.
 4. How a job hands control to a recruit and back (task records, missions spec).
 5. Which lookup entry is which move, per character.

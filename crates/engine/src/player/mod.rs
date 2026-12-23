@@ -28,5 +28,5 @@ mod tests;
 pub use anim::{AnimOids, AnimRequest, PlayerAnimator, root_motion_speed};
 pub use consts::{PlayerConstants, Quadratic, Tunables};
 pub use controller::{AttackKind, JumpKind, Player, PlayerEvent, PlayerOutput, State, SteerMode};
-pub use input::{Button, Feature, FeatureKind, PlayerInput, PlayerWorld, world_ledges};
+pub use input::{Button, Feature, FeatureKind, PlayerInput, PlayerWorld, place_ledge, world_ledges};
 pub use status::{DamageKind, DamageOutcome, Hiding, PowerUp, Vitals};

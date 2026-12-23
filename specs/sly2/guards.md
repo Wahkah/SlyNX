@@ -5,6 +5,15 @@ side: reference
 status: draft
 sources:
   - kind: executable
+    what: SCUS_973.16 (SHA-256 a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73) and SCUS_974.64, the routines and constants named in 6.1a (2026-12-23)
+    used_for: section 6.1a, turns, pauses, view rule, spacing constants
+  - kind: disc
+    what: every Sly 2 guard, swarmer and boss template; Sly 3's class-58 to 67 templates and v_gauntlet's generator 139785, script 2323 and endo_swarmer clips (2026-12-23)
+    used_for: section 6.1a, the values and the example
+  - kind: reference-project
+    what: SafeHouse Sly2-Release aipursuit.cpp, aijobs.cpp, guardlists.cpp, damage.cpp, po.cpp
+    used_for: section 6.1a, the choice of a place and the steering, marked [R]
+  - kind: executable
     what: SCUS_973.16 (SHA-256 a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73), option-table entries 47, 362, 364, 365 at 0x2AC880 + 40 × ID and their routines; the knock-back routine at 0x1A16C8 (hit-kind tests at 0x1A170C and 0x1A1714) and its floats at 0x2BFACC to 0x2BFAD4 (2026-11-18)
     used_for: what option 364 stores; contact kind 0x8000
   - kind: disc
@@ -49,7 +58,7 @@ sources:
     what: SafeHouse @ c70803ce, Sly2-Release/aijobs.cpp (the proximity job), launcher.cpp (method 970)
     used_for: section 4.4 [R]
 reviewed_by: pending
-date: 2026-11-27
+date: 2026-12-23
 ---
 
 # Sly 2 guards and swarming creatures
@@ -329,8 +338,8 @@ When the detector reports the player seen, the guard starts pursuing [R]. All gu
   Defaults 800 / 1,200 [R]; **the 27 non-tutorial guard templates set 700 / 1,000** [D]. Swarming goats use 350 / 400
   and choppers 50 / 100 [D].
 - **Turn-taking**: unless option 320 is set, only one guard of a target strikes at a time; unless option 321 is set,
-  a guard attacks only while on screen (inside the camera's view) and within an angle of the target's reference
-  heading [R]. The 27 non-tutorial guard templates set both 320 and 321 to 1 [D].
+  a guard attacks the player only while on screen and not from the camera's side [X]. The 27 non-tutorial guard
+  templates set both 320 and 321 to 1 [D]. The full rule, and where the waiting guards stand, is in 6.1a.
 
 ### 6.1 Attacks: action objects
 
@@ -350,6 +359,138 @@ The boar guards of world row 3 list four actions [D]:
 | 125099 | 0 … 1,150 | −175 … 175 | 60° | 0 | clear line, 361 |
 | 125095 | 0 … 5,000 | −450 … 450 | 40° | 0.2 … 1.2 s | alongside other responses, clear line, 361 |
 | 125097 | 0 … 5,000 | −450 … 450 | 40° | 0.2 … 1.2 s | clear line, 361 |
+
+### 6.1a Sharing a fight: turns, pauses and places around the target
+
+Added 2026-12-23. [X] here means read in the Sly 2 executable **and** in Sly 3's, unless a line names one game.
+
+**Who may start an attack** (test at `0x0020A818`; the choice of an attack at `0x001758A0`). There is no rank, no
+queue and no priority by distance. A guard may start when all of these hold [X]:
+
+1. it has no attack running, and its own next-attack time has passed;
+2. the target is not **busy**. A playable character is busy during a hit reaction, while knocked out, and while it
+   flashes after a hit. This holds back every guard, also those with option 320. Strikes already under way go on;
+3. the target's record does not forbid attacks (a flag that is normally off; what sets it is open);
+4. option 320 is set, **or no guard of the same target is striking** (below);
+5. the view rule of option 321 allows it (below);
+6. one of its actions fits (6.1). The first one that fits, in list order, is used.
+
+If several guards pass, the first one to be updated gets the turn [I]. Nothing remembers who struck last.
+
+**How long a turn lasts** [X]:
+
+- Each guard has a "striking" mark. It goes on when the strike begins and off when the strike action ends.
+- The attack clip can end the turn sooner: clip event 11 with value **46** takes the mark off, and value **45** puts it
+  on again.
+- **The wait after the attack (option 355) is not part of the turn.** It only delays the guard that struck: its
+  next-attack time becomes the end of its action plus a random time in the range. Another guard may start as soon as
+  the mark is off. There is no pause between different guards.
+- While its action runs, a guard's next-attack time is infinite. If no attack can be chosen, it tries again after 0.25 s.
+- The difficulty help is not used in the test, the choice or the wait.
+
+**Option 320** only skips test 4 for the guard that has it. Such a guard strikes alongside the others, but it still wears
+the mark, so it **does hold back** every guard of the same target that lacks the option [X]. Guards that all have it
+can strike together, limited only by test 2.
+
+**Each target has its own record**, made when the first guard pursues it (`0x001F8278`), and only the guards on that
+record count [X]. So two characters can be attacked at the same moment, by one turn-taking guard each.
+
+**Option 321: the view rule.** It depends on a mode in the target's record [X]:
+
+| Mode | When | A guard may attack |
+|---:|---|---|
+| -1 | the record is new, or the player does not control this character (set at `0x001406E8`) | always |
+| 0 | the player controls this character | with option 321, always; without it, only while the guard's centre is inside the camera's view and it stands within the wide angle of the camera's heading |
+| 1 | only by script | only within the wide angle of the target's own facing, whatever option 321 says |
+
+- The angle compared is the horizontal **direction from the target to the guard**, against that heading. The wide angle
+  is 2.0 rad (115°) to either side. In mode 0 this shuts out guards standing between the camera and the player.
+- The record also has a narrow angle, 1.0 rad, used only for the places below.
+- Option 79 lets a script set the mode [X], and probably the angles [I].
+
+**Where the waiting guards stand** (`0x0017BED0` to `0x0017C640`) [R; constants and defaults X]. A guard inside the
+near range that is not attacking walks to a place around the target, strafing with its face to it. It does not walk at
+the target. The heading below is the camera's in mode 0, the target's own in mode 1, and 0 in mode -1.
+
+1. **Its own side first.** Take the direction from the target to the guard, turned to within the narrow angle of the
+   heading. Take the guard's present distance, brought into the first range (option **296**, default **300 to 450**).
+   Move that point onto the walkable area. It is accepted if it is still within the wide angle and inside the second
+   range (option **297**, default **300 to 600**).
+2. **Otherwise it searches along rays** from the target, and uses the first group that has a walkable stretch: 10 rays
+   within the narrow angle over the first range, 10 within the wide angle over the second range, then 15 all round from
+   0 to the second range's far end. In mode -1 all three groups go all round. Of the stretches found it takes the
+   point nearest the **world's origin**; this looks like a slip in the original, where the guard was meant [R]. An
+   engine should use the point nearest the guard, or guards that search will meet in one spot.
+3. If nothing is walkable, it goes to the target's own position, moved onto the walkable area.
+
+The place is kept until the guard is more than **200** (`0x002BE748`) from its path, or until the target has moved so
+that the place is outside the second range or the wide angle. So 200 is a distance from the path, not from the target or
+from other guards. A guard already 300 to 450 away on an allowed side stays about where it is. Waiting guards do not
+close in: the movement in the attack clip brings them closer.
+
+**What keeps them apart.** The choice of the place ignores the other guards. The spacing comes from two things: each
+guard keeps its own side, and the path follower (`0x00177F78`) steers away from everyone else in the same navigation
+region [R; constants X]:
+
+- The follower moves a guide point that the guard walks after. A spring pulls this point along the path: 30 per second²
+  for each unit of offset, and 7.5 per second for each unit/s of speed difference.
+- Every other member of the region within 250 in height pushes the point. Each has a radius, **75** (150 for a playable
+  character), and a weight, 1. Options 80 and 81 change them; the spiders use radius 50 [D].
+- *Gap* = the horizontal distance less both radii, never below 0. The distance is the smallest one between now and
+  0.5 s ahead, with the other's speed continued.
+- **Push**: with a gap below **200**, an acceleration straight away from the other of 10,000 × (1 − gap / 200) × share.
+  *Share* = the other's weight / the sum of both weights, so 0.5 between two guards.
+- **Turning aside**: with a gap below **350**, a sideways acceleration of 6,000 × (1 − gap / 350) × share × a facing
+  factor. The factor is 0.5 less the cosine between the guard's facing and the direction from the other to it, kept
+  within 0 to 1: full when the guard faces the other, 0 when it faces away.
+- The guide point is then kept on the walkable area.
+
+Two guards therefore start to push each other at 350 between their centres (75 + 75 + 200). An engine without this
+steering will stack guards that arrive from the same side [I].
+
+**What the disc sets** [D] (– = not set, so the guard takes turns or follows the view rule):
+
+| Creatures | 320 | 321 | Notes |
+|---|---|---|---|
+| moose, pelican, rhino and vulture guards | 1 | 1 | |
+| `npc_pig_guard` | – | – | |
+| goat, goose, monkey, pelican and wolf swarmers, small spiders | – | – | 296 / 297: wolves 450 to 600 / 400 to 650, spiders 100 to 150 / 50 to 200 |
+| `npc_miniswarmer_chopper` | 1 | – | |
+| Jean Bison, Carmelita, the Contessa | 1 | 1 | 296 / 297 on Bison and the Contessa: 350 to 400 / 300 to 450 |
+| Rajan, `npc_bear` | 1 | – | |
+
+**What differs in Sly 3**
+
+- The rules are the same: turn test `0x00256500`, choice `0x001A3BA8`, strike mark `0x001A3890`, wait `0x001A4888`,
+  places `0x00182068` and `0x00182480`, spacing around `0x001D8400` [X]. So are the default ranges (300 to 450, 300 to
+  600, 800, 1,200), the wait of 0.2 to 0.5 s, the 0.25 s and the 200, and the radii and spacing constants [X]. The ray
+  counts were not compared.
+- Numbers: 320 / 321 are **337 / 338** (script IDs **464 / 465**), 296 / 297 are **313 / 314**, 353 / 354 / 355 are
+  397 / 398 / 399, and 79 is 81. The clip values 45 / 46 are **74 / 75** [X].
+- After its hit reaction a character stays busy for **0.5 s**, or 1 s with a class-96 object attached [X]. In Sly 2 it
+  is 2 s [R].
+- The difficulty help changes no turn or wait here either. It does change how often a guard dodges (option 372).
+- The placed guards (doberman, tiger, ram, elephant, hound) set both 337 and 338, and `npc_ape` sets 337 only.
+  **Neither is set on** `ecto_swarmer`, `endo_swarmer`, `npc_dingo`, `npc_kangaroo`, `npc_mask`, `npc_gator_crab` or
+  the bunny, pig, monkey and squat swarmers [D].
+
+**Example: Sly 3's task 2322 in `v_gauntlet`** (Sly and Bentley, 60 s) [D for the values]:
+
+- Each arrival from generator 139785 is **one** guard, `endo_swarmer` (40 health), not a group. None is added while
+  **three** are alive. The first comes after 1 s, the next 15 s after the last or 0 to 1 s after all are beaten. There
+  is no total limit.
+- The two placements 145213 and 145216 are used in turn. Which one is first was not checked.
+- Guards from **145216 go for Bentley**: a script gives them two lists of targets, first Bentley, second Sly. They
+  take Sly only while he is within 800 of them and within 500 of the line from them to Bentley, and they choose again
+  every 1 to 2 s [X]. Guards from 145213 have no such lists and pursue in the ordinary
+  way.
+- With neither option set, at most **one guard strikes Sly and one strikes Bentley** at the same time. The view rule
+  covers only the character the player controls.
+- Their one attack, action 144864, reaches 0 to 500, with heights −200 to 150 and the default wait of 0.2 to 0.5 s. Its
+  clip lasts 2.0 s, can hit from **1.0 to 1.5 s**, and gives up the turn at **1.583 s**.
+- After a hit, the next attack on that character starts only when the reaction and the 0.5 s are over, and then needs
+  1.0 s before it can hit. So two hits on one character are at least 1.5 s plus the reaction apart [I], unless a
+  strike at the other character lands on him.
 
 ### 6.2 Shots
 
@@ -527,7 +668,7 @@ Example: world row 3 (`f_nightclub_cellar`), package `npc_boar_guard`, guard obj
 
 Swarmer templates (class 57) [D]: hit points as in section 7; option 298 = 300 … 1,200 on goat, goose, monkey,
 pelican, rat, ratso and wolf; options 296 / 297 = (100, 150) / (50, 200) on spiders and (450, 600) / (400, 650) on
-wolves (circling distances [I]); view volume object 9091 (a different rig object per package; in row 3 it spans
+wolves (circling distances, 6.1a); view volume object 9091 (a different rig object per package; in row 3 it spans
 x −232 … 776, y −667 … 679, z −258 … 266 around a point 122 ahead and 89 up) [D]; cobras and tentacles also name a
 second, much larger volume (object 13106: ±1,096 × ±341 × ±949 in world row 8) [D] — they lie in wait and strike
 when the player passes [O] [I].
@@ -548,7 +689,7 @@ SCUS_973.16 (SHA-256 above); first load segment: file offset = virtual address �
 | `0x2BE600` | (0, 0.005, 0) | attack angle scale by distance |
 | `0x2BE610` | 0.25, 500.0 | attack retry; chase re-plan distance |
 | `0x2BE620` | 5.0 | (hit-reaction timer) |
-| `0x2BE748` | 200.0 | surround re-plan distance |
+| `0x2BE748` | 200.0 | surround: distance from its path at which a guard chooses a new place (6.1a) |
 | `0x2C3748`, `0x2C3968` | pocket tables | section 8 |
 | `0x2C3D08` | 1000.0, 250.0 | "seen nearby" distance and height |
 | `0x2C3DAC` | 0.2 | surprise window |

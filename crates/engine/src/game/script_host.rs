@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 use formats::options::OptionEncoding;
 use script::{ObjectId, RaisedEvent, ScriptError, ScriptHost, Value};
 
+pub mod sly1;
 mod sly2; // Sly 2 hook: the Sly 2 host (script_host/sly2.rs).
 mod sly3; // Sly 3 hook: the Sly 3 host (script_host/sly3.rs).
 
@@ -20,11 +21,11 @@ use crate::world::{Request, World};
 /// Stream options no option list stores but scripts use as actions (scripts.md 11.5).
 pub const ACTIONS: &[u16] = &[
     4, 9, 27, 86, 87, 90, 94, 107, 108, 117, 118, 124, 126, 162, 174, 197, 198, 199, 200, 207, 228, 282, 296, 311, 312,
-    315, 316, 362, 363, 364, 439, 481, 482, 489, 490, 522, 546, 553, 554, 562, 568, 569, 570, 571, 574, 575, 577, 578,
-    579, 581, 595, 598, 599, 600, 606, 607, 613, 622, 647, 657, 663, 667, 677, 721, 722, 732, 733, 734, 737, 738, 739,
-    740, 743, 744, 745, 751, 821, 822, 827, 840, 888, 889, 911, 912, 913, 914, 917, 928, 939, 974, 975, 1001, 1004,
-    1016, 1020, 1026, 1087, 1088, 1091, 1113, 1115, 1116, 1117, 1132, 1143, 1144, 1147, 1152, 1153, 1156, 1157, 1158,
-    1168, 1171, 1174, 1175, 1178,
+    315, 316, 362, 363, 364, 439, 481, 482, 489, 490, 522, 546, 553, 554, 555, 556, 557, 562, 563, 568, 569, 570, 571,
+    574, 575, 577, 578, 579, 581, 595, 598, 599, 600, 606, 607, 613, 622, 647, 657, 663, 667, 677, 721, 722, 732, 733,
+    734, 737, 738, 739, 740, 743, 744, 745, 751, 821, 822, 827, 840, 888, 889, 911, 912, 913, 914, 917, 928, 939, 974,
+    975, 1001, 1004, 1016, 1020, 1026, 1087, 1088, 1091, 1113, 1115, 1116, 1117, 1132, 1143, 1144, 1147, 1152, 1153,
+    1156, 1157, 1158, 1168, 1171, 1174, 1175, 1178,
 ];
 
 /// Run-time options of placed objects (options-by-class.md 1.1).
@@ -53,6 +54,18 @@ pub mod live {
     pub const ACCEL: u16 = 38;
     /// See [`ACCEL`].
     pub const ANGULAR_ACCEL: u16 = 39;
+    /// Transform markers' local position, local rotation, world position and world rotation (read only here).
+    pub const MARKER_POSITION: u16 = 149;
+    /// See [`MARKER_POSITION`].
+    pub const MARKER_ROTATION: u16 = 150;
+    /// See [`MARKER_POSITION`].
+    pub const MARKER_WORLD_POSITION: u16 = 151;
+    /// See [`MARKER_POSITION`]. Stand-in [I]: that 152 is the world one.
+    pub const MARKER_WORLD_ROTATION: u16 = 152;
+    /// Points' local and world position.
+    pub const POINT_POSITION: u16 = 176;
+    /// See [`POINT_POSITION`].
+    pub const POINT_WORLD_POSITION: u16 = 177;
     /// Dropped pickups' state (0 normal .. 7 attracted).
     pub const PICKUP_STATE: u16 = 981;
     /// The world's adaptive difficulty, 0 to 1 (world option; script option 634).
@@ -214,6 +227,28 @@ impl WorldHost<'_> {
 }
 
 impl WorldHost<'_> {
+    /// Methods of the world object about the progress (`story::method`); `None` for the others.
+    fn world_method(&mut self, option: u16, args: &[Value]) -> Option<Value> {
+        use super::progress::level_flag;
+        use super::story::method;
+        let int = |i: usize| args.get(i).and_then(num).map(|v| v as i32);
+        let story = &mut self.world.shared.story;
+        let level = int(0).unwrap_or(-1) as u32;
+        Some(match option {
+            method::VISITED => Value::Bool(story.has(level, level_flag::VISITED)),
+            method::PRIMARY => Value::Bool(story.primary_done(level)),
+            method::VAULT => Value::Bool(story.has(level, level_flag::VAULT)),
+            method::SET_VALUE => {
+                if let (Some(key), Some(v)) = (int(1), int(2)) {
+                    story.values.insert((level, key), v);
+                }
+                Value::Void
+            }
+            method::VALUE => Value::Int(int(1).and_then(|k| story.values.get(&(level, k)).copied()).unwrap_or(0)),
+            _ => return None,
+        })
+    }
+
     /// Values of the run-time options (options-by-class.md 1.1).
     fn live_option(&self, h: Handle, option: u16) -> Option<Value> {
         let w = &*self.world;
@@ -225,6 +260,11 @@ impl WorldHost<'_> {
         Some(match option {
             live::FROZEN => Value::Bool(w.is_postponed(h.index(), self.time)),
             live::POSITION => Value::Vector(w.local(h)?.t),
+            // Transform markers (115 to 121) and points (126 to 130) have IDs of their own for these.
+            live::MARKER_POSITION | live::POINT_POSITION => Value::Vector(w.local(h)?.t),
+            live::MARKER_WORLD_POSITION | live::POINT_WORLD_POSITION => Value::Vector(w.position(h)?),
+            live::MARKER_ROTATION => matrix(&w.local(h)?),
+            live::MARKER_WORLD_ROTATION => matrix(&w.world_transform(h)?),
             live::ORIGINAL_POSITION => Value::Vector(rec.map_or([0.0; 3], |r| r.t)),
             live::WORLD_POSITION => Value::Vector(w.position(h)?),
             live::ROTATION => matrix(&w.local(h)?),
@@ -245,6 +285,14 @@ impl WorldHost<'_> {
                 let seg = formats::anim::Segment::parse(&w.level.bytes, offset, &w.level.table).ok();
                 Value::Float(seg.map_or(0.0, |s| s.duration()))
             }
+            crate::behavior::guard::opt::MUGGSHOT_HEALTH
+                if w.class(h) == Some(crate::behavior::guard::opt::MUGGSHOT) =>
+            {
+                Value::Float(w.shared.story.boss.map_or(0.0, |b| b.bar()))
+            }
+            crate::behavior::guard::opt::MUGGSHOT_RUN if w.class(h) == Some(crate::behavior::guard::opt::MUGGSHOT) => {
+                Value::Object(crate::behavior::guard::muggshot_machine(w).map(sly1::run_object))
+            }
             _ => return None,
         })
     }
@@ -258,12 +306,18 @@ impl WorldHost<'_> {
             live::POSITION => {
                 if let Value::Vector(p) = value {
                     self.world.set_position(h, *p);
+                    if self.world.player == Some(h) {
+                        self.world.shared.player.moved_to = Some(*p);
+                    }
                 }
                 true
             }
             live::ROTATION => {
                 if let Some(a) = affine_of(value) {
                     self.world.set_rotation(h, a.cols);
+                    if self.world.player == Some(h) {
+                        self.world.shared.player.turned_to = Some(crate::math::atan2(a.cols[0][1], a.cols[0][0]));
+                    }
                 }
                 true
             }
@@ -282,6 +336,15 @@ impl WorldHost<'_> {
                     };
                     self.world.set_option(h, id, OptionValue::Vector(*v));
                 }
+                true
+            }
+            crate::behavior::guard::opt::MUGGSHOT_GOAL
+                if self.world.class(h) == Some(crate::behavior::guard::opt::MUGGSHOT) =>
+            {
+                self.world.shared.boss_goal = match value {
+                    Value::Object(Some(o)) => self.obj(*o),
+                    _ => None,
+                };
                 true
             }
             live::FROZEN | live::WORLD_POSITION | live::WORLD_MATRIX | live::ACCEL | live::ANGULAR_ACCEL => true,
@@ -331,7 +394,7 @@ impl ScriptHost for WorldHost<'_> {
         if object == WORLD_SCRIPT_ID {
             return Some(id::WORLD);
         }
-        self.world.class(self.obj(object)?)
+        self.sly1_class_of(object).or_else(|| self.world.class(self.obj(object)?))
     }
 
     fn get_option(&mut self, object: ObjectId, option: u16) -> Value {
@@ -348,6 +411,9 @@ impl ScriptHost for WorldHost<'_> {
                 Some(v) => to_value(v),
                 None => enc.map_or(Value::Nil, zero_value),
             };
+        }
+        if let Some(v) = self.sly1_extra_get(object, option) {
+            return v;
         }
         let Some(h) = self.obj(object) else { return Value::Nil };
         if let Some(v) = self.live_option(h, option) {
@@ -378,6 +444,9 @@ impl ScriptHost for WorldHost<'_> {
         // not the host's.
         if let Value::Error(e) = value {
             return Err(*e);
+        }
+        if self.sly1_extra_set(object, option, value) {
+            return Ok(());
         }
         if object != WORLD_SCRIPT_ID
             && let Some(h) = self.obj(object)
@@ -432,6 +501,17 @@ impl ScriptHost for WorldHost<'_> {
             && let Some(v) = self.sly3_call_action(object, option, args)
         {
             return v; // Sly 3 hook: the task methods, for the session's job system.
+        }
+        if object == WORLD_SCRIPT_ID
+            && self.world.sly1_meanings()
+            && let Some(v) = self.world_method(option, args)
+        {
+            return v;
+        }
+        if self.world.sly1_meanings()
+            && let Some(v) = self.sly1_method(object, option, args)
+        {
+            return v;
         }
         let Some(h) = self.obj(object) else { return Value::Void };
         if self.world.sly2.is_some() {

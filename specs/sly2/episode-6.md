@@ -133,7 +133,8 @@ Murray's ice plane lifts Sly. He pops balloons to fill a gas tank, then has to l
 - **Anywhere else:** the gas goes off (sequence 2880). Sly does not lose hit points by it [I: he is flagged 358 while it
   explodes]. Hint 1084 is shown and a new round starts.
 - **In the air** Sly's property 351 is changed by two volumes: 0.7 inside the upper one 49538, 4.2 inside the lower one
-  49539, 1.3 outside. Its meaning was not established (section 12).
+  49539, 1.3 outside. 351 is the character's **size**: a scale of the whole body, default 1, never below 0.1; his mass goes
+  with it (added 2026-12-23) [R; X for the setter `0x00204DA8`]. How this looks beside the gas balloon wasn't seen in play.
 - **Exits:** any exit ends the job. There is no event 29 handling.
 
 ## 4. `m6_train_red` (2888): Ride the Iron Horse
@@ -416,7 +417,7 @@ standing between; the others stay where they are, some with another resting clip
 
 1. Which floors, roofs and hatches join the carriages, and whether the inner doors stand open (section 10): this needs the
    carriages' shapes.
-2. Property 351 of Sly and the gliding values (section 3).
+2. The gliding values (section 3).
 3. Which of the objects in 9.1's value table each attack uses, beyond the names.
 4. Whether launchers 51645 and 51647 can really be hit before the end, which would shorten the battle (section 6).
 5. Whether Bison (32248 (−81, 3517, 65) in row 30) can fail the heist by noticing Sly: the job itself has no such rule.

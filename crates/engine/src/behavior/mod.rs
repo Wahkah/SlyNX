@@ -25,6 +25,7 @@ pub mod hazard;
 pub mod machine;
 pub mod pickup;
 pub mod sensor;
+pub mod sly1;
 pub mod sly2;
 pub mod sly2_commands;
 pub mod sly2_pickups;
@@ -329,6 +330,9 @@ impl Behavior {
             84 => Behavior::Sky(Box::default()),
             23 => Behavior::Vault(Box::default()),
             93 => Behavior::LockGroup(Box::default()),
+            105 if world.sly1_meanings() => Behavior::Custom(Box::<sly1::hideout::Selector>::default()),
+            106 if world.sly1_meanings() => Behavior::Custom(Box::<sly1::hideout::Board>::default()),
+            143 if world.sly1_meanings() => Behavior::Custom(Box::<sly1::jump_guide::JumpGuide>::default()),
             _ => Behavior::None,
         }
     }
@@ -419,7 +423,7 @@ pub(crate) fn play_listed(world: &mut World, me: Handle, option: u16, tag: u32, 
 /// Applies the goal records of an "add" option (options-by-class.md 1.2: on-press flag, root OID, machine OID,
 /// goal OID; up to 7) for a press (`pressed`) or a release, to machines that already run.
 pub(crate) fn apply_goal_records(world: &mut World, me: Handle, option: u16, pressed: bool) {
-    let records: alloc::vec::Vec<(bool, i16, i16)> = world
+    let records: alloc::vec::Vec<(bool, i16, i16, i16)> = world
         .options(me)
         .map(|o| {
             o.all(option)
@@ -429,16 +433,29 @@ pub(crate) fn apply_goal_records(world: &mut World, me: Handle, option: u16, pre
                     let flag = matches!(a.first(), Some(Arg::Bool(true)) | Some(Arg::Int(1)));
                     let shorts: alloc::vec::Vec<i16> =
                         a.iter().filter_map(|x| if let Arg::Short(_, n) = x { Some(*n) } else { None }).collect();
-                    Some((flag, *shorts.get(1)?, *shorts.get(2)?))
+                    Some((flag, *shorts.first()?, *shorts.get(1)?, *shorts.get(2)?))
                 })
                 .collect()
         })
         .unwrap_or_default();
-    for (flag, machine, goal) in records {
+    for (flag, root, machine, goal) in records {
         if flag != pressed {
             continue;
         }
-        let Some(m) = world.find_nearest(machine, Some(me)) else { continue };
+        let near = world.find_nearest(root, Some(me));
+        let m = if machine > 0 {
+            world.find_nearest(machine, near.or(Some(me)))
+        } else {
+            // No machine named: the running one near the root that has the state.
+            near.and_then(|r| {
+                let machines = world.slots_of_class(id::STATE_MACHINE).iter().filter_map(|&s| world.handle(s));
+                machines.filter(|&h| world.find_ancestor(h, root) == Some(r)).find(|&h| {
+                    matches!(world.behavior(h), Some(Behavior::Machine(mc))
+                        if mc.run.running && mc.machine.state(goal).is_some())
+                })
+            })
+        };
+        let Some(m) = m else { continue };
         let running = matches!(world.behavior(m), Some(Behavior::Machine(mc)) if mc.run.running);
         if running {
             world.set_option(m, 516, OptionValue::Short(goal));

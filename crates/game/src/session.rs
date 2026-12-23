@@ -130,6 +130,10 @@ pub struct Session<B: Backend, R: ReadAt> {
     wipe: Option<Wipe>,
     pending: Option<Pending>,
     quit: bool,
+    /// Movies waiting for the one playing to end (the ending plays two).
+    movie_queue: alloc::collections::VecDeque<u32>,
+    /// The movie asked for last, playing or not (for the status line and the test routes).
+    pub last_movie: Option<u32>,
 }
 
 impl<B: Backend, R: ReadAt> Session<B, R> {
@@ -176,6 +180,8 @@ impl<B: Backend, R: ReadAt> Session<B, R> {
             wipe: None,
             pending: None,
             quit: false,
+            movie_queue: Default::default(),
+            last_movie: None,
         }
     }
 
@@ -193,6 +199,7 @@ impl<B: Backend, R: ReadAt> Session<B, R> {
 
     /// Starts a movie, with its sound on the sound engine's PCM stream when there is a sound engine.
     pub fn start_movie(&mut self, identity: u32) {
+        self.last_movie = Some(identity);
         let Some(m) = self.movies.as_mut() else { return };
         if m.start(identity)
             && let Some(s) = self.sound.as_mut()
@@ -226,6 +233,16 @@ impl<B: Backend, R: ReadAt> Session<B, R> {
     /// The world table index of the level with search key `identity`.
     pub fn world_of_identity(&self, identity: u32) -> Option<usize> {
         self.disc.as_ref()?.worlds.iter().position(|w| w.file.identity == identity)
+    }
+
+    /// The world table index of the level with world id `id` (episode << 8 | slot).
+    pub fn world_of_id(&self, id: u32) -> Option<usize> {
+        self.disc.as_ref()?.worlds.iter().position(|w| w.id == id)
+    }
+
+    /// Every world's id and task mask, for the percent complete.
+    pub fn world_table(&self) -> Vec<(u32, u32)> {
+        self.disc.as_ref().map_or_else(Vec::new, |d| d.worlds.iter().map(|w| (w.id, w.task_mask)).collect())
     }
 
     /// Whether a wipe is running.
@@ -465,6 +482,10 @@ impl<B: Backend, R: ReadAt> Session<B, R> {
             }
             return Ok(true);
         }
+        if let Some(next) = self.movie_queue.pop_front() {
+            self.start_movie(next);
+            return Ok(true);
+        }
         // Menus first: pause, title, their actions.
         let mut actions = Vec::new();
         let slot_in_use = self.saves.as_ref().is_some_and(|s| s.session.slot().is_some());
@@ -527,8 +548,8 @@ impl<B: Backend, R: ReadAt> Session<B, R> {
                         break;
                     }
                 }
-                Request::LoadWorldNamed { name, warp, wipe } => {
-                    if let Some(i) = self.find_world(&name) {
+                Request::LoadLevel { id, warp, wipe } => {
+                    if let Some(i) = self.world_of_id(id) {
                         self.request_world(i, warp, wipe);
                         break;
                     }
@@ -548,12 +569,11 @@ impl<B: Backend, R: ReadAt> Session<B, R> {
                     }
                     break;
                 }
+                Request::Movie(identity) if self.movie_playing() => self.movie_queue.push_back(identity),
                 Request::Movie(identity) => self.start_movie(identity),
                 Request::GameOver => {
                     if let Some(g) = self.game.as_mut() {
-                        let tables = g.progress.difficulty_tables.take();
-                        let levels = core::mem::take(&mut g.progress.levels);
-                        g.progress = Progress { levels, difficulty_tables: tables, ..Progress::new_game() };
+                        g.progress.try_again();
                     }
                     if let Some(i) = current {
                         self.request_world(i, None, 1);
@@ -577,7 +597,19 @@ impl<B: Backend, R: ReadAt> Session<B, R> {
                 }
             }
             None => {
-                // No default exit: restart the current world (level-flow.md 2).
+                // No default exit: a job goes back to its episode's hub, the approaches, the last episode and the
+                // prologue's other worlds to the Hideout (level-flow.md 2); the Hideout itself restarts.
+                let id = self.game.as_ref().map_or(0, |g| g.world.info.id);
+                let (episode, slot) = (id >> 8, id & 0xFF);
+                let back = match episode {
+                    1..=4 if slot > 1 => Some(((episode << 8) | 1, Some(445))),
+                    _ if id != engine::game::story::HIDEOUT => Some((engine::game::story::HIDEOUT, None)),
+                    _ => None,
+                };
+                if let Some((i, warp)) = back.and_then(|(id, w)| Some((self.world_of_id(id)?, w))) {
+                    self.request_world(i, warp, 1);
+                    return;
+                }
                 if let Some(i) = self.current.as_ref().map(|c| c.index) {
                     self.request_world(i, None, 1);
                 }

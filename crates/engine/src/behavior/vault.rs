@@ -108,6 +108,22 @@ impl Vault {
     }
 }
 
+/// The state machine of each of the three dials below the vault. Stand-in [I]: the dials are hundreds, tens, units in
+/// the order of the vault's record.
+pub const DIAL_MACHINE: i16 = 890;
+
+impl Vault {
+    /// Turns each dial's machine to its digit (states 912 to 921).
+    fn show_dials(&self, cx: &mut Cx<'_>) {
+        let mut machines = Vec::new();
+        cx.world.find_all_nearest(DIAL_MACHINE, Some(cx.me), &mut machines);
+        for (m, d) in machines.into_iter().zip(self.digits) {
+            let goal = DIAL_STATE_ZERO + i16::from(d);
+            crate::game::script_host::sly1::start_run(cx.world, m, None, Some(goal));
+        }
+    }
+}
+
 impl Default for Vault {
     fn default() -> Self {
         Vault::new()
@@ -165,8 +181,13 @@ impl ClassBehavior for Vault {
                 }
                 self.state = VaultState::Hinted;
             }
-            VaultState::Idle => self.state = VaultState::Dialing,
-            VaultState::Hinted if collected >= total => self.state = VaultState::Dialing,
+            // With every bottle the context button (Circle) at the marker starts the dials.
+            VaultState::Idle | VaultState::Hinted
+                if collected >= total && cx.world.shared.input.pressed & Buttons::A.0 != 0 =>
+            {
+                self.state = VaultState::Dialing;
+                cx.world.shared.player.controls_locked = true;
+            }
             VaultState::Dialing => {
                 let i = cx.world.shared.input;
                 let any = |b: Buttons| i.pressed & b.0 != 0;
@@ -184,8 +205,10 @@ impl ClassBehavior for Vault {
                 }
                 let combo =
                     Vault::combination(cx.world.options(cx.me).and_then(|o| o.i32(opt::COMBINATION)).unwrap_or(0));
+                self.show_dials(cx);
                 if self.digits == combo {
                     self.state = VaultState::Open;
+                    cx.world.shared.player.controls_locked = false;
                     let l = cx.progress.level(world_id);
                     if l.flags & level_flag::VAULT == 0 {
                         l.flags |= level_flag::VAULT;
@@ -221,7 +244,7 @@ impl LockGroup {
 
     fn goal_of(cx: &mut Cx<'_>, h: crate::object::Handle, g: i16) {
         for m in cx.world.children_of_class(h, id::STATE_MACHINE) {
-            cx.world.set_option(m, 516, OptionValue::Short(g));
+            crate::game::script_host::sly1::start_run(cx.world, m, None, Some(g));
         }
     }
 
@@ -254,10 +277,14 @@ impl ClassBehavior for LockGroup {
             .unwrap_or_default();
         self.locks.clear();
         for oid in named {
-            if let Some(h) = cx.world.find_oid(oid, Some(cx.me))
-                && !self.locks.contains(&h)
-            {
-                self.locks.push(h);
+            // The name is the lock's own or that of the proxy that places it, anywhere near the group.
+            let Some(h) = cx.world.find_nearest(oid, Some(cx.me)) else { continue };
+            let lock = match cx.world.class(h) {
+                Some(LOCK_CLASS) => h,
+                _ => cx.world.children_of_class(h, LOCK_CLASS).first().copied().unwrap_or(h),
+            };
+            if !self.locks.contains(&lock) {
+                self.locks.push(lock);
             }
         }
         for h in cx.world.children_of_class(cx.me, LOCK_CLASS) {

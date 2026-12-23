@@ -201,7 +201,7 @@ fn the_coffee_shop_floor_holds() {
     let (mut s, _) = session(&path, false);
     s.load_slot(s.find_world("v_apt").unwrap()).unwrap();
     let cw = game::sly3::crew::collision_from_world(&s.game.as_ref().unwrap().world);
-    let f = engine::collision::world::QueryFilter { two_sided: true, camera: false, ignore: None };
+    let f = engine::collision::world::QueryFilter { two_sided: true, ..Default::default() };
     // Where Sly used to fall through (worlds.md, the collision test vector): the floor polygon (z −33) is there.
     for (x, y) in [(-3109.0, 5002.0), (-2897.0, 5415.0), (-2848.0, 5579.0)] {
         let g = cw.ground_probe([x, y, 20.0], 2000.0, &f).map(|h| h.point[2]);

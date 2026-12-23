@@ -127,6 +127,10 @@ pub struct Progress {
     pub vaults: BTreeMap<u32, u32>,
     /// World-state bits per episode (lock groups, level-flow.md 7.1).
     pub episode_flags: BTreeMap<u32, u32>,
+    /// Values the levels' scripts keep, by (world id, key).
+    pub script_values: BTreeMap<(u32, i32), i32>,
+    /// Movies unlocked (bit n: movie title n, level-flow.md 10).
+    pub movies: u32,
     /// The adaptive difficulty tables (read from the player's executable), if available.
     pub difficulty_tables: Option<super::difficulty::DifficultyTables>,
 }
@@ -153,6 +157,8 @@ impl Progress {
             sprint: None,
             vaults: BTreeMap::new(),
             episode_flags: BTreeMap::new(),
+            script_values: BTreeMap::new(),
+            movies: 0,
             difficulty_tables: None,
         }
     }
@@ -223,6 +229,39 @@ impl Progress {
         l.flags |= level_flag::KEY;
         *self.keys.entry(world >> 8).or_insert(0) += 1;
         true
+    }
+
+    /// Beats the boss of a level: its boss flag, its episode complete, and the boss' movie (level-flow.md 10).
+    /// Returns false if it had been beaten already.
+    pub fn defeat_boss(&mut self, world: u32) -> bool {
+        let episode = world >> 8;
+        self.episodes |= 1 << episode;
+        if (1..=4).contains(&episode) {
+            self.movies |= 1 << (3 + 2 * episode);
+        }
+        let l = self.level(world);
+        let first = l.flags & level_flag::BOSS == 0;
+        l.flags |= level_flag::BOSS;
+        first
+    }
+
+    /// Unlocks an episode's introduction movie, when the episode is entered for the first time (level-flow.md 10).
+    pub fn enter_episode(&mut self, episode: u32) {
+        if (1..=5).contains(&episode) {
+            self.movies |= 1 << (2 + 2 * episode);
+        }
+    }
+
+    /// Game over, then "try again": 5 lives, no charms, the checkpoints cleared; what was earned is kept
+    /// (level-flow.md 4).
+    pub fn try_again(&mut self) {
+        self.lives = START_LIVES;
+        self.charms = 0;
+        self.respawn = None;
+        self.sprint = None;
+        for l in self.levels.values_mut() {
+            l.checkpoints = 0;
+        }
     }
 
     /// Marks a clue bottle collected. Returns (first bottle ever, first time every bottle of the level is in).

@@ -38,6 +38,9 @@ pub fn neutral_materials() -> MaterialTables {
     MaterialTables { friction: [e; MATERIAL_COUNT], elasticity: [e; MATERIAL_COUNT] }
 }
 
+/// Barriers (interactables.md 8).
+const BARRIER_CLASS: i16 = 52;
+
 /// Physics and collision for one world.
 pub struct PhysicsBridge {
     /// The collision world.
@@ -253,6 +256,13 @@ impl PhysicsSystem for PhysicsBridge {
             let Some((shape, material, fixed)) = entry else { continue };
             let b = self.cw.add_body(shape, wt[h.index() as usize], material, h.index(), fixed);
             self.body_of.insert(h.index(), b);
+            // A barrier that does not name the player lets the player through (interactables.md 8).
+            if world.sly1_meanings()
+                && r.class == BARRIER_CLASS
+                && let Some(p) = world.player
+            {
+                self.cw.set_open_to_player(b, !crate::behavior::hazard::Barrier::blocks(world, h, p));
+            }
             if self.slot_of_body.len() <= b.0 as usize {
                 self.slot_of_body.resize(b.0 as usize + 1, u32::MAX);
             }
