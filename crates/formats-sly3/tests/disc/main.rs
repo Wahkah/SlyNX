@@ -119,12 +119,13 @@ fn identity_and_executable_tables() {
     assert!(e.is_typed());
     assert_eq!(hexs(&d.executable.data[0x2419E0..0x2419E0 + 20]), "0000000000000000f90000001000000000000000");
     assert_eq!(d.classes.len(), 249);
-    assert_eq!((d.classes[0].base, d.classes[0].class, d.classes[0].last_derived, d.classes[0].size), (0, 0, 249, 16));
-    assert_eq!(
-        (d.classes[1].base, d.classes[1].class, d.classes[1].last_derived, d.classes[1].size),
-        (0x3409E0, 1, 2, 0x5000)
-    );
-    assert!(d.classes.iter().any(|c| c.class == 8));
+    // object-stream.md 3.1: class 0 covers every class, 8 only itself, 89 the classes 89 to 92.
+    assert_eq!((d.classes[0].class, d.classes[0].end), (0, 249));
+    assert_eq!((d.classes[1].class, d.classes[1].end), (1, 2));
+    let range = |c| formats_sly3::exe::class_range(&d.classes, c);
+    assert_eq!((range(0), range(8), range(89)), (0..249, 8..9, 89..93));
+    // rendering.md 2.1: only class 4 is a light.
+    assert_eq!(formats_sly3::scene::light_classes(&d.classes), (4, 4));
     // animation.md 2.1: the tangent multipliers.
     assert_eq!(d.tangent_multipliers, [60.0, 10.0, 10.0]);
     // disc.md 5.1 and 6: the world slots.

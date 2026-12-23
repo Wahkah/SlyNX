@@ -103,7 +103,7 @@ The game does **not** start a character at its own record's transform, except as
 1. Every world load is asked for an **arrival point**, an id. Exits and tasks name one; the boot, the world menu and
    a load with nothing named use the **default arrival id 424** (`0x1A8`; Sly 2 used 393). A second id, 425, is
    also used by checkpoints [R].
-2. The arrival point is looked up among the **checkpoints** (class 40 and the classes derived from it): a
+2. The arrival point is looked up among the **checkpoints** (class 40): a
    checkpoint matches if its OID equals the id, or if its scripts have added the id to the ids it answers to (they
    add 424 and 425). If an exit or task also names a key object, only checkpoints inside that object count. [R]
    Example [D]: v_ext has a checkpoint with OID **424** (in group `v_ext_rig`, the safe-house checkpoint) among its
@@ -356,7 +356,7 @@ Guards answer 938 through another routine (`0x00256FF8`), so these values are th
   test (`0x001A7A80`): no call passes a d-pad mask (`0x1000`, `0x2000`, `0x4000`, `0x8000`). The places that hand
   player control to another character (`0x001F4B00`'s 23 callers) are:
   - tasks and scripts (command `0x13`, the game object's method 983);
-  - the update shared by classes 86 and 170 (`0x002859F0`, vtable slot 18 / 72), which reads L3 `0x200` and Circle
+  - the update shared by classes 86 and 170 (`0x002859F0`), which reads L3 `0x200` and Circle
     `0x20`;
   - minigames (the lock) and vehicles.
 
@@ -629,3 +629,142 @@ show them are still open.
   for example Sly (0, 8043, 14790), (1, 8031, 14791) [D]. At load the game finds each tag among the character's
   collision entries and **turns it off** [R: the handler `0x00109BD0`]. Some states switch the entries back on;
   which states is open. These are collision shapes, not meshes.
+
+## 13. Carmelita as the player [X] [D]
+
+She is a class-60 body: a guard whose controls take over while the player has her. The same object 28 is used everywhere she
+is played: Venice's turf war (2114), Muggshot in Holland, the battery in China, `m6_freesly` on Kaine Island. Her
+per-frame routine is `0x0015FCA8`. All times are in seconds, speeds in units per second, buttons as in section 11.
+
+### 13.1 Controls
+
+| Button | What it does |
+|---|---|
+| Left stick | walk, run or strafe (13.2) |
+| **R1** | fire (13.3). A press counts for 0.25 s |
+| **Cross** | jump; still held in the air, or pressed again there, it becomes the high jump, once per flight; on a wall it jumps off |
+| **Square** | kick, on the ground and in the air |
+| **Circle** | crouch; letting go jumps high |
+| **Triangle** | **aim mode** on or off. It is on when she is taken over, except in the two-player modes |
+| L3 | plays sound 42 and calls the camera [I: puts it behind her] |
+
+Cross, Square and Circle count for 0.15 s after the press. They are tested in that order.
+
+### 13.2 States and movement
+
+The clip column gives the clip and its length at the speed of the record (option 115).
+
+| State | Clip | Left when |
+|---|---|---|
+| 0 stand, aim mode | 8917 | — |
+| 1 strafe, aim mode | set 13: forward 8842, back 8840, sides 8838 and 8836; 0.5 s at 0.85 | the stick is let go |
+| 2 stand | 8844 | — |
+| 3 walk, stick at 0.7 or less | 8828, 1.0 s at 1.2 | — |
+| 4 run, stick above 0.7 | 8846, 0.5 s at 0.9 | — |
+| 5, 6 jump | 8826, 1.5 s | landing |
+| 7 high jump | 8824, 1.5 s at 0.8 | landing |
+| 10 fall | slot 22: 8826 | landing |
+| 11 kick | 8834, 0.67 s | the clip ends. Cross within it jumps, on the ground only |
+| 12, 20 back to a safe place | — | 13.4 |
+| 13 hurt | the guards' reactions ([guards.md](guards.md) 4c) | the reaction ends |
+| 14 defeated | 8832, 2.0 s; 8810, 3.67 s in water and deadly ground | — |
+| 15 slides down a wall, facing it | 8872 | Cross: jump (6). No wall: 10 |
+| 16 coughs in a smoke ball (class 20) | 8818, 1.5 s | she is out of it |
+| 18 crouch | 8812, 0.5 s | Circle let go: 19 |
+| 19 big jump | 8826 | landing |
+
+- On the ground (0 to 4) she falls (10) after 0.1 s without a floor.
+- **Aim mode on**: she always turns to the camera's heading. The stick moves her at **850**. Away from her facing the speed
+  is less: × (cos a + 0.8 (1 − cos a)) up to 90° at angle a, × 0.8 beyond.
+- **Aim mode off**: she turns to where she goes. **Walk 300, run 850.** Her clips' own travel is not used for this.
+- **850 is not constant when Sly's object is in the world**: then it is 800 + 0.075 × the distance to him, kept
+  between **850** and **1,100** [X: `0x001611B0`, constants at `0x00320AD0`]. (Correction: an earlier version gave
+  800 as the lower limit.) This serves the chases between the two; in the four jobs above it is 850 [I].
+- **In the air** (5 to 10, 19) and in the kick the stick gives **800** × its deflection.
+- **Gravity** in her jumps is −2,275 × 1.6² = **−5,824**.
+
+| Jump | Height | Reach |
+|---|---:|---:|
+| Cross (5) | 215 | 450 |
+| Cross held or pressed again in the air (not in 7 itself), no floor within 0.075 s (7) | 315 | 450 |
+| Circle (19) | 900 | 1,200 |
+| the power-up's jump (8), gravity × 0.75 | 1,200 | 2,000 |
+
+  That the first number is the height and the second the reach is [I]: with 215 and −5,824 she is in the air for 0.54 s,
+  and 450 in that time is 828 per second, close to her run.
+- **The kick** has contact part 8368: kind `0x200`, amount 10, on from 0.17 to 0.33 s.
+- **Stuck help**: when contacts hold her without letting her move, she is put into the jump (`0x00161140`).
+
+### 13.3 Shooting
+
+- **One press, one shot.** The arm clip 806 plays over what she does (0.5 s at speed 2, so 0.25 s). The shot leaves at its
+  event 682, **0.125 s** after the press. The next press counts once the clip has gone, so about four shots per second [I
+  for the figure; the blend out is not counted].
+- She can't fire while kicking, hurt, defeated, on a wall, coughing or crouching (states 11 to 18 and 20). A clip that has
+  begun is stopped.
+- The shot is template **8464** (class 91), taken from placement 6676 at her gun. No free copy in its pool: no shot.
+
+| Template | Speed at the start, then | Amount | Kind | Blast radius (427) |
+|---|---|---:|---|---:|
+| 8464, the ordinary shot | 4,000 | **25** | `0x800` (2048) | 200 |
+| 8446, charged (8444) | 8,000, homing | 20 | `0x800` | 200 |
+
+  Speeds: options 452, then 455 (class 91) or 457 (class 92) [X]. Amount and kind: 439, 438.
+- **The charged shot isn't reached in play.** Its steps exist (a machine 808 that goes to state 810 while the
+  button is held, and a shot on release), but nothing in the code starts the first of them. Holding R1 does no
+  more than pressing it. [X: every call of the routine that sets the fire step was read]
+- **Auto-aim** (`0x00161720`). Of the objects that the class test 261 accepts (guards among them; the rest of the test was not read), the nearest that passes every test is taken:
+  - it is between **150** and **6,000** away (13.5 for the exception), and it isn't a guard that is already
+    defeated [I for "defeated"];
+  - aim mode on: it is on the screen within ±0.4 of the middle in both directions;
+  - aim mode off: within ±0.3 rad of the horizontal, and ±0.2 rad of her heading.
+
+  The shot then goes to where the target will be in **0.25 s** at its present velocity. Without a target it goes to the point
+  4,000 away in the middle of the screen (aim mode on) or straight ahead of her (off).
+- She has a list of her own targets (count +0x17F8, list +0x17FC). When it isn't empty only those are tried.
+  Scripts do, in the last episode (13.5).
+
+### 13.4 Health, hits and defeat
+
+- Maximum health **600** (option 937). Hits come through the guards' routine; the amount is scaled as for the crew
+  (section 5a) [I for guards' hits].
+- **Water and deadly ground** (kinds `0x2000`, `0x4000`): she loses **10**, scaled by the difficulty help. If she has health
+  left and a safe place is known, she is put there and held for 0.5 s (state 20). In the two-player modes she is
+  thrown there instead (12). Without a safe place she is defeated.
+- **At 0** she goes to state 14. Task event 16 is broadcast with her at once, and **task event 12**, the player's defeat, at the
+  clip's event 811. From there the job's ordinary rule applies ([missions.md](missions.md) 3.2).
+- **Power-ups** (items 50 to 53, used with **L1**, mask 4 (hint 5595; correction 2026-12-23: not L2)) cost 34 of 100 power for 50 (the big
+  jump) and 51 (a shot at a locked target), and 100 for 52 (jumps to a safe spot or to Sly) and 53 (a hit on Sly).
+  They belong to the two-player chase; no job of the story gives them [I].
+
+### 13.5 Her camera and her sight [X] [D]
+
+- **Aim mode** switches both (`0x0015FD58`), when she is taken over and at each press of Triangle: her own camera
+  zone 8359 (option 1544, [camera.md](camera.md) 3) is turned on for her player alone, wherever she stands, and the
+  **sight** (screen object 8364, option 1541) is shown. Leaving aim mode, or losing control of her, takes both
+  away; then the world's ordinary camera zones follow her.
+- **The zone's settings** [D]:
+
+  | Setting | Value |
+  |---|---|
+  | distance behind her (205) | **380** |
+  | field of view (241) | **1.1 rad** |
+  | screen offset y (213) | −0.25 (x: 0) |
+  | focus point (214) | 0, the base point |
+  | tilt limits (221) | −0.49 to 1.55 rad |
+  | turning by itself (215) | **0**: none |
+  | allowed behaviour (224) | 4: only the player turns it |
+  | priority (225) | 3 |
+
+- **The right stick** turns it as any other camera: up to 2.5 rad/s sideways and 1.0 rad/s up and down. The amount
+  goes with the **square** of the deflection. There is no finer speed for aiming.
+- The sight stays in the middle of the picture as far as the code goes: nothing moves it. It has two states of its
+  own, part 958 (shown) and 960 (gone) [D]. Its picture is in the file.
+- The second screen object 8366 (option 1540) is never read by her code, so it isn't shown [X: no read of its field
+  found].
+- **Her own target list** (13.3) is filled by script ID **1420**, a method that takes a list of up to 32 objects;
+  an empty list frees her again. Script ID **1421** (option 1549) is the greatest distance of auto-aim, 6,000 by
+  default. Only the last episode uses them [D]: while she shoots the land beast (4354) its point 15599 is her only
+  target and the distance is 50,000, both put back afterwards; in script 4561 her only target is Dr. M.
+
+**Not read:** the clips' blend times.

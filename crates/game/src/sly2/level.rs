@@ -71,7 +71,7 @@ pub fn upload_stage<B: Backend>(
 }
 
 /// How a character's draw is drawn (`None`: left out): its shader's look in its pass, as the level's draws are;
-/// shadow hulls and projected volumes (kinds 2 and 3) are not part of the character.
+/// shadow hulls and light-and-shadow volumes (kinds 2 and 3) are not part of the character.
 fn character_look(input: &SceneInput<'_>, d: &super::skin::SkinnedDraw) -> Option<(stage::geometry::DrawLook, f32)> {
     let sh = input.scene.materials.get(d.material as usize)?;
     if matches!(sh.kind, 2 | 3) {

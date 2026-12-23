@@ -63,7 +63,7 @@ high. "Seconds" is pictures / frame rate; "audio s" is the `SSbd` size / 2 / 16 
 | 19, 21 | `0x152` | 1705042 | 1376260 | 132 | 4.40 | 44100 | 222144 | 4.41 | `e8ca0371c28b4c08dd8d168eb85dc1efcbba82705bdcb7745286e4a615413ae3` |
 | 20, 22 | `0x153` | 1705715 | 5832708 | 438 | 14.60 | 44100 | 736960 | 14.62 | `7b2bb9a67517b7d62408e47d2239554718ca52b072abbc50dc94ea2c797b8cc9` |
 
-Movie 2 (`0x151`, 746 s, the only 29.97/s and 48 kHz one) is presumably the end credits [I]. Audio minus pictures, in seconds, per movie: 0x14F +2.02, 0x150 +1.37, 0x151 +0.00, 0x130 +0.20, 0x12F +0.37, 0x14E +2.70, 0x134 +0.50, 0x135 +0.93, 0x139 +0.18, 0x13A +1.80, 0x13E +1.02, 0x13F +0.74, 0x144 +1.58, 0x145 +0.46, 0x146 +0.47, 0x14A -1.23, 0x14B +2.05, 0x14C -0.29, 0x14D +3.20, 0x152 +0.01, 0x153 +0.02. The audio runs from 1.23 s shorter (`0x14A`) to 3.20 s longer (`0x14D`) than the pictures; for example `0x14E`'s audio is 2.70 s longer. [D]
+Movie 2 (`0x151`, 746 s, the only 29.97/s and 48 kHz one) is an extra that opens at 70 % of the challenges, not the end credits ([missions.md](missions.md) 17.4; correction 2026-12-23) [X]. Audio minus pictures, in seconds, per movie: 0x14F +2.02, 0x150 +1.37, 0x151 +0.00, 0x130 +0.20, 0x12F +0.37, 0x14E +2.70, 0x134 +0.50, 0x135 +0.93, 0x139 +0.18, 0x13A +1.80, 0x13E +1.02, 0x13F +0.74, 0x144 +1.58, 0x145 +0.46, 0x146 +0.47, 0x14A -1.23, 0x14B +2.05, 0x14C -0.29, 0x14D +3.20, 0x152 +0.01, 0x153 +0.02. The audio runs from 1.23 s shorter (`0x14A`) to 3.20 s longer (`0x14D`) than the pictures; for example `0x14E`'s audio is 2.70 s longer. [D]
 
 ## 3. Open questions
 

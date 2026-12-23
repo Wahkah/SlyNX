@@ -287,10 +287,10 @@ the one the quoted list was written in.
   procedure's variables, the variables of the procedures around it in the source, the module's, and so on.
 - **Quoted code has no environment of its own.** `quote` returns the list as it is (`0x0012983C`). Only a `lambda`
   keeps the environment it was made in.
-- The usual case on the disc is `(foreach (lambda (s1316) (op47 s1316)) list)` inside a handler or helper whose
-  parameter is `s1240` [D]. The quoted code names `s1240`, for example `((op117 s1240 394) (quote (49 2)) 8880 8)`. It
-  is found because the inner `lambda` was made while the helper was running, so the helper's variables surround it.
-  Evaluated in the world's environment the same code gives "unbound 1240".
+- The usual case on the disc: a handler or helper with the parameter `s1240` goes through a list of quoted calls and
+  runs each one with 47 inside a small `lambda` [D]. The quoted code names `s1240`. It is found because the inner
+  `lambda` was made while the helper was running, so the helper's variables surround it. Evaluated in the world's
+  environment the same code gives "unbound 1240".
 - For each (45), map (43) and filter (44) call the procedure with each element **quoted** (`0x001230A0`). So an
   element that is itself code reaches the parameter unevaluated, and 47 is what runs it.
 - A `define` inside the evaluated code would bind in the caller's innermost environment [I from the same rule].
@@ -398,13 +398,14 @@ marked [I].
 | 1208 | placement (1284) | 123 | read | the copy that is out at the moment, or null. Unlike 1207 ([guards.md](guards.md)) it never makes one |
 | 1207, 1210, 1211 | placement | 57, 53, 98 | methods | get a copy, unlock it, give it back ([guards.md](guards.md)) |
 | 195 | any solid (78) | 67 | write | its turning speed, a vector; 194 is the moving speed |
+| **39** | any placed object (25) | 164 calls | method, an object | **put at that object**: it takes its position and its **whole** rotation, and its parent frame (`0x001C8FB0`). Unlike command `0x22` it keeps pitch and roll and never looks for the ground |
 | 185 | any solid (71) | 36 | write | true: locks are ignored [R]. Scenes set it on characters that they move themselves |
 | 131 | any solid (57) | 45 | method, seconds | fade it out over this time and then take it away |
 | 133, 134 | any solid (59, 60) | 33, 10 | write | the fade in and out times used when it appears or goes [I for the split] |
 | 212, 213 | any solid (88, 89) | 60, 10 | methods | start a rumble pattern for this object's player; stop it [I] |
 | 383 | character (256) | 188 | method, (part, flag) | the part that the loose, simulated pieces (tail, hair, cloth) are measured from. When it changes, their points are carried over. Looks only [I for the names] |
 | 946 | character (945) | 59 | read | the character's own aiming or view camera object, or null [I] |
-| 943, 1072 to 1079 | character (942) and its pad | 9 | read | 943 is the player's pad. On it 1072 and 1073 are the left stick's y and x, −1 to 1; 1079 is a method "is this button held", with a mask |
+| 943, 1072 to 1079 | character (942) and its pad | 9 | read | 943 is the player's pad. On it 1072 and 1073 are the left stick's x and y (correction: an earlier version had them the other way round), −1 to 1; 1079 is a method "is this button held", with a mask |
 | 388 | controllable object (261) | 23 | read, write | its present forward speed. The class decides the option: 1636 for the truck, 1717 for a biplane |
 
 **State machines and clips**
@@ -423,7 +424,10 @@ marked [I].
 | 392, 393 | guard (265, 266) | 35, 36 | method (action), method | add one attack to those he chooses from; empty that list. Boss fights empty it and refill it per phase |
 | 394 | guard (267) | 35 | method (kinds, clip, flags) | the clip for these situations ([guards.md](guards.md)) |
 | 406 | guard (279) | 35 | read, write | his target; null: none |
-| 407, 408 | guard (280, 281) | 19, 9 | method (class or object, state), method | add something he may detect; take it out again |
+| 407, 408 | guard (280, 281) | 19, 9 | method (class, priority), method (class) | watch every object of a class; stop watching it. 409 to 411 and what "watch" means: [guards.md](guards.md) 4g. Correction: the second value is a priority, and one object is 409's work |
+| 436, 437 | guard (309, 310) | 9, 9 | write | near and far pursuit range |
+| 440, 441 | guard (313, 314) | 2, 2 | write | the circling distances |
+| 456, 464 | guard (329, 337) | 5, 3 | write | the sight flags; strikes without waiting for his turn |
 | 412 | guard (285) | 12 | method (class) | never choose a target of this class. Room for 5 |
 | 435 | guard (308) | 35 | write | false: he cannot be a target of the player's locks and pickpocketing [I]. The scenes set it with 425 and 951 |
 | 445 | guard (318) | 9 | method (list, list) | hands two lists of objects to his reaction [I] |
@@ -459,7 +463,7 @@ marked [I].
 | 1105 | breakable (1126) | 30 | read | who hit it last |
 | 1111 | breakable (1145) | 30 | method, 0 or more values | act as if it had been hit; it goes through the same steps as a real hit |
 | 973 | loot, pickup (973, 1263) | 8 | read, write | which kind of loot it is |
-| 522 | place for a guard (407) | 14 | write | whether this place may be used [I] |
+| 522 | attack object (407) | 14 | write | whether the guard may choose this attack now ([guards.md](guards.md) 4h; correction: an earlier version called it a place) |
 | 615 | gadget slot (533) | 11 | read | the gadget in it, −1 for none |
 | 283 | speech (146) | 33 | method (−1: any) | true while a line is being spoken |
 | 272 | sound (135) | 12 | method | stop it. On a screen object (1218) 272 starts the clip for a state |
@@ -706,7 +710,7 @@ group `h_macro` and others) is the Sly 3 form of Sly 2's fade object [R]. It hol
 | 1080 | +0x5C | a kind (1 ×835, 2 ×27, 0 once) | |
 
 Starting does nothing while the fade's in-world flag (bit 0 of byte +0x2F) is set. Otherwise it writes the game
-time (`0x0036BB98`) to +0x58 and adds the object to the world through its vtable [X]. While in the world, the fade
+time (`0x0036BB98`) to +0x58 and adds the object to the world [X]. While in the world, the fade
 covers the screen. Over the first time it blends from the start colour to the middle colour, then holds the middle
 colour, then blends to the end colour over the third time. When all three times have passed, it removes itself
 [R: Sly 2's behaviour].
@@ -800,14 +804,13 @@ are in the order of the arguments.
 ### 7.2a Commands `0x2E` and `0x43` [X; R for argument names]
 
 - **`0x2E` (`www`: animation, prize object, value)** awards a **prize**: the handler (`0x00227C64`) finds the
-  objects and calls `0x00154EF0`, the reference's StartPrizeInteract. In 2363 it is `0x2E (7335, 139920, 1180)`:
+  objects and calls `0x00154EF0`. In 2363 it is `0x2E (7335, 139920, 1180)`:
   Bentley's prize animation 7335 on the prize placement 139920, with 1180 [I: the third word's meaning]. Then
   the script removes the prize.
 - **`0x43` (sound, object, fall-off start, fall-off end, three floats)** **plays a sound on an object**. The handler
-  (`0x0022846C`) calls `0x0025DB38` (GSoundPitchOffset in the reference's map; the reference's PlayAsegaSound),
-  and the runner keeps the sound, so it is stopped when the runner retires (7.3a). The three floats are volume,
-  pitch offset and a third value [R]. In 2363 it is `0x43 (490, 93391, 300, 3000, 0, 0, 1.0)`: sound 490 at the
-  door. `0x44` stops it.
+  (`0x0022846C`) calls `0x0025DB38`, and the runner keeps the sound, so it is stopped when the runner retires
+  (7.3a). The three floats are volume, pitch offset and a third value [R]. In 2363 it is `0x43 (490, 93391, 300,
+  3000, 0, 0, 1.0)`: sound 490 at the door. `0x44` stops it.
 
 ### 7.3a When a script ends, and what a runner releases [X]
 
@@ -871,32 +874,19 @@ are in the order of the arguments.
 
 ### 7.4 Module environments and copied groups [X] [D]
 
-- **One script block per group, loaded once per world load.** The world loader (`0x0014F440`, the reference's
-  LoadSwFromBrx) loops once over the groups (`0x0014F750` to `0x0014F9C0`). Per group it calls the script-block
-  loader `0x002499F0` once. That loader evaluates each module into a new frame (`0x002BA9A8`), keeps the frames
-  in a block {key, count, frames}, and makes the block current (world +0x3F18; block list +0x3F1C). The current
-  block is cleared after the group (`0x0014F870`).
-- **Objects bind to the shared module frame.** New objects (`0x00150690`, PloNew) look up frame n of the current
-  block (`0x00249B78`). They store it in their environment slot with a reference-counted assignment
-  (`0x002BAA50`), not a copy. Proxy overrides (`0x001FA778`) do the same, then make the frame's parent the
-  object's previous frame. So the objects of a group's **first copy** share that module's top-level variables.
-  Later copies get their own cloned frames (next item).
-- **Group copies clone their objects, and the clone clones the environment** (correction; matches the Sly 2
-  finding) [X].
-  - After a group's objects are loaded and its block is cleared, the world loader runs `instances − 1` more
-    passes (`0x0014F8D8` to `0x0014F91C`, counting to the group's instance count at +0x8). Each pass clones every
-    object of the group with `0x001507E0` (the reference's PloCloneLo).
-  - PloCloneLo makes a new object (`0x00150690`) and calls the source's clone method, vtable slot 44 (+0x160).
-    The base clone (`0x001C8BF0`) clones the source's frame with `0x00129BE0` (CFrame::CloneTo): the same
-    parents, the bindings copied, and procedures re-closed over the new frame (CProc::CloneTo, `0x0012ACC8`). It
-    then stores that new frame in the clone's environment slot (`0x002BAA50`).
-  - Pool leases clone the same way: placement instances taken with script ID 825 / command `0x6F` go through
-    `0x001FBB08`, and `0x001FB408` → `0x001FB494` clones the frame.
+- **Each group's script block is loaded once per world load** (`0x002499F0`). Every module is evaluated once, which
+  gives it one set of top-level variables.
+- **The objects of a group's first copy share that set** (`0x00150690`, `0x00249B78`). A module that a placement
+  attaches (`0x001FA778`) looks up names it doesn't define among the variables the object had before.
+- **Later copies get a set of their own** (correction; matches the Sly 2 finding) [X]. When a group has more than one
+  instance, each further copy starts with the values the first copy's variables have at that moment
+  (`0x001507E0`). Procedures in the copied set use the copied variables, not the first copy's.
+- Instances taken from a placement's pool (script ID 825, command `0x6F`) work the same way (`0x001FBB08`).
 - So **each copy gets its own copy of the module's top-level variables**, cloned from the first copy's frame
   at the time of cloning. The first copy keeps the frame of the block load. For v_gauntlet's `generator_rig`
   (2 instances, taken by placements 139785 and 140134), the spawner's s1856 / s2324 … are separate per copy, and
-  each copy's event 0 `set`s its own. A port must clone the module frame (bindings copied, closures re-bound)
-  for every object copy and every pool lease, rather than sharing it.
+  each copy's event 0 `set`s its own. A port must copy the variables for every object copy and every pool instance,
+  rather than sharing them.
 
 ## 8. Test vectors
 
@@ -905,13 +895,14 @@ All from v_apt (world 5, decompressed SHA-256 `4b8beaf0de21ccf5a3694b9feced105a6
 
 - 22 groups carry scripts, 211 modules.
 - Group 9 (`v_macro`) has 144 modules; its script block's module count is at `0xCCA5C`. Its module 1 starts at
-  `0xCCC65`, 40 bytes, first bytes `1d 8f 1d 82 96 00 00 00 00 1d 8e 9d 16 d8 04 00`, and reads
-  `(begin (define s0 (lambda (s1240) ((op117 (op124) 290) 46))))`: the handler of event 0 gets option 290 of the
+  `0xCCC65`, 40 bytes, first bytes `1d 8f 1d 82 96 00 00 00 00 1d 8e 9d 16 d8 04 00`, text form
+  ([../sly1/scripts.md](../sly1/scripts.md) 10) of 61 characters with SHA-256
+  `c78f88fc85964cd9651fbaa92835f5290759948ef77dcf3c3ba0ae1bbc75e83e`. The handler of event 0 gets option 290 of the
   object from 124 and calls it, as a method, with 46. Object 2055 (class 2) names this module.
-- Group 9, module 117 at `0xDA05F`, 63 bytes:
-  `(begin (define s24 (lambda (s1240) ((op117 (op117 s1240 1295) 2717) s1240 140196 (quote (140197))))))`, named by
-  object 2447 (class 169): event 24 reads the object's option 1295, then that object's custom property 2717
-  (a procedure), and calls it.
+- Group 9, module 117 at `0xDA05F`, 63 bytes, text form of 101 characters with SHA-256
+  `6b6c368d24932154f7700999cc5c32fc02d792c7e3616fccac38fd9542821801`, named by object 2447 (class 169).
+  Event 24 reads the object's option 1295, then that object's custom property 2717 (a procedure), and calls it with
+  the object, 140196 and the list (140197).
 - Command script OID 2088 (class 135, group `v_macro`; record header at `0xEAA2A`, bytes `01 01 00 03 00 87 00 28 08 00 00
   ff ff 50 00 00 00`: mode 1, world filter (3), class 135, OID 2088, no module, size 80; body at `0xEAA3B`) has no
   options and 4 commands:

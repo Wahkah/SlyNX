@@ -29,7 +29,7 @@ sources:
     used_for: value type 22 and argument tag 15 counts, the option-26 count, the corrected test-vector offset
   - kind: executable
     what: SCUS_973.16 (SHA-256 a511a94b…6a73), the class range table at 0x002BAAE8 (199 entries of 20 bytes) and the class test 0x00132B10 (2026-11-21)
-    used_for: the class tree and the class test (section 3.1) [D]
+    used_for: the class test (section 3.1) [D]
   - kind: executable
     what: SCUS_973.16 (SHA-256 a511a94b…6a73), the script option read 0x00200BA0 (test at 0x00200BA4) and 0x001FFD98 (flag test at 0x001FFDD8) (2026-11-21)
     used_for: method, field and getter entries (section 1.1) [D]
@@ -208,7 +208,7 @@ All 43 worlds walk to the end with this rule [D].
 Class IDs 2 to 133 occur. "Layout" names the on-disc body layout:
 
 - **solid**: classes/solid-object.md (transform list, mesh set, collision, options, children);
-- **solid + name**: the solid layout followed by one `u16`-length name string (classes/solid-object.md 6);
+- **solid + name**: the solid layout followed by one `u16`-length name string (classes/solid-object.md 1, row 9);
 - **placement**: classes/placement.md;
 - **options**: an option list only (classes/simple-layouts.md);
 - **header + options**: transform header and option list (classes/simple-layouts.md);
@@ -270,57 +270,41 @@ package names and name strings in the data [D] or the earlier research [R]; "?" 
 
 Only classes with the solid layout carry drawable geometry [D]. The record count over all worlds is 42,097 [D].
 
-### 3.1 The class tree and the class test (added 2026-11-21)
+### 3.1 The class test (added 2026-11-21, shortened 2026-12-23)
 
-**The test is "is-a", not exact match** [D]. The class test `0x00132B10` answers true when the object's class
-number c satisfies **C ≤ c < end(C)** for the asked class C. Script ID 3 (stream option 2, handler `0x00100228`)
-uses it, as do the engine's own class checks. end(C) is the third word of entry C in the class table at
-`0x002BAAE8`. The table has 199 entries of 20 bytes: parent entry address, class number, end, object size,
-constructor. Every class's descendants follow it directly in the numbering, so the range is exactly the class and
-everything derived from it. A leaf class (end = C + 1) is matched exactly.
+**A test for class C is true for the class numbers C to end(C), both included** [D]. Script ID 3 (stream option 2,
+handler `0x00100228`, test `0x00132B10`), operation 120 and the class lists in options 418, 433 and 1025 all test
+this way. For most classes end(C) = C, so the test is exact. These are the classes that cover more than their
+own number, as far as the disc's scripts and options test them or a rule in these specs needs them [D for the
+numbers]:
 
-Every class with descendants, its parent and its range [D]:
+| Asked class C | True for | Tested by |
+|---:|---|---|
+| 0 | every class | option 1025 |
+| 6 | 6, 7 | script ID 3, operation 120 |
+| 10 | 10 to 14 | the guards' "use" command ([options-by-class.md](options-by-class.md) 2.2, command 606) |
+| 22 | 22 to 27 | script ID 108 on a volume ([missions.md](missions.md)) |
+| 24 | 24, 25 | script ID 3 |
+| 30 | 30 to 33 | explosion parts ([classes/effects-logic-ui.md](classes/effects-logic-ui.md) 2) |
+| 35 | 35 to 37 | "use" on an interaction spot (script ID 235) |
+| 48 | 48 to 108 | operation 120, option 1025 |
+| 50 | 50 to 78 | script ID 3, options 433 and 1025, command 632 |
+| 51 | 51 to 68 | script ID 3, operation 120, option 1025 |
+| 52 | 52 to 55 | script ID 3, options 418, 433 and 1025 |
+| 56 | 56 to 67 | script ID 3, operation 120, options 433 and 1025 |
+| 58 | 58, 59 | operation 120 |
+| 71 | 71 to 76 | operation 120 |
+| 79 | 79 to 82 | script ID 3, operation 120, options 433 and 1025 |
+| 80 | 80 to 82 | operation 120 |
+| 90 | 90 to 95 | script ID 3 |
+| 100 | 100 to 102 | operation 120, option 433 |
+| 109 | 109, 110 | operation 120 |
 
-| Class | Parent | Range |
-|---:|---:|---|
-| 0 | — | 0–198 (everything) |
-| 2 | 0 | 2–133 |
-| 3 | 2 | 3–47 |
-| 6 | 3 | 6–7 |
-| 8 | 3 | 8–9 |
-| 10 | 3 | 10–14 (curves) |
-| 18 | 3 | 18–19 |
-| 22 | 3 | 22–27 (volumes, including 24–25 and the doors, 26) |
-| 24 | 22 | 24–25 |
-| 30 | 3 | 30–33 |
-| 32 | 30 | 32–33 |
-| 35 | 3 | 35–37 |
-| 48 | 2 | 48–108 (all solids) |
-| 50 | 48 | 50–78 |
-| 51 | 50 | 51–68 |
-| 52 | 51 | 52–55 (the three playable characters are 53–55) |
-| 56 | 51 | 56–67 (guards and other characters) |
-| 58 | 56 | 58–59 |
-| 71 | 50 | 71–76 |
-| 79 | 48 | 79–82 |
-| 80 | 79 | 80–82 |
-| 84 | 48 | 84–85 |
-| 90 | 48 | 90–95 (pickups 91–95) |
-| 100 | 48 | 100–102 |
-| 109 | 2 | 109–110 |
-| 126 | 2 | 126–131 (screens) |
-| 138 | 0 | 138–144 |
-| 148 | 0 | 148–150 |
-| 155 | 0 | 155–198 |
-| 157 | 155 | 157–163 |
-| 160 | 157 | 160–163 |
-| 166 | 155 | 166–168 |
+Every other class number that the disc tests matches only itself, for example 26, 53, 57, 81 and 92. (The list comes
+from every script module and object option list of all 43 worlds.)
 
-All other classes are leaves. Each leaf's parent is the nearest class above it whose range contains it, for
-example 26 → 22, 53 → 52, 57 → 56, 59 → 58, 81 → 80, 92 → 90, 127 → 126.
-
-Among the values scripts pass, **26, 81 and 92 are leaves** and match exactly. **52** covers 52–55, **56** covers
-56–67, **90** covers 90–95, **48** covers every solid (48–108) and **22** every volume (22–27).
+**Where the numbers are.** The table at `0x002BAAE8` has 199 entries of 20 bytes, one per class: the class number is
+the second 32-bit word, and the third is end(C) + 1. A port needs nothing else from it.
 
 ## 4. Object identity
 

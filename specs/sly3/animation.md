@@ -84,7 +84,8 @@ second.
 As Sly 2 except [R; D that every clip parses]: kind 2 is (`s16`, `s32`); kind 3 is (`u16` frames, `s16`, `s32`);
 kind 17 is (`s32`, `s32`, `f32`); new kinds 25 and 26 carry one `s32`. Kind 5 (seek: `u16` frames, `f32` speed) still
 marks a looping clip. The full payload table: kind 0 `s16`, 3 × `s32`, 3 × `f32`; 1 and 21 `s16`; 4, 11, 12, 22, 25,
-26 `s32`; 7, 8 `s32`, `f32`; 13 to 16 two `s32`; 20 `s32`, `s32`, `f32`; 24 three 8-byte values; others nothing.
+26 `s32`; 7, 8 `s32`, `f32`; 13 to 16 two `s32` (13 shows and 14 hides a mesh part, 15 switches a contact part on and 16 off;
+the second value names the part) [X: `0x001386B0`, `0x001386F4`; D]; 20 `s32`, `s32`, `f32`; 24 three 8-byte values; others nothing.
 
 ## 3. Evaluation
 
@@ -124,8 +125,10 @@ A clip is class **130**. Starting it gives a **running clip** (a playback), clas
 - The time is then brought into range (`0x00138938`): round for a looping clip, back and forth for a ping-pong clip,
   otherwise held at 0 or at the end. At that limit the speed can no longer point outwards.
 - The third argument replaces the base speed. **It can be negative**: the clip then runs backwards. 0 holds it.
-- The speed that counts is the base speed times two factors of the playback. One of them comes from the clip's
-  options 116 (a value plus a slope times d) and 117 (its limits).
+- The speed that counts is the base speed times two factors of the playback. One is the clip's own speed, option **115**
+  (1 when absent; `0x001376D0`). The other comes from the clip's options 116 (a value plus a slope times d) and 117 (its limits).
+  So the time a clip really takes is its length ÷ these, and the same goes for its events: a clip of 1.5 s with 115 =
+  1.25 is over in 1.2 s, and its event at 0.5 s comes after 0.4 s.
 - The pose is applied at once, not on the next frame. On a playback that has already ended the call does nothing.
 
 ## 4b. Which way a rig faces [D]

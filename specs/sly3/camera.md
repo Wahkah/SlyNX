@@ -52,15 +52,14 @@ Class 5 also carries 167, 168, 181, 183 to 188 (open). Defaults as Sly 2 1 [R].
 - Option meanings, Sly 2 numbers and disc counts: [options-by-class.md](options-by-class.md) 2.1.
 - **Priority**: option 225 (Sly 2's 200), view-stack priority base; the follow view is pushed at 225 + 2 as in Sly 2
   [R].
-- **Switching: a zone is on while it is in the world** [X]. Sly 3 has no switching-mode option (Sly 2's 214) and
-  no on/off field. The zone's load-time setup (`0x00273BB0`) sets +0x12C = 7 (the allowed behaviour bits, option
-  224), +0x134 = −1 (option 227, never set on the disc) and +0x19C = 0. None of these is a mode, and nothing else in
-  the zone's code reads +0x134. When the zone enters the world (vtable slot 25, `0x00273CC0`), it is appended to
-  the world's camera-zone list at `0x00479370` (`0x0011AF60`, the list append). When it leaves the world (slot 24,
-  `0x00273C28`), it is taken out of every player's remembered-zone list (`0x00166228`) and removed from the world's
-  list (`0x0011B028`, the list removal, which also fixes running iterators). A zone
-  in the list follows the player's position, as Sly 2's mode −1: it pushes its follow view while the player is
-  inside, and the highest priority wins.
+- **Switching: a zone is on while it is in the world** [X]. Sly 3 has no switching-mode option (Sly 2's 214) and no
+  on/off field. The zone's load-time setup (`0x00273BB0`) sets +0x12C = 7 (the allowed behaviour bits, option 224),
+  +0x134 = −1 (option 227, never set on the disc) and +0x19C = 0. None of these is a mode, and nothing else in the
+  zone's code reads +0x134. When the zone enters the world (`0x00273CC0`), it is appended to the world's camera-zone
+  list at `0x00479370` (`0x0011AF60`, the list append). When it leaves the world (`0x00273C28`), it is taken out of
+  every player's remembered-zone list (`0x00166228`) and removed from the world's list (`0x0011B028`, the list
+  removal, which also fixes running iterators). A zone in the list follows the player's position, as Sly 2's mode
+  −1: it pushes its follow view while the player is inside, and the highest priority wins.
 - **So a zone starts on**, unless one of the general world-membership rules keeps it out [X for 27, R for the rest]:
   - option **27** (removed at level start; its load method is `0x00100B08`, the only option with that method);
   - its option set not being the one chosen at load (the condition-picked option sets, [conditions.md](conditions.md));
@@ -115,12 +114,14 @@ Found by matching Sly 2's constant blocks against Sly 3's executable (16-byte ch
 | obstruction check (first 16 bytes) | `0x2C4110` | `0x003212F8` |
 
 Not found as data words in Sly 3 (probably immediate values, or changed): the 0.75 s hold, the 10 s manual-turn
-delay, the 2.5 rad/s passive-lead limit, the manual orbit speeds (2.5, 1.0, 15), the return smoothing (5, 0, 0.25,
+delay, the 2.5 rad/s passive-lead limit, the return smoothing (5, 0, 0.25,
 35) / (10, 0, 0.1, 100) and the springs (15 / −8, −10 / −5). A port uses Sly 2's values for these (open question 1).
 
 ## 7. Open questions
 
-1. The Sly 3 values of the camera constants not found as data (section 6).
+1. The Sly 3 values of the camera constants not found as data (section 6). Settled: the manual orbit's speeds are
+   Sly 2's, **2.5** and **1.0** rad/s, at `0x00345098` (a table of 16 bytes per kind of view: two direction flags,
+   then the two speeds) [X]. The binocucom's entry is 0.9 and 0.8.
 2. Class 5's other options, and whether 176 is the far clip.
 3. (Settled: zones are on while in the world; section 3.) Whether any zone carries a forced state elsewhere, e.g. in its nested objects.
 4. Every [R] rule needs checking in play.

@@ -100,7 +100,7 @@ const CRAWL_COVER: f32 = 150.0;
 /// How long a character flashes after a hit, taking no further damage (characters.md 2).
 const FLASH_TIME: f32 = 2.0;
 
-/// Guards and creatures: class 56 and its derived classes (object-stream.md 3.1).
+/// Guards and creatures: classes 56 to 67 (object-stream.md 3.1).
 const ACTOR_CLASS: i32 = 56;
 
 /// Interaction spots and the option naming the sequence they start (options-by-class.md 2.3).
@@ -145,7 +145,7 @@ fn collision_of(world: &World, inactive: bool) -> Option<CollisionWorld> {
         if !active && !inactive {
             continue;
         }
-        // Not the characters' bodies, nor the guards' and creatures' (class 56 and derived): they move, and fixed
+        // Not the characters' bodies, nor the guards' and creatures' (classes 56 to 67): they move, and fixed
         // bodies left where they were loaded are floors and walls that are not there (a rat's at its post).
         let mut a = Some(h);
         let mut held = false;
@@ -207,7 +207,8 @@ pub fn collision_from_scene(scene: &Scene, exclude: &[(u32, u32)]) -> (Collision
             let mut positions: Vec<[f32; 3]> = Vec::new();
             let mut triangles = Vec::new();
             for sm in &scene.submeshes[m.submeshes.start as usize..m.submeshes.end as usize] {
-                // Shadow hulls and projected volumes (shader kinds 2 and 3, rendering.md 3.4 and 3.5) are not solid.
+                // Shadow hulls and light-and-shadow volumes (shader kinds 2 and 3, rendering.md 3.4 and 3.5) are not
+                // solid.
                 let kind = scene.materials.get(sm.material as usize).map(|m| m.kind);
                 if positions.len() + sm.vertex_count as usize > 65_000 || matches!(kind, Some(2 | 3)) {
                     continue;
@@ -611,7 +612,7 @@ impl PlayerSystem for GangPlayer {
             let Some(p) = world.position(h).filter(|&p| dist(p, at) <= TARGET_RANGE) else { continue };
             targets.push(Target { id: h.index(), position: p, yaw: 0.0, kind: TargetKind::Interactable });
         }
-        // Crawl spaces (class 27 and derived, interactables.md 9): Circle near one starts the crawl.
+        // Crawl spaces (class 27, interactables.md 9): Circle near one starts the crawl.
         for &s in world.slots_of_class(CRAWL_CLASS) {
             let Some(h) = world.handle(s).filter(|&h| world.in_world(h)) else { continue };
             let Some(p) = world.position(h).filter(|&p| dist(p, at) <= TARGET_RANGE) else { continue };

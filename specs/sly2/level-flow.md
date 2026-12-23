@@ -122,6 +122,19 @@ World rows are rows of the level table ([disc.md](disc.md) 6, 7). Option numbers
 - **Exit to Episode Menu** (pause menu, string 66) [R]: ends the current job and loads the menu world from file record
   26 (`0x002A3928`, identity `0x39` [D]).
 
+- **How the menu is worked** (added 2026-12-23) [X for the buttons: `0x0015CF30`; R for the rest]. Three places:
+
+  | Place | Up / down | Left / right | Cross | Triangle |
+  |---|---|---|---|---|
+  | the wheel: "Watch a Movie", then episodes 1 to 8 | one step; at either end sound 54 | — | opens the entry | to "Watch a Movie" (not when already there) |
+  | an episode's page: name, percentage, time | — | — | starts it | back to the wheel |
+  | the movies | — | one movie; at either end sound 54 | plays it (sound 52) | back to the wheel |
+
+  - Each step is an animation of the screen object (table of parts per episode at `0x002BE080`), and buttons count only when it has ended.
+  - The wheel opens on the **highest episode that can be chosen**. Only after a movie does it open on that same movie again: the movie plays, then the menu world loads anew.
+  - The auto-save on entering is done when the opening animation ends.
+  - The percentage and the time are described in 4.2.
+
 ### 4.1 What starts each episode's opening sequence (added 2026-11-19)
 
 - **Not the menu exit or the movie** [D]: exits 1329 to 1336 carry only option 780 = 778 (the wipe) and no task or
@@ -189,6 +202,15 @@ to the last real one (checked on the task graph [D]), so the last job always giv
 not computed, 99 tasks), 88 of 93, 76 of 82, 109 of 110, 101 of 102, 70 of 72, 119 of 122, 98 of 99.
 These tasks have no successor, count for nothing and may stay open: 1980, 2003, 2039, 2040; 2167, 2266 to 2269; 2866; 3093, 3256; and
 the markers.
+
+**The numbers that are shown** (added 2026-12-23) [X]:
+
+- **An episode's page** in the menu shows percentage × 95 ÷ 100, rounded down, **plus 5 if the episode's vault reward is owned** (items
+  33 to 40, table at `0x002BE2F8`) [`0x0015D8F8`]. Whatever opens at 100 % goes by the plain percentage, so the vault is not needed for it.
+- **The game** (save slots, pause menu) weighs the episodes 0 to 8 with 13, 86, 97, 147, 141, 160, 106, 182 and 166 (table at `0x002C2DC0`) and adds 26 for
+  each open vault: (sum of percentage × weight + 26 × vaults) × 100 ÷ (109,800 + 208), rounded down. It is held to 1 to 99 unless it is nothing or everything [`0x001D82B8`]. Coins,
+  gadgets, treasures and single bottles count nothing.
+- **Time** on an episode's page is hours:minutes.
 
 **The next episode** [R]. In the menu world the previous episode at 100 % makes the next one selectable (above). Its first visit plays its
 opening movie and loads its hub at point 393. Loading a world sets `episodeCurrent` to that world's episode (the menu: 0), and `episodeBest`
@@ -370,8 +392,41 @@ A running job timer carries over a reload of the same job (missions.md 5).
 ## 10. Ending [D]
 
 Episode 8's last story exit (object 3494, in every episode-8 world) loads the menu world after two movies, `0x7FB`
-(85,835,780 bytes) and `0x7D5` (56,918,020 bytes) ([disc.md](disc.md) 5). *Interpretation:* the finale and the
-credits [I].
+(85,835,780 bytes) and `0x7D5` (56,918,020 bytes) ([disc.md](disc.md) 5). `0x7FB` (176 s) is the ending of episode 8, `0x7D5` (134 s)
+the credits [R for the names]. The credits are only this movie; no world, sequence or screen for them was found.
+
+**After the last job, step by step** (added 2026-12-23; not checked in play):
+
+1. Sequence 3490 sets 3488 done and fires exit 3494. The game is paused (kind 3) and the wipe 777 goes out [D, R].
+2. While it does, 3492 is done and closes the job: 3492 and all it needed become 3, the episode's percentage 100, and the ordinary autosave is tried. It is refused if the
+   load is already pending [R].
+3. The two movies play, then the menu world loads. No arrival point, job or task there belongs to the ending [D].
+4. The episode menu opens on episode 8, as after any episode. When its opening animation ends it **saves once more, whatever the episode is** (forced) [X: `0x0015D648`, `0x001ABD98`]. So a
+   finished game is on the card even if step 2 did not save. It still needs a chosen slot, and the warning screen comes first if it was never shown.
+5. There is no ninth episode, no new game plus and no other start of play: the menu offers episodes 0 to 8 as before [R; none found on the disc].
+
+**What the save holds then:** as in 4.2, with episode 8 like every finished episode: its counted tasks 3, 3495 at 1, percent 100. `episodeBest` is 8. `episodeCurrent` is 8 in the save of step 2 and 0 in that of
+step 4. "Continue" gives the menu for both. **No value marks the game as finished**; whatever depends on it reads episode 8's percentage. Coins, loot, gadgets,
+bottles and vaults stay, and every episode's hub can be entered again to collect the rest.
+
+**What finished episodes open in the menu:**
+
+- "Watch a Movie": all movies, the prologue's, then an opening and an ending for each episode. The table of 4 gives the last number that can be chosen, counted from 0, so 16 means 17 movies [R].
+  The last one is `0x7FB`; the credits are not in this list.
+- **An extra movie per episode** [X: `0x0015D0E8` to `0x0015D208`; table at `0x002BE248`, one word per episode, 0 for none]. While the menu rests on an episode at 100 % that has one, a prompt appears after 10 s,
+  stays 2 s and comes back every 10 s [R for the 2 s]. Square plays the movie during those 2 s, then the menu world loads again.
+
+| Episode | Extra movie | What it is [R] |
+|---:|---|---|
+| 1 | `0x80B` | the opening of the first game |
+| 3 | `0x802` | a commercial |
+| 5 | `0x7D4` | a trailer |
+| 7 | `0x801` | the making of the game |
+| 8 | `0x7D5` | the credits |
+
+**A build that loads the menu as soon as the exit fires** leaves 3492 open and episode 8 under 100 %. The last job then counts as unfinished: after a load from the card it has to be played again (4.2), and the menu does not
+offer the credits. Set 3492 done with the
+exit, before the load.
 
 ## 11. Exit graph (test vector) [D]
 

@@ -11,7 +11,7 @@ use engine::game::systems::FrameInput;
 use engine::object::Handle;
 use engine::world::sly3::Sly3Options;
 use engine::world::{Notice, World, WorldInfo};
-use game::sly3::{Sly3Session, derived_classes};
+use game::sly3::{Sly3Session, class_ranges};
 use harness::golden::{Game, require_disc};
 use render::NullBackend;
 
@@ -22,7 +22,7 @@ const SLY: i16 = 52;
 fn most_props_take_slys_cane() {
     let Some(path) = require_disc(Game::Sly3, "most_props_take_slys_cane") else { return };
     let mut d = formats_sly3::Disc::open_path(&path).unwrap();
-    let derived: BTreeMap<i16, Vec<i16>> = (0..256).map(|c| (c, derived_classes(&d.classes, c))).collect();
+    let ranges = class_ranges(&d.classes);
     let (mut props, mut takes, mut plain) = (0, 0, 0);
     let mut refused: BTreeMap<&str, usize> = BTreeMap::new();
     for slot in d.world_slots().collect::<Vec<_>>() {
@@ -32,7 +32,7 @@ fn most_props_take_slys_cane() {
             Sly3Options { slot: Some(slot as i16), info, multipliers: d.tangent_multipliers, ..Sly3Options::default() };
         let bytes = d.read_world(slot).unwrap();
         let mut w = World::load_sly3(bytes, &d.options, opts).unwrap();
-        w.shared.sly3_derived = derived.clone();
+        w.shared.sly3_class_ranges = ranges.clone();
         let all: Vec<Handle> = w.handles().filter(|&h| w.class(h) == Some(class::PROP)).collect();
         // One world with props has no Sly (five props, none with a class list, so any sender does for them).
         let sly = w.handles().find(|&h| w.class(h) == Some(SLY));
@@ -68,8 +68,8 @@ fn most_props_take_slys_cane() {
     );
     assert_eq!((props, plain), (5216, 1706), "class-111 props, and those with no option 53");
     assert_eq!(takes, 4732, "props a strike from Sly counts on");
-    // `Stages::classify` tests class 59 itself: nothing derives from it.
-    assert_eq!(derived[&59], [59]);
+    // `Stages::classify` tests class 59 itself, and its range is just that.
+    assert_eq!(formats_sly3::exe::class_range(&d.classes, 59), 59..60);
 }
 
 type Session = Sly3Session<NullBackend, std::fs::File>;

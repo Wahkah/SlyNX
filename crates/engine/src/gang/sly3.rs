@@ -685,7 +685,7 @@ pub const DEFAULT_ARRIVAL: i32 = 424;
 /// The second arrival id checkpoints use.
 pub const SECOND_ARRIVAL: i32 = 425;
 
-/// A checkpoint (class 40 and its derived classes) as the arrival rule sees it.
+/// A checkpoint (class 40) as the arrival rule sees it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Checkpoint {
     /// Its OID.

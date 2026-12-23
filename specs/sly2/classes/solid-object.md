@@ -14,7 +14,7 @@ sources:
     used_for: section 2.1, surfaces as convex polygons (edge ends against the plane, the triangle and the convex hull; sphere containment; convexity of stored edges; perimeter coverage)
   - kind: reference-project
     what: ProjectCane @ f77825d6, Sly1-Release geom.cpp and so.cpp (the engine keeps one corner per surface for its plane and no triangle)
-    used_for: "only the plane is kept for contact tests" [R]
+    used_for: '"only the plane is kept for contact tests" [R]'
   - kind: reference-project
     what: Games/Sly2-RE-notes.md and tools/sly2_geom.py (earlier research); sly2-decomp @ 33e2bab9, src/sm-so
     used_for: field order; meanings marked [R]

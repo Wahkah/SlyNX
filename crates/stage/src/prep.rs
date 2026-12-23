@@ -86,8 +86,8 @@ pub fn classify_sly2(kind: u8, mesh_pass: u8, flags: u8) -> Option<(DrawLook, f3
         // (a stencil volume painting black). The game counts all hulls of the phase and darkens the marked pixels
         // once by fixed ramps; here each hull darkens what it holds.
         7 | 8 if kind == 2 => Some(d(Pass::Volume, 8, BlendMode::Alpha, SortMode::Grouped, false)),
-        // Kind 3, projected volumes (3.5): untextured, the scene inside filled with the constant colour; textured
-        // (flag 0x02, light shafts), the surface drawn blended with it.
+        // Kind 3, light-and-shadow volumes (3.5): untextured, the scene inside filled with the constant colour;
+        // textured (flag 0x02, light shafts), the surface drawn blended with it.
         11 | 13 if kind == 3 => {
             let order = if mesh_pass == 11 { 17 } else { 18 };
             Some(if flags & 0x02 != 0 {
@@ -800,7 +800,7 @@ mod tests {
         // Other flag kinds never pass the test: only 0x04 draws them, colour without depth.
         assert_eq!(c(5, 3, 0x20), None);
         assert_eq!(c(5, 3, 0x24).map(|x| x.0), Some(Pass::Post));
-        // Shadow hulls and projected volumes: stencil volumes, or blended surfaces for textured light shafts.
+        // Shadow hulls and light-and-shadow volumes: stencil volumes, or blended surfaces for textured light shafts.
         assert_eq!(c(2, 8, 0).map(|x| x.0), Some(Pass::Volume));
         assert_eq!(c(3, 11, 0).map(|x| x.0), Some(Pass::Volume));
         assert_eq!(c(3, 13, 0x03).map(|x| (x.0, x.1)), Some((Pass::Blend, BlendMode::Additive)));

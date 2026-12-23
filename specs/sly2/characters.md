@@ -55,7 +55,7 @@ sources:
     what: SafeHouse @ c70803ce, Sly2-Release (jump.cpp directional jump clip and glide weights; sly.cpp dodge side, Stealth Slide weights, look mask; slyhang.cpp swing weights; gang.cpp crossbow swing modes; smrun.cpp transition masks); sly2-decomp @ 33e2bab9 src/new_1942f0 (jump direction thresholds)
     used_for: the rules marked [R] in 1.1, 1.2, 5.3, 9.1.1 and 9.2 (2026-11-19)
   - kind: disc
-    what: SCUS-97316, nightclub hub (row 2), Bentley's package: object 580 (class 3, body offset 5636301, 56 bytes) and Bentley's transforms 52 and 75; executable SCUS_973.16 (SHA-256 above), lookup record at 0x002BC390 table (flags 0x300, key 0x244, slot 0x17F4) and the zero vector at 0x002A2DD0
+    what: SCUS-97316, nightclub hub (row 2), Bentley's package, object 580 (class 3, body offset 5636301, 56 bytes) and Bentley's transforms 52 and 75; executable SCUS_973.16 (SHA-256 above), lookup record at 0x002BC390 table (flags 0x300, key 0x244, slot 0x17F4) and the zero vector at 0x002A2DD0
     used_for: the crossbow side part and its rest-pose side (5.3) [D] (2026-11-19)
   - kind: reference-project
     what: sly2-decomp @ 33e2bab9 src/bbmark-blend/SetLookRigState.cpp (the side test of routine 0x136F48); SafeHouse @ c70803ce Sly2-Release/gang.cpp
@@ -87,7 +87,7 @@ sources:
     used_for: the swing physics (9.1.1) and the cane modes 2 and 11 (9.3.1) [R] (2026-11-20)
   - kind: reference-project
     what: SafeHouse @ c70803ce, Sly2-Release/damage.cpp (damage states, the end of a reaction), task.cpp (event 0x10) (2026-11-26)
-    used_for: death: the reactions, the defeat event, the restart (section 2.1) [R]
+    used_for: "death: the reactions, the defeat event, the restart (section 2.2a) [R]"
   - kind: disc
     what: "row 2: the clips of section 2.3 with their timed events, the collision parts they switch and the shapes of those parts carried through the clips (2026-12-23)"
     used_for: the timing and reach table of section 2.3; times [D], reach calculated [I]
@@ -288,7 +288,7 @@ outright unless the difficulty help exceeds 2/3 [I]. Per-boss windows: [vehicles
 
 Like every hit, it also makes the fixed hit noise (template 712) that guards hear (guards.md 4.1) [R].
 
-### 2.1 Death (added 2026-11-26) [R]
+### 2.2a Death (added 2026-11-26) [R]
 
 There are **no lives**. A gang character whose counter reaches 0 plays a death reaction, then the game counts a
 defeat and restarts. In order:
@@ -928,7 +928,7 @@ machine 1526 (slots `0x1D20`, `0x1D24`) [D]. It is applied at load with no goal,
 [R]. Goal 0x5F7 (state 1527, open) plays clip 5517 (0.25 s: object 1525 transform 2 scale 0 → 1); goal 0x5F8 (1528)
 plays clip 5518 (0.25 s, no channels) [D]. Clip 1518 also scales 1525 from 0 to 1 [D].
 
-Rule [R]: entering jump state 19 (R1 in the air, gadgets.md 27) plays clip 1518 and sets the machine's goal to open;
+Rule [R]: entering jump state 19 (R1 in the air, gadgets.md, item 27) plays clip 1518 and sets the machine's goal to open;
 state 19 becomes the glide (20) when the clip ends; leaving 19 or 20 for any state other than 19–20 sets the goal to
 closed and drops the glider camera zone (slot `0x47C`, object 1524). So: shown from the jump into state 19 until
 the glide ends; hidden otherwise.

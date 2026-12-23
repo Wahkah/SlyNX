@@ -96,10 +96,9 @@ This corrects the [R] reading above for the options checked here.
     (`0x001E4C68`) sets every kind to **2** (a hit), then kinds `0x80001` (bits 0 and 19) to 0, and the option-53
     records are applied on top. So a prop with no option 53 (1,706 of 5,216 on the disc [D]) accepts every kind but
     those two (Sly 2's class 98 does the same with 8). Added 2026-12-22;
-  - either the class list (**1125**, (class, flag) pairs at +0x130 / +0x134) is empty, or the sender is not the
-    prop itself and is of a listed class **or a class derived from one** (`0x0013B500`, then `0x0013BEC8`). Class 0
-    is the base of every class, so a listed 0 matches any sender; (0, 0) is the commonest 1125 record [D].
-    Added 2026-12-22.
+  - either the class list (**1125**, (class, flag) pairs at +0x130 / +0x134) is empty, or the sender is not the prop
+    itself and passes the class test for a listed class ([object-stream.md](object-stream.md) 3.1). A listed 0
+    matches any sender; (0, 0) is the commonest 1125 record [D]. Added 2026-12-22.
 
   Scripts set option 53 through **script ID 127** (Sly 2's is 125): the option map gives 127 for class 111 and for
   every other class with option 53 [D]. Added 2026-12-22.
@@ -115,8 +114,8 @@ This corrects the [R] reading above for the options checked here.
   3. The transition items are played (`0x001E57A0`), plus a hit effect unless the sender is a guard (58).
   4. **The stage's hit counter** (+0x138) goes up. When it reaches the stage's count, the stage advances and the
      counter resets. A stage with a count of 0 or less never advances.
-  5. **Moving past the last stage breaks the prop.** Its vtable event 23 runs, **script event 5** is raised on
-     it, and **task event 13** is broadcast. A broken prop accepts no more hits.
+  5. **Moving past the last stage breaks the prop.** **Script event 5** is raised on it, and **task event 13** is
+     broadcast. A broken prop accepts no more hits.
 - **Example: `v_tar_pipe` (v_gauntlet, template 145604)** [D]:
   - three 1128 stages (keys 16470, −1, −1), none with 1130, so **three accepted hits** break it;
   - no 1125;
@@ -210,18 +209,14 @@ Sly 3's water options are new numbers (925 is Sly 2's 877 [R]); 929 lists curren
 
 - The use point's load-time setup (`0x001A1D70`) sets the reach (+0x120, option 1163) to **200** when the option is
   absent. It also sets +0xF8 to 1250.
-- **Correction.** The routine `0x001A21B0`, which subtracts reach − 100 (G = 250 at `0x00345700`), is vtable slot
-  61 of **class 34**, a class derived from 33. Class 33's own slot 61 (`0x001A0830`) does something else. The
-  slot's only caller (`0x0013CC90`) is a notification loop that clears a flag bit (8) and calls slot 61 on each
-  listed object; it is not a distance search. So for a class-33 point such as 138208, this score code does not
-  apply [X].
+- **Correction.** The routine `0x001A21B0`, which subtracts reach − 100 (G = 250 at `0x00345700`), belongs only to
+  **class 34**. It isn't a distance search, and it doesn't apply to a class-33 point such as 138208 [X].
 - In the use point code (`0x001A1000` to `0x001A3000`) nothing else reads the reach field +0x120. The routine that
-  picks the point when the player presses use was not found. The character's use action is a vtable entry
-  (`0x0014EB40`, entry `0x0035399C`) that ends by calling the use routine. So **how the distance is measured, and
-  whether there is a height window, is still open** [X for the paths checked].
-- The use routine is class 33's vtable slot 55 (offset 440), the same slot command `0x12` calls. The mask test
-  `0x001A2198` is called only from a script method handler (`0x0010C3F8`), so it is a script-side "can use" test,
-  not part of a built-in search.
+  picks the point when the player presses use was not found. The character's use action (`0x0014EB40`) ends by
+  calling the use routine. So **how the distance is measured, and whether there is a height window, is still open**
+  [X for the paths checked].
+- Command `0x12` runs the same use routine. The mask test `0x001A2198` is called only from a script method handler
+  (`0x0010C3F8`), so it is a script-side "can use" test, not part of a built-in search.
 - **Open question:** the routine that collects use-button candidates (distance, height window, mask) was not
   found in this pass.
 - The use test (`0x001A2198`) also requires that the point's mask (+0xF0, set to 4 at load by `0x001A21E0`, on
@@ -231,10 +226,9 @@ Sly 3's water options are new numbers (925 is Sly 2's 877 [R]); 929 lists curren
 
 **Use point 138208 (v_interpol)** [D] [X]:
 
-- It names module 0 of its group `v_interpol_recon`, decoded:
-  `(define s5 (lambda (s1240) ((op117 (op118 138191 obj0) 247) (op117 s1240 555))))`. Script ID 555 on class 33
-  is stream option 1162, the field +0x11C where the use routine stores **the user**.
-- So on event 5 it calls method 247 of object **138191** with the user. 138191 is the **cell lock**: class 79,
+- It names module 0 of its group `v_interpol_recon`. On event 5 that module calls method 247 of object **138191**
+  with **the user** (script ID 555 of the point: stream option 1162, the field +0x11C that the use routine fills).
+- 138191 is the **cell lock**: class 79,
   group `v_cell_lock`, placed by placement 138191.
 - Class 79's method 247 (stream option 1600, handler `0x0010F9F8` → `0x001CAF30`) **starts the lock minigame**. It
   stores the user at +0x1F0, puts the lock in state 1 (`0x001CAC30`), and gives **player 0's control to the lock**
@@ -273,7 +267,7 @@ Sly 3's water options are new numbers (925 is Sly 2's 877 [R]); 929 lists curren
 | 4 | **solved** | its script ends → control goes back to the user, as for 2 |
 | 5 | done | — |
 
-- Losing control (vtable slot 83, `0x001CAAC0`) sets state 0 from states below 4, and state 5 from 4 or 5.
+- Losing control (`0x001CAAC0`) sets state 0 from states below 4, and state 5 from 4 or 5.
 - **The dial** (update `0x001CA400`) [X]. One turn is **100 marks** (0.0628 rad each). +0x1C4 is the dial's phase:
 
   | Phase | Meaning |
@@ -351,7 +345,7 @@ from +0x170, at most 4; `0x001858D0`), so one point can carry up to four pairs. 
 5. starts the point's command script (option 1164, +0x124) with the user, when one is set (`0x00225EE8`).
 
 The use routine is called from the character interaction code at `0x0014ECB4` (in `0x0014EB40`) and from
-`0x001A22BC`, and it sits in a vtable at `0x0035AB74`. *Interpretation:* `0x0014EB40` is the player's use-button
+`0x001A22BC`. *Interpretation:* `0x0014EB40` is the player's use-button
 interaction with the point [I].
 
 State −1 in a request means "make current", as in Sly 2 [R]. So use point 138235's (2105, −1) asks for **task 2105
@@ -360,7 +354,7 @@ State −1 in a request means "make current", as in Sly 2 [R]. So use point 1382
 
 ## 5a. Photo targets (class 43)
 
-Class 43 is Sly 2's **photo target** (Sly 2 class 46, `cid 0x2E`). Its record layout and defaults match Sly 2's
+Class 43 is Sly 2's **photo target** (Sly 2 class 46). Its record layout and defaults match Sly 2's
 field for field, so the picture-taking rules are Sly 2's (reference photo helper) [X for the options and
 defaults; R for the behaviour]. 13 bodies on the disc, in the groups `v_ext_follow`, `i_trainer_spycam` and
 `c_ext_get_job` [D].
@@ -387,14 +381,10 @@ Target 140741 (v_ext): radius 500, size 300, tolerance 0.3, not listed, task 224
 **Targets added by their task's module** [D] [X]. Target 139578 (task 2245 `t1_follow_take_picture2`) carries
 option 27, so it is removed at the start. It is brought in by **2245's own module** (v_macro module 63 in v_ext):
 
-```
-(define s22 (lambda (s1240) (set s3893 (op118 139578 obj0)) ((op117 s3893 41))))
-(define s23 (lambda (s1240) ((op117 s3893 42))))
-(define s24 (lambda (s1240) (case (op117 s1240 525) ((2) ((op117 (op118 2233 obj0) 583))))))
-```
-
-- Script ID 41 is stream option 26: script method `0x00100A88` → vtable slot 8, **add to the world**.
-- Script ID 42 is stream option 27's script method `0x00100B80` → vtable slot 9, **remove from the world**.
+- On event 22 it adds the target to the world, on event 23 it takes it out, and on event 24, when the task's new
+  state is 2, it stops command script 2233 (method 583).
+- Script ID 41 is stream option 26: script method `0x00100A88`: **add to the world**.
+- Script ID 42 is stream option 27's script method `0x00100B80`: **remove from the world**.
 - Event 22 is raised when the task **becomes current** (section 4 of missions.md); event 23 when it **stops being
   current**.
 - So 139578 is in the world exactly while 2245 is the current task, and at state 2 script 2233 is stopped. No
@@ -416,9 +406,9 @@ option 27, so it is removed at the start. It is brought in by **2245's own modul
 
 - **The camera.** It is the character's binocucom photo mode.
   - Script command **`0x46` opens the binocucom** on a character with a scripted view (handler `0x002284D4`). It
-    takes an object of class 50, a point looked up by OID, vectors and floats, then calls `0x001BDA88`, the
-    reference's OpenBinoc, on a class-51 character with flag 1.
-  - Command `0x6E` closes the binocucom of the run's character (`0x001BDB50`, CloseBinoc).
+    takes an object of class 50, a point looked up by OID, vectors and floats, then calls `0x001BDA88` on a class-51
+    character with flag 1.
+  - Command `0x6E` closes the binocucom of the run's character (`0x001BDB50`).
   - Command `0x47` takes no arguments (`0x0022B7F0`).
   - In free play the binocucom opens with **R3** (Sly 2's rule [R]), on the character the player controls.
   - Script 2238 uses `0x46` with (24, 25, …, 139568, 139555, −1): the binocucom view on character 24 (Sly) looking

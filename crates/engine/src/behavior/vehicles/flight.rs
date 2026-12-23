@@ -5,7 +5,7 @@
 //! - **Control** ([`set_control`], script ID 806): 1 on a machine (class 50 or 69) makes it the player, 1 on a
 //!   character gives control back to it, 0 on the driven machine lets go.
 //! - **Velocities** ([`velocity`], script IDs 63 in the world and 187 in the object's own frame): kept for the
-//!   classes that fly on their own here, the machines of class 50 and the thrown objects (79 and derived).
+//!   classes that fly on their own here, the machines of class 50 and the thrown objects (79 to 82).
 //! - **Launchers** (class 112, [`launch`], script method 508).
 
 use alloc::vec::Vec;

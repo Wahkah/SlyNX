@@ -125,8 +125,8 @@ fn volume_contains(world: &World, h: Handle, p: [f32; 3]) -> Option<bool> {
     Some(crate::world::volume::PlacedVolume::new(v, &world.world_transform(h)?).contains(p))
 }
 
-/// Whether the class is, or derives from, `base` (the bases scripts test for: placed 2, solid 3, character 5,
-/// breakable 32).
+/// Whether the class is `base` or one of the classes the scripts' test for it covers (they test for placed 2,
+/// solid 3, character 5 and breakable 32).
 fn is_class(class: i16, base: i16) -> bool {
     if class == base {
         return true;

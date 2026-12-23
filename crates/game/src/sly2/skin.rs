@@ -3,7 +3,7 @@
 //! crew ([`crew_draws`]) is drawn the same way from its records (`formats_sly3`).
 //!
 //! Only what the game draws as the character is kept: rigid (strips) meshes whose level conditions (Sly 2) or
-//! filter (Sly 3) admit the world, in a drawn pass with a drawn shader kind. Shadow hulls and projected volumes
+//! filter (Sly 3) admit the world, in a drawn pass with a drawn shader kind. Shadow hulls and light-and-shadow volumes
 //! (kinds 2 and 3, passes 7, 8, 11 and 13) and outline bodies are left out; the caller decides per draw from
 //! [`SkinnedDraw::pass`] and the scene material. The caller lights them as moving objects
 //! every frame: [`CharacterSkins::update`] puts a light block (`stage::light::light_block`) after each part's bone

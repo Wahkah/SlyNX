@@ -17,10 +17,12 @@
 //! The Sly 1 and Sly 2 sessions are unchanged; this module only adds files (and the marked `Sly 3 hook` lines in
 //! `lib.rs` and `Cargo.toml`).
 
+use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::ops::Range;
 
 use audio::SoundEngine;
 use audio::sly3::Sly3Disc as AudioDisc;
@@ -34,6 +36,7 @@ use engine::world::{World, WorldInfo};
 use formats::iso::ReadAt;
 use formats::scene::Scene;
 use formats_sly3::Disc;
+use formats_sly3::exe::{ClassEntry, class_range};
 use render::math::Vec3;
 use render::{Backend, Camera, FrameStats, RenderError, Renderer};
 
@@ -59,38 +62,15 @@ pub mod photo; // Sly 3 hook: the binocucom's photo mode and photo targets (clas
 pub mod safehouse;
 pub mod waypoints;
 
-/// Class 40 and every class derived from it (the class table's base links, object-stream.md 3.1).
-pub fn checkpoint_classes(classes: &[formats_sly3::exe::ClassEntry]) -> Vec<i16> {
-    derived_classes(classes, crew::CHECKPOINT_CLASS)
+/// The checkpoint classes: class 40's range in the executable's class table (object-stream.md 3.1), which is
+/// class 40 alone on the disc.
+pub fn checkpoint_classes(classes: &[ClassEntry]) -> Vec<i16> {
+    class_range(classes, crew::CHECKPOINT_CLASS).collect()
 }
 
-/// Class `root` and every class derived from it, by the executable's class table (each entry's base pointer).
-pub fn derived_classes(classes: &[formats_sly3::exe::ClassEntry], root: i16) -> Vec<i16> {
-    let (va, _) = formats_sly3::exe::CLASS_TABLE;
-    let address = |i: usize| va + (i * formats_sly3::exe::CLASS_ENTRY_SIZE) as u32;
-    let Some(root_at) = classes.iter().position(|c| c.class == root as i32).map(address) else {
-        return alloc::vec![root];
-    };
-    let root = root_at;
-    let mut out = Vec::new();
-    for (i, c) in classes.iter().enumerate() {
-        let mut at = address(i);
-        for _ in 0..classes.len() {
-            if at == root {
-                out.push(c.class as i16);
-                break;
-            }
-            let Some(e) = classes.get(((at.wrapping_sub(va)) / formats_sly3::exe::CLASS_ENTRY_SIZE as u32) as usize)
-            else {
-                break;
-            };
-            if e.base == 0 {
-                break;
-            }
-            at = e.base;
-        }
-    }
-    out
+/// The ranges of the classes whose test covers more than their own number, by class (object-stream.md 3.1).
+pub fn class_ranges(classes: &[ClassEntry]) -> BTreeMap<i16, Range<i16>> {
+    (0..256i16).map(|c| (c, class_range(classes, c))).filter(|(_, r)| r.len() > 1).collect()
 }
 
 /// The save-variable tree of a loaded Sly 3 world (saving.md 1; the same in every world), for
@@ -318,8 +298,8 @@ fn apply_request(
         Request::Activate { object, scope, users } => {
             // scripts.md 7.3: by the object's class. Exits fire, points become the checkpoint, a screen fade (138)
             // comes into the world (the 2D layer draws it). A clue screen (71, `clue`) opens and a safe (80,
-            // pickpocket-and-pickups.md 6.1) is used with the run's target, which must be a character (class 51
-            // or one derived from it, as the crew are); the other classes with routines of their own (21, 33, 77,
+            // pickpocket-and-pickups.md 6.1) is used with the run's target, which must be a character (classes
+            // 51 to 57); the other classes with routines of their own (21, 33, 77,
             // 93, 113) are not modelled; any other gets script event 5. A placement (class 8) stands for the object
             // it placed.
             // The lookup scope (`0x18`): its copy, a placement standing for the copy it placed.
@@ -348,7 +328,7 @@ fn apply_request(
             });
             let character = user.is_some();
             let user = user.unwrap_or(-1);
-            // A use point (class 33 and the classes derived from it) is used by the character, as the player's press
+            // A use point (classes 33 to 35) is used by the character, as the player's press
             // would (missions.md, m1_heist: 2443's `0x12 50450` in button copy 140186 sets alarm 139709 through the
             // button's module). The crew's owner codes name the member of that class [I: Sly 52, Murray 53, Bentley
             // 54].
@@ -541,9 +521,9 @@ pub struct Sly3Session<B: Backend, R: ReadAt> {
     pub clue: Option<clue::Clue>,
     /// Sly 3 hook: m1_disguise's gates (`disguise`).
     pub gates: disguise::Gates,
-    /// The world's mission waypoints (class 120) and, by base class, the classes deriving from it.
+    /// The world's mission waypoints (class 120) and the ranges of the classes their option 1483 names.
     pub waypoints: Vec<waypoints::Waypoint>,
-    derived: alloc::collections::BTreeMap<i16, Vec<i16>>,
+    player_ranges: BTreeMap<i16, Range<i16>>,
     /// Sly 3 hook (2D layer): the fonts, the layer and the screens.
     pub ui: layer::Sly3Ui,
     /// Sly 3 hook (front end): the title, the slots, the episode menu, the movies.
@@ -634,7 +614,7 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
             clue: None,
             gates: disguise::Gates::default(),
             waypoints: Vec::new(),
-            derived: alloc::collections::BTreeMap::new(),
+            player_ranges: BTreeMap::new(),
         }
     }
 
@@ -720,7 +700,7 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
             let opts = formats_sly3::scene::SceneOptions {
                 context: context.clone(),
                 lights: formats_sly3::scene::light_classes(&disc.classes),
-                // The default passes plus the shadow hulls (6), projected volumes (10, 14) and kind 5's pass 15
+                // The default passes plus the shadow hulls (6), light-and-shadow volumes (10, 14) and kind 5's pass 15
                 // (rendering.md 5), as the viewer draws them.
                 passes: formats_sly3::scene::SceneOptions::default().passes
                     | (1 << 6)
@@ -851,11 +831,10 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
         self.safe_house = safehouse::SafeHouse::from_world(&game.world);
         self.waypoints = waypoints::waypoints(&game.world);
         for w in &self.waypoints {
-            self.derived.entry(w.player_class).or_insert_with(|| derived_classes(&disc.classes, w.player_class));
+            self.player_ranges.entry(w.player_class).or_insert_with(|| class_range(&disc.classes, w.player_class));
         }
-        // Sly 3 hook (missions.md 4.1a): every class's derived classes, for scripts' "derived from class n".
-        game.world.shared.sly3_derived =
-            (0..256i16).map(|c| (c, derived_classes(&disc.classes, c))).filter(|(_, d)| d.len() > 1).collect();
+        // Sly 3 hook (missions.md 4.1a): the classes' ranges, for scripts' class test.
+        game.world.shared.sly3_class_ranges = class_ranges(&disc.classes);
         self.bomb = None;
         self.clips = clips::Clips::default();
         self.machines = machines::Machines::default();
@@ -1290,9 +1269,9 @@ impl<B: Backend, R: ReadAt> Sly3Session<B, R> {
             // battles' 139345, 2653, before the intro's wave tick).
             start_task_script(self.jobs.as_ref(), &mut self.scripts, &mut self.last_task, g);
             // Mission waypoints (missions.md 4.2): walking in raises the events that start a job.
-            let derived = &self.derived;
-            let derives = |c: i16, b: i16| derived.get(&b).is_some_and(|v| v.contains(&c));
-            waypoints::update(&mut self.waypoints, &mut g.world, self.jobs.as_mut(), &derives);
+            let ranges = &self.player_ranges;
+            let in_range = |c: i16, of: i16| ranges.get(&of).is_some_and(|r| r.contains(&c));
+            waypoints::update(&mut self.waypoints, &mut g.world, self.jobs.as_mut(), &in_range);
             // Sly 3 hook: command scripts other scripts started (method 747, missions.md 4.1a).
             // Each on the script object called (its own copy: v_interpol's 88261, one per cell door).
             for (script, with, h) in core::mem::take(&mut g.world.shared.sly3_script_starts) {

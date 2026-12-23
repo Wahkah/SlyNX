@@ -1935,8 +1935,8 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
     script fires it (level-flow.md 5.5): 123860's module sets its point (779 = 397) and fires it;
   - the read-only job and task options of missions.md 3.1 are answered (task 1268 done, 1269 current; job 1251 last
     task done, 1252 current), so the cellar's arrival point 397 makes 1773 current;
-  - script ID 3 (stream option 2) called with a class number is the class test "is-a" (object-stream.md 3.1;
-    `world::sly2::is_a` holds the class tree's ranges): `((op111 x 3) 26)` asks whether x is a door;
+  - script ID 3 (stream option 2) called with a class number is the class test (object-stream.md 3.1;
+    `world::sly2::is_a` holds the classes' ranges): `((op111 x 3) 26)` asks whether x is a door;
   - task events 26 and 27 carry the volume that raised event 5 or 6 (missions.md 4.3), so the m1 jobs' door check
     does not start 1751 on every volume entry; task events go to the job system with their object
     (`Sly2Level::task_events`);
@@ -1962,7 +1962,7 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
   - doors: option 789 (script ID 771) answers the destination's level-table row, and firing a door broadcasts task
     event 26 with it (missions.md 4.3);
   - guard command 4 (599) raises event 4 on its list's module with its value; script ID 441 (317) on a character
-    (class 56 and derived) runs a command list; script ID 108 (366) on a volume (class 22 and derived) tells whether a
+    (classes 56 to 67) runs a command list; script ID 108 (366) on a volume (classes 22 to 27) tells whether a
     position is inside;
   - an interaction spot used by a character (the gang's interaction, or script ID 235 / option 1071, which works out of
     the world) runs the "used by" routine (`sly2_commands::use_spot`, dialogue-and-voice.md 2.1): event 5 on the spot
@@ -2014,7 +2014,7 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
     volume counting its class (`sly2_toss_target`, `sly2_toss_input`; below);
   - the rat generator 17346 (missions.md 4.3, classes/placement.md 2.1): a Sly 2 object gets script event 1 whenever
     its module binds it and it is in the world and active (`World::raises_event1`; Sly 1 keeps its placed-class
-    rule), postponed by operation 107. Operation 120 finds a class and its derived classes, with a context the
+    rule), postponed by operation 107. Operation 120 finds a class's whole range, with a context the
     context and what lies below it, else the whole world, at most 384, and leaves out copy placements, which are no
     objects in the game (`sly2_find_by_class`). Leases go by the copy's grade (classes/placement.md 2.1): 0 locked
     (1023 / 1024), 4 held by no placement, 1 held with an object in the world, 3 all removed; 1019 needs a
@@ -2023,9 +2023,9 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
     the generator's loop passes the placements whose copies are in use and leases rat pool 125315 (fixed, 1178). The loader keeps each placement's copy root, its top-level count and the root's
     matrix (`Sly2Level::placed`): a lease puts a detached copy back under its placement at that matrix. A null object
     passed to a method keeps its place among the arguments (`((op111 copy 33) null-object 3)` detaches the copy
-    keeping its world matrix; dropped, the rat was put at the origin). Volumes count a class and its derived classes
+    keeping its world matrix; dropped, the rat was put at the origin). Volumes count a class's whole range
     in Sly 2 (19960's 56 counts the rats, and its event 6 releases the spawn);
-  - guards and creatures (class 56 and derived) are left out of the gang's collision world: their bodies stayed where
+  - guards and creatures (classes 56 to 67) are left out of the gang's collision world: their bodies stayed where
     they were loaded and were floors and walls that were not there;
   - after a hit a character flashes for 2 s and takes no further damage (characters.md 2; `GangPlayer::flashing`);
   - a character whose health ran out gets up once it lies on the ground past the reaction time, with its counters
@@ -2056,7 +2056,7 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
     standing up), clips and movement are not played. The route crawls for a task whose volume a crawl space's script
     brings in: Sly is put in the crawl space, presses Circle, then is put in the volume (m1_bug: 124027 brings in
     133043, which asks for 1813);
-  - the route uses an interaction spot of a derived class whose task requests (1076) name the task (m1_bug's
+  - the route uses an interaction spot of class 36 or 37 whose task requests (1076) name the task (m1_bug's
     17366 asks for 1815), so 1814 is done by play;
   - the rest of episode 1 (`SLYNX_SLY2_JOBS=11`, through `m1_heist`): `m1_brawl`, `m1_moulin_power` and `m1_disco`
     play through. Script ID 28 (option 15) is the object's own ID, and 29 (option 16) the ID of the placement whose
@@ -2171,7 +2171,7 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
   - the siege 1911: the generator's candidates (op120 class 6 under 141788) are the four rat placements 141790 to
     141796 and, inside each rat copy, the fresh fixed placements nested in it (the ammo placements 19815 and 19872,
     and 693 in a nested package). *Stand-in* (the pools' sizes are not traced, classes/placement.md 2.1): 1019 on a
-    fixed placement with a character (class 56 and derived) among its ancestors fails, so the generator's leases go
+    fixed placement with a character (classes 56 to 67) among its ancestors fails, so the generator's leases go
     to rats; 1911 is done by play. In the run with it, `m1_waterpump`'s toss (1884) did not finish: the one rat
     out keeps hitting Murray, who stays in his hit reaction and does not lift it (the route's toss is fragile; the
     spawn order changed). The route's toss now waits out Murray's hit reaction, puts him behind the creature
@@ -2230,7 +2230,7 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
     played by attacking the prop below that object whose hit handler counts hits while a volume's 1476 is set, the
     character riding there (`sly2_list_target`). A reactive prop keeps its last
     hitter (script ID 929, stream option 1028) and that hit's flags (935, 1046: `0xE` from the current player, 8 for
-    kinds 0x100, 0x10000, 0x20000 or a sender of class 59 and derived, else 0), set as the hit is accepted, before
+    kinds 0x100, 0x10000, 0x20000 or a sender of class 59, else 0), set as the hit is accepted, before
     its event 16 (interactables.md 3.2; answered by the host). The headdress is attacked whether or not its own event
     list is done (its hits go on raising event 16).
     All six jewels (2076 to 2081) are done by play: see "Riding" below;
@@ -2303,7 +2303,7 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
     chopper was attacked as a prop; driving the turret now does it by play);
   - route: the objects already used are kept per world (a handle names a different object in another world: episode
     2's winch photo target 105901 counted as used and 1986 was forced), and an interaction spot of class 35 itself
-    whose task requests (1076) name the task is used as the derived classes' are (episode 2's 106714 and 2010);
+    whose task requests (1076) name the task is used as those of 36 and 37 are (episode 2's 106714 and 2010);
   - the route's toss: Murray waits on a floor 1,000 from the volume toward where the creature was loaded, for the
     rats that pursue him, or is put beside a free one on a floor within 2,000 of the volume; the nearest free one in
     reach he turns to and lifts, then he steers the aim onto the volume and throws; a toss lasts up to 20 s and holds
@@ -2325,7 +2325,7 @@ and swarming creatures (classes 58 and 57, specs/sly2/guards.md), `Sly2Guard`:
 - **In the Sly 2 session** (`crates/game/src/sly2`): the characters' skinned parts are posed again when the
   character's object moves or the `Sly2Poser` version of it or of a bone object changes; texture animations advance
   by the time played since the last rendered frame (`StaticLevel::animate`); the scene build adds passes 7, 11 and
-  13 (shadow hulls and projected volumes), which `gang::collision_from_scene` leaves out (shader kinds 2 and 3).
+  13 (shadow hulls and light-and-shadow volumes), which `gang::collision_from_scene` leaves out (shader kinds 2 and 3).
 
 ### Progress (`game::progress`)
 
@@ -3051,9 +3051,10 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
     60 frames, and that v_apt runs deterministically with sound.
   - Stage 2: the crew (`game::sly3::crew::CrewPlayer`, `engine::gang::sly3::Crew`).
     - **Arrival** (characters.md 2, level-flow.md 5): it matches the arrival id (`Sly3Session::arrival_id`, default
-      424) to a checkpoint by OID. Checkpoints are class 40 and the classes derived from it
-      (`sly3::checkpoint_classes`, from the class table). If no OID matches, a point answers by alias: option 843
-      for 424, 844 for 425. Option 848 then places characters at markers. Without either it uses the world's first
+      424) to a checkpoint by OID. Checkpoints are class 40
+      (`sly3::checkpoint_classes`, its range in the class table). If no OID matches, a point answers by alias:
+      option 843 for 424, 844 for 425. Option 848 then places characters at markers. Without either it uses the
+      world's first
       checkpoint; without checkpoints, the records' placements.
     - **Placement:** the current player is Sly, else Bentley, else Murray, placed at the checkpoint. The other core
       members stand beside it, where the spec removes them, so the d-pad can switch (left Sly, up Murray, right
@@ -3076,7 +3077,7 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
     - **Combos and bouncers:** Sly gets `ComboSet::for_class(world, 52)`. Each frame `World::shared.launches`
       (bouncers, `behavior::sly3::devices`) are applied: the launched member leaves the ground at the launch
       velocity.
-    - **Drawing:** the scene build adds the shadow hulls (pass 6), projected volumes (10, 14) and kind 5's pass 15,
+    - **Drawing:** the scene build adds the shadow hulls (pass 6), light-and-shadow volumes (10, 14) and kind 5's pass 15,
       as the viewer does. `render` advances the texture animations (`StaticLevel::animate`) by the last frame's
       interval.
     - **Tests:** `tests/disc_sly3.rs` checks the arrival in v_ext (checkpoint 424) and v_apt (its first
@@ -3170,8 +3171,8 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
       - A script that fires its exit (2090 → 2046 at point 138289), arriving at that point.
       - The defeat restart; the first Venice job route (below).
     - **Mission waypoints** (`game::sly3::waypoints`, missions.md 4.2): walking in starts a job.
-      - Each frame the player counts when its class derives from 1483's (default 49). It is in within the enter
-        radius, or within the leave radius once in (1484; defaults 300 and 500).
+      - Each frame the player counts when its class is in the range of 1483's (default 49: 49 to 88). It is in within
+        the enter radius, or within the leave radius once in (1484; defaults 300 and 500).
       - Kinds 0 and 2 (1486) do not count while a job runs.
       - On a change the waypoint gets script event 5 or 6, and task event 29 or 30 is broadcast with it.
     - **Script events:** `Jobs::script_events` maps the job system's script events to Sly 3's: task events are
@@ -3265,10 +3266,10 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
           `t1_gauntlet_bomb_door_1` (2302).
       26. The bomb door (missions.md 4.1a): placement 140800 sets custom property 2731 = 2302 on its copy.
           - The copy root 140958 handles script event 12, a hit, whose value is a hit record (class 196). When the
-            record's object hit (script ID 556, stream 1646) is the door and its hitter (276, stream 1644) derives from
-            class 114 (a bomb; script ID 3, stream 2), it opens the door and asks for 2302's state 2.
+            record's object hit (script ID 556, stream 1646) is the door and its hitter (276, stream 1644) passes the
+            test for class 114 (a bomb; script ID 3, stream 2), it opens the door and asks for 2302's state 2.
           - Built: hit records (`World::sly3_hit_record`, `World::shared.sly3_hits`), event 12 for a bomb's blast,
-            and the class test (`World::shared.sly3_derived`, every class's derived classes, set at load).
+            and the class test (`World::shared.sly3_class_ranges`, the classes' ranges, set at load).
           - Stand-in (gadgets.md: the gadget slots' pad path is not traced): as Bentley, L plants the bomb and L again
             sets it off. The blast (radius 300) hits every object with a script within that radius, standing in for
             its rays. The route switches to Bentley (also a stand-in), waits for the set-up scene 2303 to free the
@@ -3283,8 +3284,8 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
             (command 740: use anchor 140811). It adds trigger 139753, which counts guards (class 58) and tracks its
             members.
           - 139753's module answers event 9 (its members changed) by starting script 2317 (method 733) and removing
-            itself. Its condition is its flag (script ID 43, stream 28) and `(op25 members)` (ID 586, stream 479).
-            2317 removes the laser barrier 139754, moves Bentley and asks for 2314's state 2.
+            itself. Its condition is its flag (script ID 43, stream 28) and an empty member list (operation 25 on
+            ID 586, stream 479). 2317 removes the laser barrier 139754, moves Bentley and asks for 2314's state 2.
           - Operation 25 is "is the empty list", so 2317 starts once the trigger is in the world and no guard is left
             inside: the player knocks out or lures away the guards. The route knocks them out: Sly stands behind each
             guard inside (put there, no path-finding) and jumps and attacks.
@@ -3397,9 +3398,9 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
             steered at the nearest tank left. 2173 (1150.8 s), 2175 (1155.2 s), the six tanks between 1155.1 and
             1182.2 s, `t1_ball_complete` (2184, 1182.2 s); the job's exit 2045 reloads v_ext (1195.6 s).
       37. m1_run (missions.md 4.1a): `t1_run_intro` (2192, 1205.7 s, Sly at waypoint 35785). Using a blimp anchor
-          (object 16255, class 35, a class derived from 33, in copies of `v_blimp_anchor` under placements 139451 and
-          139452) makes 2194 / 2204 current through its 1170 pair. The use button and the route take the classes
-          derived from 33 as use points when their use starts a script or requests tasks
+          (object 16255, class 35, in copies of `v_blimp_anchor` under placements 139451 and
+          139452) makes 2194 / 2204 current through its 1170 pair. The use button and the route take
+          classes 34 and 35 as use points when their use starts a script or requests tasks
           (`interactables::is_use_point`) [I].
           - State machines (class 132, `game::sly3::machines`): the tasks' 1417 goals (`Jobs::machine_goals`) and
             `0x19` drive a machine to a goal along the fewest transitions (from the record's tables after its object
@@ -3452,7 +3453,7 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
             (the long release run).
       38. m1_disguise (job 2352; missions.md 4.1a, stand-ins [I] where marked):
           - Gates (`game::sly3::disguise`): the job's module makes a gate task current on task event 80 whose object
-            is the gate guard's current instance (`(op117 (op33 gate) 1208)`). Script ID 1208 (stream 1284, on a
+            is the gate guard's current instance. Script ID 1208 (stream 1284, on a
             placement or, through the placement fallback, its copy root) is the placement's current instance:
             working choice [I], the instance last taken from its pool, else its own copy root, none once given back.
           - Stand-in [I] (open: what raises event 80, and the disguise itself, methods 2707 / 2708): while job 2352
@@ -3527,7 +3528,7 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
             and 489, the enter alarm (if not −1) is set on the script; on leave, a leave alarm equal to the enter
             alarm is cleared (held only while inside), another (if not −1) is set (`World::shared.sly3_alarm_clears`,
             `Scripts::clear_alarm_of`). The 16-alarm limit is not modelled.
-          - `0x12` on a use point (class 33 and the classes derived from it) with a character uses it as the
+          - `0x12` on a use point (classes 33 to 35) with a character uses it as the
             player's press does (`use_point_use`: user stored, 1170 pairs, event 5, its command script started with
             the user). 2443's `0x12 50450` in button copy 140186 sets alarm 139709 through the button's module. The
             crew's owner codes name the member of that class [I: Sly 52, Murray 53, Bentley 54]. m1_recon's 2113
@@ -3537,7 +3538,7 @@ Written from `specs/sly2/characters.md` 1.1, 1.2, 5.3, 9 to 9.3, `specs/sly2/ani
           - Reactive props (class 111) follow Sly 3's stage model (interactables.md 2.1, `behavior::sly3::stages`):
             the stages are Sly 2's prop events (1128 → 1030, 1130 → 1032), and a hit counts only when the prop is not
             broken, its response bytes for the contact's kind bits have bit value 2, and the 1125 class list is empty
-            or holds the sender's class or a base of it (`World::shared.sly3_derives`; 0 is every class's base). The
+            or holds a class whose range covers the sender's (`World::shared.sly3_in_class_range`; 0 covers all). The
             bytes start at 2, those of kinds 0x80001 at 0, and option 53 is applied on top, at load and when a script
             calls it (script ID 127, Sly 2's 125). An accepted hit sets 1110 (stream 1144: 14 player 0, 8 kinds 0x100 /
             0x10000 / 0x20000 or a class-59 sender, else 0) and raises script event 19; the next frame an odd 1110

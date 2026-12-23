@@ -1,9 +1,9 @@
 //! Sly 3 devices with rules of their own: bouncers (class 94, alarms-sensors.md 5), the vault tumbler (class 121,
 //! pickpocket-and-pickups.md 6) and the noise templates (class 139, guards.md 4).
 //!
-//! - **Bouncers** derive from the contact trigger (93). A contact puts the bouncer in state 1; more than 0.05 s
-//!   later it goes to state 2 and launches what touched it, then back to 0 on the next update. The target point is
-//!   option 496's object, else the bouncer's local point (0, 0, 300). The launch is the ballistic arc of
+//! - **Bouncers** react to contacts, as the contact trigger (93) does. A contact puts the bouncer in state 1; more than
+//!   0.05 s later it goes to state 2 and launches what touched it, then back to 0 on the next update. The target point
+//!   is option 496's object, else the bouncer's local point (0, 0, 300). The launch is the ballistic arc of
 //!   [`ballistic`] with the arc factor 499 (0.75) under the character's gravity; it goes to
 //!   `World::shared.launches` with the factor 498 (1.0) for the game to apply (a playable character's jump kind 3; a
 //!   guard's own launch). Then the bouncer plays its clip (497).

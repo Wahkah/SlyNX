@@ -222,7 +222,7 @@ concatenated lists, only 74 %, because 8,816 lists have an odd length [D].
   | indexed | 7 (1,694), 8 (658) |
 
   *Working assumption* [R]: 3 and 4 opaque (static and animated), 1 sky, 5 cel-shaded scenery, 10 translucent,
-  11 and 13 large projected volumes (shadows, light shafts), 7 and 9 outlines, 8 indexed shadow shapes. For a first
+  11 and 13 large light-and-shadow volumes (shadows, light shafts), 7 and 9 outlines, 8 indexed shadow shapes. For a first
   render draw passes 1, 3, 4, 5 and 8 opaque and 10 blended.
 
 ## 10. Test vectors

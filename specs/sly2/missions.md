@@ -68,7 +68,7 @@ sources:
     what: >-
       SCUS_973.16 (SHA-256 a511a94b…6a73), the binocucom window broadcasts (0x0019D6E8, 0x0019D700, 0x0019D804, 0x0019D81C, 0x0019D8A0,
       0x0019D8B8), the photo prompt broadcasts (0x002029A8, 0x00202CB0 reached from 0x00202A68, 0x00202CD4), option
-      789's getter 0x00228518 and the level-row lookup 0x002109D0, class 26's vtable 0x002DC6F0 and fire routine
+      789's getter 0x00228518 and the level-row lookup 0x002109D0, class 26's event routine 0x001A61E0 and fire routine
       0x002283D0 (2026-11-21)
     used_for: section 4.3, binocucom events, the door's destination row, doors raising event 26 [D]
   - kind: disc
@@ -555,9 +555,8 @@ script ID 342 returns 1.
   (row 5)". Door 1735 (the episode-wide door in rows 2, 3 and 5) leads to row 3, and door 136718 (in row 3) leads to
   row 5, so neither starts 1751. A door leading anywhere else, for example back to the hub (row 2), starts "Job
   Abandoned!".
-- **Doors do broadcast 26 on use.** Class 26's script-event slot is the common routine `0x001A61E0`
-  (vtable `0x002DC6F0`), and the fire routine `0x002283D0` sets the door to state 4 and then raises script event 5
-  on it through that slot. That broadcasts task event 26 with the door.
+- **Doors do broadcast 26 on use.** When a door (class 26) is used (`0x002283D0`), it goes to state 4 and gets
+  script event 5 (`0x001A61E0`). That broadcasts task event 26 with the door.
 
 **`t1_follow_complete` (1822, "Steal Dimitri's Access Code", job 1818 `m1_follow_dimitri`, row 2)** [D unless
 marked]. It takes no extra player action once the follow has worked:
@@ -621,7 +620,7 @@ live Dimitri in its property 1880 and a "following" flag in 1881.
 
 | Task event | Raised when | Job's response |
 |---:|---|---|
-| 19 | a sensor entry of a character's detector (class 51 and derived) goes to "seen" (`0x00154138`; the object is the detector's owner, Dimitri) [R for "seen"] | start sequence 1830, which ends by failing the job with string 828 "Dimitri spotted you!" (its module 69 on value 33832) |
+| 19 | a sensor entry of a character's detector (classes 51 to 68) goes to "seen" (`0x00154138`; the object is the detector's owner, Dimitri) [R for "seen"] | start sequence 1830, which ends by failing the job with string 828 "Dimitri spotted you!" (its module 69 on value 33832) |
 | 21 | the guard enters a hit reaction (`0x00179720`, `0x001797D0`) [R] | start 1830 as for 19 |
 | 22 | the guard gains state 12, the first step of investigating a noise or a suspicion (table `0x002C3D98`: state 3 → event 20, state 12 → event 22) [R for "investigating"] | start sequence 1829 (Dimitri's suspicious line) |
 
@@ -644,8 +643,8 @@ tank one stage, and the fifth finishes 1884.
   ("Murray, use O to pick up guards…").
 - **The water main:**
   - Placement **124106** puts package `f_boilerroom_tank` at (938, 845, −200). Its root 125253 (class 48) holds
-    trigger volume **125273** (class 24, option 433 = 57). Only class 57 counts there, and 57 is a leaf, so only the
-    swarming creatures count (object-stream.md 3.1).
+    trigger volume **125273** (class 24, option 433 = 57). Only class 57 counts there, and 57 matches only itself,
+    so only the swarming creatures count (object-stream.md 3.1).
   - The tank package's module 0 handles the volume's event 5 (a rat fell in). It raises script event 5 on the volume's
     parent, the tank root: script ID 12 = stream option 11, whose method `0x00133340` raises event 5 on the object.
     Then it removes the rat (script ID 534 = the first object inside, then 40) [D for the calls; I that the module is
@@ -780,8 +779,7 @@ So the player's actions are: hit the vent, crawl into the space it opened, and c
 133043. 1813 needs no other condition.
 
 **Command 632 makes a character the player** (added 2026-11-26). It appends a record of kind 7 (`0x001E0450`). When
-it runs, an object of class 50 or derived gets its vtable slot 79 called with 1 [D for the record, R for the rest].
-That is "take the pad":
+it runs, an object of the classes 50 to 78 is told to "take the pad" [D for the record, R for the rest]:
 
 - the previous player character loses control;
 - the object becomes the current player;

@@ -99,6 +99,10 @@ Row 0 (no episode) is empty. Filling [R]:
    least 1 coin.
 4. The prize, if any, is the last entry.
 
+**Who has a pocket** (added 2026-12-23) [D: which packages hold the pocket object]: all guards (class 58), and as "other givers"
+all the swarming creatures (57: rats, monkeys, goats, wolves, geese, pelicans), Carmelita (63), the Contessa (64) and the
+bears (66).
+
 ### 2.3 The prize kinds 1114 to 1143 [D]
 
 The prize kinds are loot kinds. The pocket item object (class 94, package `pickpocket_item`, one per world) lists
@@ -184,7 +188,7 @@ Values are the same on every template of a class:
 | 93 medicine | 45 | 75 | 4 to 5 |
 | 94 loot item | 35 | 40 | 8 to 10 |
 | 95 clue bottle | — | 50 | — |
-| 91 coin | from its options (3.2) | | 4 to 5 [D] |
+| 91 coin | 45 [X: `0x001C6508`] | 65 [X] | 4 to 5 [D] |
 
 - A pickup is collected when the current character's body reaches it (first the 300-unit check below, then the radii).
 - Launched pickups fall under the gravity vector (0, 0, −2250) [D]. The executable stores it as four floats at
@@ -343,6 +347,48 @@ a character (classes 53 to 55), or lying where it was dropped.
   returns to its stand.
 - **Timed treasure** shows the HUD timer with the stand's seconds + 0.99 and is dropped at the end.
 
+### 7.2 The treasures of the hubs (added 2026-12-23) [D for the table, R for the rules]
+
+Three in each hub, 24 in all, each on its own stand. They have nothing to do with the jobs. Together they bring 12,362 coins.
+
+| Episode | Treasure | Coins | Carrying time | Stand |
+|---|---|---:|---:|---|
+| 1 | 1153 Crystal Chalice | 153 | — | 124020 at (−1766, 6609, 4) |
+| 1 | 1154 Ivory Jewel Box | 205 | — | 124021 at (3602, 4218, 496) |
+| 1 | 1155 Jade Vase | 246 | — | 124022 at (−3384, 7149, 901) |
+| 2 | 1156 Ming Vase | 249 | — | 101788 at (2524, −12597, −742) |
+| 2 | 1157 Ancestral Kite | 307 | — | 101784 at (12695, −80, 1630) |
+| 2 | 1158 Burial Urn | 354 | 40 s | 101786 at (−140, −185, −993) |
+| 3 | 1159 Crystal Flask | 352 | — | 101788 at (6497, 7378, 1605) |
+| 3 | 1160 Golden Scroll Case | 402 | 70 s | 101786 at (−5035, 7184, 2799) |
+| 3 | 1161 Gilded Scepter | 447 | 90 s | 101784 at (−1893, 4768, 2100) |
+| 4 | 1162 Ceremonial Lantern | 451 | — | 89330 at (−1941, 1838, 3295) |
+| 4 | 1163 Crystal Ball | 504 | 90 s | 89328 at (1209, −697, 1603) |
+| 4 | 1164 Golden Orb | 553 | 100 s | 89326 at (−6508, −808, 1711) |
+| 5 | 1165 Crystal Vase | 546 | — | 45329 at (2630, 2, 817) |
+| 5 | 1166 Royal Tiara | 601 | 75 s | 45327 at (−6901, −5626, 203) |
+| 5 | 1167 Jeweled Crown | 652 | 50 s | 45325 at (−4033, 1058, 1864) |
+| 6 | 1168 Crystal Bell | 605 | — | 55966 at (1271, 5613, 4676) |
+| 6 | 1169 Alabaster Chalice | 654 | 45 s | 55971 at (5987, 6871, 804) |
+| 6 | 1170 Golden Plate | 704 | 45 s | 55973 at (987, 4760, 95) |
+| 7 | 1171 Jade Decanter | 647 | — | 45329 at (−1376, 10777, 1330) |
+| 7 | 1172 Collectible Plate | 701 | 45 s | 45327 at (−8333, 5642, 104) |
+| 7 | 1173 Jeweled Chalice | 748 | 40 s | 45325 at (−13981, −3719, 3289) |
+| 8 | 1175 Jeweled Egg | 752 | 80 s | 17364 at (−10344, 3438, 2440) |
+| 8 | 1176 Golden Headdress | 803 | 80 s | 17365 at (−6695, −5197, 1958) |
+| 8 | 1177 Golden Vase | 726 | 60 s | 17363 at (−7204, 962, −891) |
+
+- **The run.** Any of the three characters takes it with Circle, outside a job (during one: refused, 7.1), and carries it into the
+  safe house. Entering delivers it: the stand is empty for good, and one is added to the loot count, to be sold in the shop
+  ([safehouse-and-shop.md](safehouse-and-shop.md) 3).
+- **Every treasure is fragile:** any damage drops it [D: the flag of option 1162 is set on all 32 definitions]. A dropped one goes back to its stand.
+- **Timed** (option 1161): the HUD timer runs from the pick-up, and at 0 it is dropped. The stand sets the time (1173).
+- **The save** holds for each stand of a level what is on it, and who carries what (`booty/aoidAssembly`, `oidBooty`). After loading, a treasure that
+  was being carried is still with the character who had it.
+- Option 1163 (may be taken during a job) is set only on the job pieces: 17844, 17845 (paintings), 17816, 17818 and 17819.
+- Kind 1174, "Ancient Origami Crane" (record 60, value 699), is in the loot table but has no definition and no stand: it can't be had.
+- The bronze, silver and gold paintings (700 to 702) are defined, but no stand of the hubs holds them.
+
 ## 8. Test vectors [D]
 
 - Guard pocket row, episode 1 (`0x2C3968 + 60`): `6, 12, 0.4, (30, 1116), (30, 1115), (15, 1122), (15, 1121),
@@ -356,8 +402,5 @@ a character (classes 53 to 55), or lying where it was dropped.
 
 ## 9. Open questions
 
-- Which characters besides guards carry pockets (the "other givers" table), and the robbable rank's source.
-- The coin's own pick-up and collect radii (not options on the disc; the reference keeps class defaults).
 - (Resolved 2026-11-19: the vault combinations and rewards, section 6.1.)
-- What the three object references of option 1152 mean beyond identifier and loot record.
 - All [R] behaviour needs checking in play.

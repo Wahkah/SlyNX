@@ -45,8 +45,8 @@ At most 32 colours are used; extra ones are read and ignored [R].
 
 ## 2. Explosion group (class 31)
 
-Transform header, option list, then an object list of the group's parts [D]. Parts of class 30 and its derived
-classes (explosion parts, class 32 and 33) become members of the group; other objects are hidden at load [R].
+Transform header, option list, then an object list of the group's parts [D]. Parts of the classes 30 to 33
+(explosion parts; the disc has 32 and 33) become members of the group; other objects are hidden at load [R].
 
 ## 3. Mission objects (classes 132, 133)
 

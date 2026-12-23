@@ -335,7 +335,7 @@ pub struct ArrivalInfo {
     pub task_states: Vec<(i32, i32)>,
 }
 
-/// The arrival point answering to `id` among objects of `classes` (class 40 and the classes derived from it): by
+/// The arrival point answering to `id` among objects of `classes` (class 40): by
 /// object ID first, then (for 424 and 425) by alias option.
 pub fn find_arrival(world: &World, id: i32, classes: &[i16]) -> Option<ArrivalInfo> {
     let points: Vec<Handle> =

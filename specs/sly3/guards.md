@@ -158,7 +158,7 @@ template IDs were not re-located in Sly 3 (open question).
 
 ## 4a. Guard command lists (class 134) and command `0x62` [X] [D]
 
-**Command `0x62`** (object, list), handler `0x00228A8C`, calls `0x00198540`, the reference's TellGuardCommands. It
+**Command `0x62`** (object, list), handler `0x00228A8C`, calls `0x00198540`. It
 takes or creates the guard's AI job of kind 200 (`0x002387A8` on the AI at +0x29C), and sends it message
 {5, list} (`0x0019A2D0`). If the command's flag bit `0x100` is set, the runner keeps the guard and the list at
 +0xFC / +0x100. `0x63` is the second kind (`0x001985A8`); its list may be −1.
@@ -197,6 +197,34 @@ speeds and the arrival test are Sly 2's guard movement [R]; they are not re-trac
 
 So **the list itself sets the alarm when the lion reaches the path's end**. Script 2243 then goes on: it starts
 2246 and requests task 2242 → 2.
+
+**What interrupts a list** [X: `0x0019A2D0`, `0x0019A780`, `0x0019A948`, `0x0019AD90`]. A guard does one thing at a time:
+patrol, look into a noise, pursue, react to a hit, or carry out a list. Starting one ends the other.
+
+- **Seeing or hearing the player does not interrupt a list.** The change to pursuit is made from patrol, noises and
+  waiting, never from a list. So the guard ignores the player until the list is over, unless he is hit. He doesn't
+  dodge a coming blow either: the dodge (4c) is not allowed from a list.
+- **A hit ends the list for good.** The reaction (dodge, stagger, knock-down, defeat) takes its place, and the list is not
+  kept anywhere: he never goes back to it, not even to a part that was not reached. Its remaining steps, alarms on
+  scripts (746) included, don't happen. A script that needs him to go on gives him the list again.
+- **After the reaction**, and also when a list runs out, he chooses anew: pursue, if he has a target he knows of;
+  otherwise look into a noise; otherwise patrol. After a reaction to a hit with neither, he looks round at the place where
+  he stands before he patrols.
+- Command `0x63` ends a list early, but only if it is the one the guard is carrying out now (or any, with −1).
+- His patrol route is a list too, but it is kept apart (+0x324), so he does return to that.
+
+**A guard who runs away along a list** [X: `0x00163968`, defaults `0x002508D8`; no option on the disc changes
+them]. Script ID **485** (list, pursuer) gives him a list that he follows only while the pursuer keeps up. Two jobs
+use it: the canal chase in Venice (2218) and Ned (3880).
+
+- He **runs** while the pursuer is within **1,300** of him on the flat and within ±**500** in height. Otherwise he
+  **stops and turns to the pursuer**. He begins like this.
+- He runs on, from where he stopped, when the pursuer is within **600** and ±**300** in height.
+- After **7 s** of standing he has got away: **task event 82** is raised and the running ends. The time starts anew
+  with each stop.
+- His running clips are played at a speed that follows the distance: with x = distance ÷ 1,300 it is
+  2.35 − 0.67·x + 0.02·x², kept between **1.75** and **2.15**. So he is fastest when the pursuer is close.
+- The jobs fail on event 82 with their own message.
 
 ## 4b. Knocked-out guards leave the world [D] [R] [X]
 
@@ -464,6 +492,100 @@ is 1, if Sly stands on something [I] and is not already talking to a guard. Sly 
 - **Venice's passwords** (`0x321AA0`: the line, then four pad bits; `0x10` triangle, `0x20` circle, `0x40` cross,
   `0x80` square). The first two are (634: `0x80`, `0x40`, `0x80`, `0x80`) and (635: `0x20`, `0x20`, `0x40`,
   `0x40`). China's start at `0x321B40`, Blood Bath Bay's at `0x321BE0`.
+
+## 4g. What a guard watches: script IDs 407 to 411 [X]
+
+A guard has a view zone (class 15) with a list of up to 32 **watched objects**. Each entry has a priority and a state,
+0 = not seen. The IDs work on the guard and on the zone alike.
+
+| ID | Arguments | Effect |
+|---:|---|---|
+| 407 | class, priority | watch every object of the class (`0x0016FE30`); at most 8 classes |
+| 408 | class | stop watching that class |
+| **409** | object, priority | **watch this object** (`0x00170018`): it leaves the "never watch" list, joins the "always watch" list (at most 8), and gets an entry with the priority and state 0 |
+| 410 | object | the opposite: off the "always" list, onto the "never watch" list, entry removed (`0x001701B0`) |
+| 411 | — | empties all of it: classes, both lists, entries (`0x00170328`). On a guard also the lists "never a target" (412) and "enemy" of classes |
+
+- When it is set up a guard watches **class 51** (the crew) with priority **4** and **class 86** with priority **5**
+  (`0x00250F08`). An object on either list is left out of the class rule.
+- An entry's state changes by the ordinary sight test. A change raises script event 31 on the zone, and task event 18 for
+  "seen" or 19 for the others, with the guard as its object.
+- **The guard's target** is chosen among the seen ones (`0x00253FB0`): first how hostile he is to it (`0x002544E0`: a
+  class on his "enemy" list, room for 2, ranks above everyone else; one on the list of 412 is no target), then the
+  **higher priority**, then the smaller distance.
+- Watching alone does not make him an enemy of the object.
+- Uses [D]: three. The queue of guards in c_ext runs 411, then 409 with the wanted object and priority 0, then sets
+  457: he watches nothing else. The placement 68716 (c_ext) runs 409 with object 68717 and priority 3.
+- 39 on a guard is the general method: scripts.md 5.1.
+
+## 4h. Attack objects (class 142) and how a guard chooses one [X] [D for the values]
+
+They are the action objects of [../sly2/guards.md](../sly2/guards.md) 6.1, with new option numbers. A guard has up to 8:
+option 265, script ID 392 to add one, 393 to empty the list. 500 of them are on the disc.
+
+| Option | Meaning | Default |
+|---:|---|---|
+| 397 | level distance to the target, from and to | 0 to 300 |
+| 398 | height of the target above the guard, from and to | −5,000 to 5,000 |
+| 399 | seconds before the next attack, drawn from this range when this one ends | 0.2 to 0.5 |
+| 400 (degrees), 401 (radians) | how far the target may be to the side of the guard's nose | 10° |
+| 402 | true: the guard goes on with what he is doing, for example running, and the attack plays on top | false |
+| 403 | true: needs a clear line to the target | false |
+| 404 | with 403: only something nearer than this blocks the line | no limit |
+| 405 | open (62 attacks set it, most of them shots) | false |
+| 407 (script ID 522) | false: not to be chosen now | true |
+| 408 | the clip he plays, or a state machine whose states are alternative clips | — |
+
+**Choosing** (`0x001A3BA8`). A guard near his target looks as follows:
+
+1. No choice while an attack is playing, before the time of 399 is over, or while it isn't his turn (turn-taking,
+   section 2).
+2. Distance and height are divided by the guard's size.
+3. The attacks are tried **in the order of the list**. The first that passes is taken. There is no draw: scripts that want
+   chance allow one attack at a time with ID 522.
+4. The angle to the side counts in full from a distance of **200** on; nearer, it is multiplied by distance ÷ 200. So a
+   target that touches him is always "in front".
+5. Last, the guard's own script is asked (event 27, with the attack's ID); false refuses it.
+6. If none passes, he looks again after **0.25 s**.
+
+An attack is over when its clip is over. What it hits, and when, is in the clip: it switches contact parts on and off.
+
+**Thrown attacks of the swarmers in episodes 1 and 2** (`ecto_swarmer`, attacks 56506 and 56508) [D] [X]. The shot leaves
+at a **script event (kind 12)** of the clip, not at events 13 and 14. Those only show (13) and hide (14) the piece in his
+hand ([animation.md](animation.md) 2.3). Both clips take 2.0 s.
+
+| Attack | Distance | Clip | Shots leave at | Projectile (class 89) | Speed |
+|---|---|---:|---|---|---:|
+| 56506 | 0 to 600 | 56531 | 0.83, 1.08, 1.33 and 1.58 s | `knife_ammo` | 1,700 |
+| 56508 | 0 to 800 | 56529 | 0.83 s | `ground_flower_throw_ammo` | 700 |
+
+- Each shot takes a free copy from the guard's pool (placements 56476, 24955); with none free, nothing is thrown. It
+  starts at a marker on his hand (56474, 25063), with the marker's direction, and flies along the marker's own forward
+  axis. It isn't aimed: only the guard's own turning points it at the target.
+- **Knife**: no gravity (option 35 is 0), so it flies straight. It bursts at the first thing it touches, with a radius
+  of 5. On world geometry it leaves a knife behind (`knife_in_ground`).
+- **Flower**: falls with the default gravity. It sticks to what it lands on (rule 429 = 1 below), flickers, and bursts **2 s**
+  after it was thrown.
+- Neither sets a damage, so each burst does the default: **10**, kind `0x100`, once to each victim.
+
+**The guards' guns** [D]. The pools on the guards (placement 8398 of `bullet_doberman`, `bullet_tiger`,
+`bullet_hounddog` and `bullet`) replace their template's values: speed **10,000** (not 6,000), damage **5** (not
+10), burst radius 5 for player characters and 100 for everything else.
+
+**Projectiles of class 89 to 92 in general** [X: `0x0014BFB0`, `0x0014C4D8`, `0x0014C890`, `0x0014CBB8`, `0x0014CE20`]:
+
+| Option | Meaning | Default |
+|---:|---|---|
+| 427 | burst radius for everything **except** the player characters (class 51) | 200 |
+| 428 | burst radius for the player characters | 200 |
+| 429 | 0: bursts at the first touch (a quarter of a second later if that is another projectile). 1: sticks to what it touches and waits for its time. It never sticks to a character or a guard (class 50), a carried object (113), another projectile, loot (116) or a turret (68) | 0 |
+| 437 | the effect shown at the burst | none |
+| 438, 439 | damage kind and amount | `0x100`, 10 |
+
+- The burst reaches everything whose contact shape is inside the radius, except the projectile itself. The amount doesn't fall
+  with the distance. The push goes away from the centre and upwards.
+- Script ID 543 sets the time to the burst in seconds.
+
 
 ## 5. Test vectors [D]
 

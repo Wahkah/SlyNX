@@ -1,4 +1,4 @@
-//! Sly 3 projectiles (class 89 and its derived classes 90 to 92; missions.md 4.1a, the canal chase's missiles 150052
+//! Sly 3 projectiles (classes 89 to 92; missions.md 4.1a, the canal chase's missiles 150052
 //! and Carmelita's shots 8464 / 8446).
 //!
 //! - A pooled instance taken by script ID 825 (or by the session's shot stand-in, `game::sly3`) is launched with
@@ -25,7 +25,7 @@ use crate::behavior::{ClassBehavior, Cx};
 use crate::object::Handle;
 use crate::world::World;
 
-/// The projectile class, and the last class derived from it (missions.md 4.1a: 89 to 92 form one family).
+/// The first and last projectile class (missions.md 4.1a: a test for class 89 covers 89 to 92).
 pub const CLASS: i16 = 89;
 pub const LAST_CLASS: i16 = 92;
 /// Carmelita's shot classes (`carmelita_missile_playable` 91, `_charged` 92).

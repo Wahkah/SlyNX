@@ -1,8 +1,8 @@
-//! Sly 3 worlds in the viewer: the scene `formats-sly3` builds (with the shadow hulls, projected volumes and kind 5's
-//! pass added), prepared by `stage::prep` as Sly 2's are (Sly 3's passes are Sly 2's minus one, its shader flags keep
-//! Sly 2's meaning) and wrapped as a [`PreparedLevel`]: lit with two colours per vertex (the colour tables in effect
-//! where strip lists ask for them, specs/sly3/rendering.md 2), fogged by option set 0, cleared to option 1024's
-//! colour. Frame 0, graded palettes.
+//! Sly 3 worlds in the viewer: the scene `formats-sly3` builds (with the shadow hulls, light-and-shadow volumes and
+//! kind 5's pass added), prepared by `stage::prep` as Sly 2's are (Sly 3's passes are Sly 2's minus one, its shader
+//! flags keep Sly 2's meaning) and wrapped as a [`PreparedLevel`]: lit with two colours per vertex (the colour tables
+//! in effect where strip lists ask for them, specs/sly3/rendering.md 2), fogged by option set 0, cleared to option
+//! 1024's colour. Frame 0, graded palettes.
 
 use alloc::format;
 use alloc::string::String;
@@ -49,7 +49,7 @@ pub fn load_world_sly3<R: ReadAt>(disc: &mut Sly3Disc<R>, index: usize) -> Resul
     let opts = formats_sly3::scene::SceneOptions {
         context: world.fresh_context(Some(slot as i16)),
         lights: formats_sly3::scene::light_classes(&disc.classes),
-        // The default passes plus the shadow hulls (6), projected volumes (10, 14) and kind 5's pass 15.
+        // The default passes plus the shadow hulls (6), light-and-shadow volumes (10, 14) and kind 5's pass 15.
         passes: formats_sly3::scene::SceneOptions::default().passes | (1 << 6) | (1 << 10) | (1 << 14) | (1 << 15),
         ..Default::default()
     };
@@ -87,7 +87,8 @@ mod tests {
         assert_eq!(c(1, 9, 0), Some((Pass::Blend, BlendMode::Alpha, 0.0)));
         assert_eq!(c(1, 9, 1), Some((Pass::Blend, BlendMode::Additive, 0.0)));
         assert_eq!(c(4, 0, 0).map(|x| x.0), Some(Pass::Background));
-        // Shadow hulls (kind 2, passes 6 and 7) and projected volumes (kind 3, passes 10 and 14): stencil volumes.
+        // Shadow hulls (kind 2, passes 6 and 7) and light-and-shadow volumes (kind 3, passes 10 and 14): stencil
+        // volumes.
         assert_eq!(c(2, 6, 0).map(|x| x.0), Some(Pass::Volume));
         assert_eq!(c(3, 14, 0).map(|x| x.0), Some(Pass::Volume));
         assert_eq!(c(5, 15, 0).map(|x| x.0), Some(Pass::Post));

@@ -654,7 +654,7 @@ impl<B: Backend, R: ReadAt> Sly2Session<B, R> {
                 g.truncate(2);
                 g.push(icons);
             }
-            // The default passes plus the shadow hulls (7) and projected volumes (11, 13), rendering.md 5.
+            // The default passes plus the shadow hulls (7) and light-and-shadow volumes (11, 13), rendering.md 5.
             let defaults = formats_sly2::scene::SceneOptions::default();
             let opts = formats_sly2::scene::SceneOptions {
                 row: Some(row as i16),

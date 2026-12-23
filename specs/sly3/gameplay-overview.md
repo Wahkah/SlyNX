@@ -129,7 +129,7 @@ Classes in every playable world [D]: 2, 4, 5, 8, 24, 40, 45, 47, 48, 103, 105, 1
 ## 7. Open questions
 
 1. Where deferred clips come from.
-2. The roles of classes 170 and 143 (key lists in macro groups). Class 170 is probably the challenges: the menu
-   world's 101 records match the 101 `w…` challenge entries of the save tree ([saving.md](saving.md) 2) [I].
+2. The role of class 143 (key lists in macro groups). Class 170 is answered: challenges, replays and two-player
+   games ([missions.md](missions.md) 17.3).
 3. (Answered in [characters.md](characters.md) 2 and 6: the safe house chooses among the core three; recruits are
    played only in their jobs.)

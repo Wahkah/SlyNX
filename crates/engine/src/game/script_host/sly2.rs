@@ -661,7 +661,7 @@ impl WorldHost<'_> {
         ranked.into_iter().filter_map(|(_, s)| self.world.handle(s)).collect()
     }
 
-    /// Operation 120 (scripts.md 4.3): every object of class `class` or a class derived from it, in load order; with
+    /// Operation 120 (scripts.md 4.3): every object whose class is in the range of `class`, in load order; with
     /// a context, the context itself and what lies below it, else every object of the world.
     pub(super) fn sly2_find_by_class(&mut self, class: i16, context: Option<ObjectId>, out: &mut Vec<ObjectId>) {
         let ctx = self.ctx(context);
@@ -860,7 +860,7 @@ impl WorldHost<'_> {
             let single = placed.is_some_and(|(_, tops, _)| tops == 1);
             let can_take = single && if held && !fixed { grade >= 3 } else { grade >= 2 };
             // *Stand-in* (the pools' sizes are not traced, classes/placement.md 2.1): a fixed placement nested in a
-            // character's copy (class 56 and derived: the swarming rat's ammo placements 19815 and 19872) has no spare
+            // character's copy (classes 56 to 67: the swarming rat's ammo placements 19815 and 19872) has no spare
             // copy for 1019. Taken, the siege generator's leases went to them and only three of its nine spawns were
             // rats. (A generator's own rat pool, 125315, nested in the generator's copy, is still leased.)
             // Any ancestor a character: the copy's root may have been detached from its placement by a spawn.
@@ -962,8 +962,8 @@ impl WorldHost<'_> {
             crate::behavior::sly2_commands::use_spot(self.world, h, user);
             return Some(Value::Void);
         }
-        // Object-model hook: a guard or character (class 56 and derived) told to run a command list (script ID 441,
-        // stream option 317; missions.md 4.3: Dimitri's lists), and a volume (class 22 and derived) asked whether a
+        // Object-model hook: a guard or character (classes 56 to 67) told to run a command list (script ID 441,
+        // stream option 317; missions.md 4.3: Dimitri's lists), and a volume (classes 22 to 27) asked whether a
         // position is inside it (script ID 108, stream option 366).
         // Script ID 970 (stream 1117): an escort job on the list given (guards.md 4.4; m1_neela's chase, 123907).
         if option == ESCORT
@@ -1001,7 +1001,7 @@ impl WorldHost<'_> {
                 .is_some_and(|(p, b)| crate::behavior::sly2_props::in_volume(&b, p));
             return Some(Value::Bool(inside));
         }
-        // Object-model hook: script ID 454 (stream option 330) on a guard or character (class 56 and derived) is a
+        // Object-model hook: script ID 454 (stream option 330) on a guard or character (classes 56 to 67) is a
         // full reset (guards.md 7): event 15, the reset (which revives a knocked-out guard), event 14 (m1_boss's 1732
         // resets the knocked-out Dimitri, then gives him lists).
         if option == GUARD_RESET
@@ -1091,7 +1091,7 @@ impl WorldHost<'_> {
             self.world.raise(h, 5, alloc::vec::Vec::new());
             return Some(Value::Void);
         }
-        // Object-model hook: script ID 3 (stream option 2 on every class) is the class test "is-a"
+        // Object-model hook: script ID 3 (stream option 2 on every class) is the class test
         // (object-stream.md 3.1): `((op111 x 3) 26)` asks whether x is a door. No object is of no class.
         if option == 2
             && let [arg] = args

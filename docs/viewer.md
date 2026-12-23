@@ -256,7 +256,7 @@ controls are shared. `loader::GameDisc` holds the disc of either game: Sly 1 is 
   1, 2, 3, 5, 6 and 7 do (`stage::texanim::Motion::from_sly2`): frame loops, ping-pong, random frames and blinks swap
   the material's images (every frame of slots 0 and 1 is decoded at load), scrolls and circles move its UVs. Animated
   materials are not merged.
-- **Shadow hulls and projected volumes** (rendering.md 3.4, 3.5): kind 2 in passes 7 and 8 is a stencil volume
+- **Shadow hulls and light-and-shadow volumes** (rendering.md 3.4, 3.5): kind 2 in passes 7 and 8 is a stencil volume
   (`Pass::Volume`) darkening the scene inside it by the material alpha; kind 3 in passes 11 and 13 fills the scene
   inside with its second colour, or with flag `0x02` (light shafts) draws its surface blended. The viewer adds passes
   7, 11 and 13 to the scene build. Approximations: each hull darkens on its own (the game counts all hulls of the
@@ -283,17 +283,17 @@ the `GameDisc::Sly3` variant (tried after Sly 1 and Sly 2), and `game=sly3` / `S
 - **Passes.** Sly 3's pass numbers are Sly 2's minus one and its shader flags keep Sly 2's meaning (textures.md 4),
   so `classify_sly3` is `classify_sly2` with the pass moved up by one. Opaque draws (passes 2, 3 and 4) become
   alpha-tested at 0.5, the "alpha cut-off" textures.md 4 asks for (the value is not in the spec yet). Pass 0 is the
-  sky, pass 9 blended; blob shadows (6) and projected volumes (10, 14) are left out.
+  sky, pass 9 blended; blob shadows (6) and light-and-shadow volumes (10, 14) are left out.
 - **Colours.** Vertex colours are on the 255 scale (geometry.md 4.1). Textures are graded (textures.md 5) by
   `formats-sly3`.
-- **Lighting** as Sly 2's (specs/sly3/rendering.md 1, 2 and 6): lights are class 4 and its derived classes (options
+- **Lighting** as Sly 2's (specs/sly3/rendering.md 1, 2 and 6): lights are class 4 (options
   159 to 165, `formats_sly3::scene::light_classes` from the executable's class table), the shadow colour and fog come
   from option set 0 (1015 to 1017, 1010 to 1014, with the fog colour as HSV in 1013 when 1012 is missing),
   self-illumination from the shader's parameter bytes. Strip lists with flag `0x20` take the mesh's (or copy's)
   colour table in effect (geometry.md 4.2: A, B and the amount as B's alpha). The clear colour is option 1024
   (rendering.md 6; China's halls dark blue (30, 40, 100)), black when no option set gives it (what the game does then
   is open).
-- **Passes.** The viewer adds the shadow hulls (6), projected volumes (10, 14) and kind 5's pass 15 (colour only, no
+- **Passes.** The viewer adds the shadow hulls (6), light-and-shadow volumes (10, 14) and kind 5's pass 15 (colour only, no
   depth) to the scene build. Sly 3's texture animation records (classes 175 to 180) are not read yet.
 - Frame 0; no outlines, HUD or animation. The menu world (`dvd_menu`) draws nothing: its solids are hidden or
   outline-only.

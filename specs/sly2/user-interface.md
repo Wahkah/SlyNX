@@ -47,7 +47,7 @@ sources:
     used_for: names of the cell fields, how a key's placements, released slots and colour pairs are applied [R]
   - kind: executable
     what: >-
-      SCUS_973.16 (SHA-256 a511a94b…6a73), class 127's table entry and vtable (0x00112C10, 0x002DABF0: show 0x00211CA8, init 0x00211D08,
+      SCUS_973.16 (SHA-256 a511a94b…6a73), class 127's routines (show 0x00211CA8, init 0x00211D08,
       update 0x00211D38), the screen-busy test 0x002121C8, the button table 0x002A97F8, command 639 (0x00107300,
       record kind 14), 640 (kind 15), 641 (0x001E0680) and the kind-14 case of the record-done test (2026-11-21)
     used_for: the job prompt screen and how a sequence waits on a screen (section 2.1) [D]
@@ -344,6 +344,39 @@ All HUD screens are in `swf_ui` [D].
 | 866 (class 130) | a screen driven by its ten arguments (options 1133–1142) [D] |
 | 777, 778 | full-screen wipes (778 is the iris-like wipe used by level changes) [R] |
 
+### 5.5 Help for the player: hints and markers (added 2026-12-23)
+
+**There is no system that notices a player who is lost.** All help is one of these:
+
+1. **The prompt** (5.2): one line of text. Shown by sequence command 709 (text, seconds, wait or not), taken away by 710, and by the scripts through
+   the prompt object (built-in 137). The game's own uses: at a safe house, 305 to 308 for the shown character or computer [R].
+2. **A task's objective**: option 1265, shown when the task becomes current (missions.md).
+3. **A repeated hint**: a job's own script sets a timer and shows the line again. Each one is described with its job.
+4. **Job Help** in the pause menu: safehouse-and-shop.md 7.
+5. **L3** (press the left stick), at any time except in the prologue [X: `0x00140338`]: shows the coin counter, the bottle counter
+   if the world has bottles, plays sound 50, and lights up the **markers** for 10 s.
+
+**Markers** (class 107) [D for options, X for constants at `0x2C4490`, R for the rules]. A marker is an arrow in the sky, a line down
+to the ground and a ring on the ground.
+
+- It shows for 10 s after L3, and while the binoculars are up and for 10 s after them, then fades over **2 s**. In the binoculars each one also shows its job's name, which fades over 1 s.
+- **Which ones** (option 1316):
+
+  | Kind | Package | Shown |
+  |---:|---|---|
+  | 0 | `mission_start_jt`, `_bentley`, `_murray` | while **no** job runs: where a job starts |
+  | 1 | `mission_waypoint`, `mission_interior_waypoint` | while a job runs: the next goal; the task's switches bring them in |
+  | 2 | `vault_waypoint` | no job runs, **all 30 bottles** are found, the reward (option 1323, item 33 to 40) isn't owned yet, and the job of option 1322 is done |
+  | −1 | `safe_house_waypoint` | always |
+
+  A marker only shows while it is in the world at all.
+- **Height.** At the press the game looks for the lowest height at which the player's camera can see it over the buildings, up to 5,000, and the arrow stands 300 × size above
+  that. It stays there until the next press.
+- **Size** = 0.5 + distance ÷ 3,500, from 1 to 5, with the distance from the camera to the line.
+- **A marker also notices the player.** The current character coming within **300** raises task event 26 (0x1A) with the marker as its object; going beyond **500** raises event
+  27 (0x1B). Option 1314 changes the pair (100, 200 on one marker of episode 1). Markers of kinds 0 and 2 do this only while no job runs. This is how a job starts at its start marker: the job's first task,
+  which shows the marker while it is available (option 1279) and which the marker names in its option 8, hears event 26 ([missions.md](missions.md) 4.3).
+
 ## 6. Menus
 
 ### 6.1 Pause menu (object 880)
@@ -354,7 +387,14 @@ All HUD screens are in `swf_ui` [D].
   (66), **Abandon Job** (107), **Options** (44), **Controls...** (67), **Job Help** (106) [D].
 - Shown only when it applies [R]: Exit to Episode Menu and Job Help only inside an episode (Job Help also needs the
   job-help screen 1248 in the world); Abandon Job only while a job runs; Controls only for the three characters.
-- The menu is a wheel: Up and Down step with repeat, Cross selects, Triangle goes back [R].
+- The menu is a wheel: Up and Down step with repeat and go round, Cross selects, Triangle goes back, Start closes the whole menu [X: `0x001AEEE0`].
+- **Quit Game** (added 2026-12-23) is shown as **Save and Quit** (71) once a save slot is chosen; it then saves before the title comes back [R].
+- **Quit, Exit and Abandon ask first** [D: tables at `0x2C0028`, `0x2C0068`, `0x2C00A8`]: "Yes, Quit" (10) / "No, Don't Quit" (11), 12 / 13, 14 / 15.
+  - Yes to Quit: task events 45 and 46, then the save if there is a slot, then the start of the game again.
+  - Yes to Exit: the menu world is loaded and the running job ends.
+  - Yes to Abandon: task event 42, the job ends, play goes on.
+- Task events of the menu [R]: opened 40, controls page 41, job help 43, closed 44.
+- **Controls...** shows a picture of the current character's controls. Any of Cross, Triangle or Circle leaves it.
 
 ### 6.2 Options
 
@@ -362,8 +402,46 @@ Table of eleven records at `0x2BFEC8` [D]: **New Game...** (60), **Load Game...*
 **Speakers: Mono** (76; cycles through its values), **Music Volume** (103), **Effects Volume** (104),
 **USB Headset (for PlayStation®2): Off** (80), **Invert Binocucom Controls: Off** (81), **Invert Turret Controls:
 Off** (83), **Center Screen...** (63), **Vibrations: On** (72) [D]. Volumes are sliders moved with Left and Right [R].
+What each one does is in 6.2.1.
 The three save-slot pages (new, load, save) use tables at `0x2BFDA8`, `0x2BFE08`, `0x2BFE68`, three slots each,
 "Empty" (69) when unused [D]; saving is in saving.md.
+
+#### 6.2.1 What the options do, and the save pages (added 2026-12-23)
+
+Cross moves an option to its next value at once. The values live in the save under `flags` ([saving.md](saving.md) 2), so **they
+belong to the save slot**, and a new game keeps the ones in force. All are 0 at first.
+
+| Option | Saved as | Values |
+|---|---|---|
+| Speakers (76 to 78) | `nMixerMode` | 0 surround (the default), 1 mono, 2 stereo [X: `0x001AF9C8`] |
+| Music Volume, Effects Volume | `uMusicVolume`, `uEffectsVolume` | **1 − volume**, so 0 is full volume [R]. Holding left or right moves it by 1.5 per second. Cross keeps it, Triangle leaves too. Effects covers sounds and voices (channels 0 and 3), music channel 1 |
+| USB Headset (79, 80) | `fUseHeadset` | 1 on. It shows "On" only with a headset plugged in [X] |
+| Invert Binocucom (81, 82) | `fReverseLookAround` | 1 on |
+| Invert Turret (83, 84) | `fReverseAim` | 1 on |
+| Vibrations (72, 73) | `fNoVibration` | **1 off**. A controller without motors shows "Off" [X] |
+| Center Screen | `dxScreenCenter`, `dyScreenCenter` | the picture's place on the television; a build can leave it out |
+
+**The three slots.** Each row shows its episode and percentage, or "Empty" (69). A slot is empty when its play time is 0.
+
+| Page | Cross | Circle |
+|---|---|---|
+| New Game | on an empty slot: starts. **On a used one: refused** with sound 54; it must be erased first | erase, on a used slot |
+| Load Game | a used slot: loads it. An empty one: starts a new game in it | — |
+| Save Game | an empty slot: saves. A used one: asks to overwrite (28) | erase, on a used slot |
+
+The help line under the rows says what the chosen row allows [X: `0x001ADA20`]: New Game 38 or, on a used slot, 37; Load Game 39 or, on an empty slot, 38; Save
+Game 41, with 37 below it on a used slot. Text 40, which names Square for erasing, belongs to another text item (1486); whether that one is ever
+shown was not found. Square does nothing on these pages [X: mask `0x870` at `0x001AF0EC`].
+
+**Questions about the memory card** (texts 17 to 46) [D for the texts, X for the buttons: `0x001ACCC8`]: they wait 0.1 s, then
+
+- with two answers: **Square is yes, Triangle is no**: format (18), create the save file (21), overwrite (28), erase (32);
+- with one answer: **Square goes on**: no card (17), formatting failed (20), creating failed (23), card full (24), saved (27), writing failed (29), the notice about
+  the auto-save icon (34), auto-save failed (35), card removed (36), no save file to load (46);
+- without an answer: formatting (19), creating (22), saving (26), erasing (33). They go away when the work is done, after at least 0.5 s.
+
+No to a missing, full, unformatted or empty card on the New Game page starts the game **without saving**. After a failed auto-save (35, 36) auto-save
+stays off until the player saves by hand. A build without a memory card needs only 28, 32, 34 and 26.
 
 ### 6.3 Shop, gadget grids, job help
 
@@ -383,12 +461,21 @@ The three save-slot pages (new, load, save) use tables at `0x2BFDA8`, `0x2BFE08`
     labels 1042–1044), which the table puts at (175, 315) and the screen at (373, 301) [D]. The table positions
     are used only to choose the next cell with the stick, which depends on the cells' relative positions [R], so
     the shift has no effect; draw the cells where the screen places them [I].
-- Job help: object 1248, from the pause menu [R].
+  - **Buttons** (added 2026-12-23) [X: `0x001DAA90`]: L1, L2 and R2 put the chosen gadget on that button; Triangle closes. Any other
+    button shows a reminder for 5 s: 49, or 226 for a gadget that needs no button. A gadget that isn't owned: 50. One that can't
+    be put on a button: 51. The help text is "name: description. " and the usage text with the button's icon, or 225 while it is on no button; 221 when nothing is owned [R].
+- Job help: object 1248, from the pause menu [R]; its buttons are in safehouse-and-shop.md 7.
 
 ### 6.4 Title
 
 The title is a screen of the boot world's `jb_intro_macro` package (object 1490) [D for the object; R for the
 role]. New Game, Load Game and Options come from the options table above [R].
+
+**What the title does** (added 2026-12-23) [X: `0x001DD920`; R for the slots]: it has only two buttons.
+
+- **Start:** goes on with the **newest** slot that holds a game, without asking (text 6), or starts a new game when there is none (text 5).
+- **Select** (with R1 not held): opens the pages New Game, Load Game, Save Game (6.2), on the save slots. Text 8 names it.
+- Every start of play from here sets which slot auto-save uses. Before that nothing is saved.
 
 ## 7. Test vectors [D]
 

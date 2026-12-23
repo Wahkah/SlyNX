@@ -51,7 +51,7 @@ save-variable section ([world-file.md](world-file.md) 3.3) [D].
   | 1337 | object 27339 | the state machine that seats the characters and the computer [R] |
   | 1339 | list (8, 10, 7, 9) | the **selectable states**: 7 Sly, 8 Bentley, 9 Murray, 10 the computer [R for the meanings] |
   | 1338 | (10, buttons `0x40`, object 888) | an **action**: in state 10, the Cross button opens the shop screen (object 888) [R for the meaning] |
-  | 8 | two records: (1367, −1), (1368, −1) | not established |
+  | 8 | two records: (1367, −1), (1368, −1) | two script variables of the safe house, −1 at the start; only its scripts use them [I] |
 
 - Each hub's level package adds further actions through placement option blocks (option 1338, [D]): in state 7, 8
   or 9, Cross starts a script object that takes that character out into the hub. Script objects: 27264 (Sly),
@@ -63,7 +63,8 @@ save-variable section ([world-file.md](world-file.md) 3.3) [D].
 
 - Entering: the player walks in through the hub's door; a script makes the safe house the current "player"
   object (2.1). While it is, no character takes damage ([characters.md](characters.md) 2) [R].
-- On entering: a running job that is not marked "keep" ends; every character puts back any carried loot bag and has
+- On entering: a running job that is not marked "keep" ends; a **treasure that a character carries is delivered** (its stand stays
+  empty, its loot count goes up by 1; pickpocket-and-pickups.md 7.2; correction 2026-12-23: not put back), each character has
   health and gadget power refilled; objects made by gadgets (class 79 and its related gadget classes) are removed;
   the state machine is set to the saved current character (`oidPoCurrent`), else its first state; script event 5 is
   raised, and the job system gets event 26 [R].
@@ -89,15 +90,16 @@ save-variable section ([world-file.md](world-file.md) 3.3) [D].
 ## 3. The shop (the computer) [R]
 
 The shop screen pauses the game (rate factor 0 at 0, [clock-and-loop.md](clock-and-loop.md)) and has two pages,
-switched with Triangle:
+switched with **Square**, or with the stick or d-pad (right: Sell, left: Buy) (correction 2026-12-23: not Triangle)
+[X: `0x001DB870`]:
 
 - **Buy** lists the items of the item table ([characters.md](characters.md) 6; records 7 to 42) that are **open** and
   **not owned**, in table order. An item is open when its episode field is not −1 and the best episode reached
   (`episodeBest`) is at least that episode. Six rows are shown at a time.
 - Cross on a row asks for confirmation (a question that stays until answered); a second Cross buys: the price is
   subtracted from the coins, the item's "acquired" flag is set, the job system gets event 59, and every character
-  is told (script event 26). Without enough coins a message shows for 5 s instead. Circle cancels the question;
-  Circle on the page closes the shop.
+  is told (script event 26). Without enough coins a message shows for 5 s instead. **Triangle** cancels the question;
+  Triangle on the page closes the shop (correction 2026-12-23: not Circle) [X]. While the question is up the stick does nothing.
 - **Sell** lists the loot kinds held (count > 0). Cross sells one: the count drops by 1 and the loot's value
   (section 5) is added to the coins. There is no confirmation.
 - Sounds: 41 on a question and on a purchase or sale, 54 on a refused action or a message, 53 on a page change and
@@ -108,33 +110,54 @@ for each character opens, prices from 200 (Trigger Bomb, episode 1) to 2,100 (Di
 24 sold items cost 24,350 coins in all (Sly 7,550, Bentley 8,200, Murray 8,600) [D]. The twelve items with price 0 and episode −1 are never offered
 [D]; they are granted by clue-bottle rewards (section 6) [R].
 
+**What the screen says** (added 2026-12-23) [R for the places, D for the texts]. Six rows: name and price, on the Sell page name
+and value; two or more of a kind show their number behind the name, as in "Gold Ring (3)". An icon in the row shows whose item it is.
+Arrows show that there is more above or below. The box below the list has a heading and a text:
+
+| Situation | Heading | Text |
+|---|---|---|
+| an item is chosen | 222 "Description" | "name: description. " and 218 (press Cross to purchase), or 217 when the coins are too few |
+| nothing left to buy | 222 | 220 |
+| the question | 223 "Are you sure …" | 52 (Cross yes, Triangle no) |
+| too few coins, after Cross | 224 "Error" | 53, for 5 s |
+| a loot is chosen | 222 | 219 with its value |
+| nothing left to sell | 222 | 227 |
+
+Lists are built again after each purchase or sale and the choice stays on the same row, or the last one.
+
 ## 4. Coins [D] [R]
 
 - The coin count is the save variable `loot` / `ccoin`, a single integer [D]. A picked-up coin adds 1 [R]; the shop
   and loot sales change it as above.
-- No limit is stored with the variable [D]; the reference reports that the counter stops at 9,999 [R], which
-  needs confirming in play.
+- No limit is stored with the variable [D], and neither the routine that counts a coin (`0x001C67A0`) nor the one that
+  stores the coins (`0x001617E0`) has one [X]. The reference reports that the counter stops at 9,999 [R]; where that
+  comes from was not found. A build may cap at 9,999; all items together cost 24,350, so nobody reaches it by playing [I].
 
 ## 5. Loot [D]
 
 - Loot table: executable virtual address `0x002C3288`, **64 records of 12 bytes**: `s32` value in coins, `s32` name
-  string ID (228 to 291), `s32` a second string ID (1114 to 1177; meaning not established) [D].
+  string ID (228 to 291), `s32` the **kind number** 1114 to 1177 of the same loot as an object in the world
+  (corrected 2026-12-23: not a string): 1114 to 1143 are the pocket prizes, 1144 to 1177 the treasures; the treasure
+  definitions use the same numbers ([pickpocket-and-pickups.md](pickpocket-and-pickups.md) 7) [D].
 - Records 30 to 35 have value 0 and repeat the names of records 6 to 8 and 3 to 5 [D]; they are never sold for coins
   [I]. The other 58 values range from 11 (record 0, "Bronze Comb") to 803 (record 62, "Golden Headdress"); the 64
   values sum to 15,425 [D].
 - The count held of each kind is the save variable `loot` / `mplootkc`, an array of 64 integers indexed by record [D].
   Picking up a loot item (from a pickpocketed pocket or a loot pickup, [gameplay-overview.md](gameplay-overview.md)
-  8) adds 1 to its kind's count [R]. Some loot is carried as a bag that is lost when the character is hit hard
-  enough ([characters.md](characters.md) 2) and put back on entering the safe house [R].
+  8) adds 1 to its kind's count [R]. Treasures are carried by hand, dropped on any
+  damage and delivered on entering the safe house ([pickpocket-and-pickups.md](pickpocket-and-pickups.md) 7.2) [R].
 
 ## 6. Owned items and the gadget assignment
 
 - Owned items: the save variable `powerUps` / `mppukfAcquired`, 43 flags indexed by item-table record [D]. Set by
   the shop, by scripts (a built-in sets or tests a flag; for example episode 5's paraglide job waits, testing every
   2 s, until item 27, "Paraglide", is bought) and by the clue-bottle reward [R].
-- **Clue-bottle reward** [R]: a hub marker shows the reward once all the episode's bottles are collected, no job is
-  running, the reward item is not yet owned and, where the marker names a job, that job's last task is done; taking
-  it sets the item's flag. These are the twelve unsold items (section 3) [I].
+- **Clue-bottle reward** (rewritten 2026-12-23). The vault gives the item ([pickpocket-and-pickups.md](pickpocket-and-pickups.md)
+  6): items 33 to 40, one per episode. A marker in the hub shows the way (user-interface.md 5.5).
+- **The other four unsold items.** Mega Jump (31) is given and taken by a script of episode 8 [D]. **Tornado Strike (32), TOM
+  (41) and Time Rush (42) are never given:** the owned flags are written in one place (`0x001DAF38`), and it is called only by
+  the shop, the vault, the script command 139 (on the disc: item 31 only) and the Mega Jump reload rule [X] [D]. Nor does any
+  code ask for item 32. A build can leave the three out.
 - **Mega Jump** (item 31) is taken away again when a world is reloaded with a particular reload flag [R].
 - **Assignment screen** [R]: opened with Select during play (not only in the safe house); it pauses the game and
   shows the current character's grid. Each character's grid is an executable table of 32-byte cells [D]:
@@ -158,9 +181,17 @@ for each character opens, prices from 200 (Trigger Bomb, episode 1) to 2,100 (Di
 
 ## 7. Job help [R]
 
-Opened from the pause menu (not the safe house). Page 1 lists the episode's open jobs (up to 10 rows), with a check
-mark when a job's last task is done; page 2 lists a job's goals (up to 4 rows: the done tasks and the current one,
-using each task's goal text). It pauses the game. Right or Cross opens a job; left goes back; Circle or Start closes.
+Opened from the pause menu (not the safe house). It pauses the game. Buttons corrected 2026-12-23 [X: `0x001DCD30`].
+
+- **Page 1, the jobs:** up to 10 rows, with a check mark when a job's last task is done. A job is listed when it has a name
+  and its first task is at least available. Order: depth in the graph, then object ID. With more than 10 the first ones
+  drop out.
+- **Page 2, a job's goals:** up to 4 rows, each task of the job that has a goal text, in graph order: the done ones and the
+  current one; the list ends at the first locked task. With more than 4 only the last 4 show.
+- It opens on page 2 when a job is running, otherwise on page 1.
+- Page 1: up and down choose; Cross, Circle, Square or right open the job; Triangle closes.
+- Page 2: any of the four face buttons, or left, goes back to page 1. If it was opened directly on page 2, Triangle closes.
+- Start closes on both pages. Rows step with sound 53.
 
 ## 8. Test vectors [D]
 
@@ -175,8 +206,6 @@ using each task's goal text). It pauses the game. Right or Cross opens a job; le
 
 ## 9. Open questions
 
-- The meaning of option 8's two records on the safe house.
 - The coin cap (9,999 per the reference only).
-- The loot table's second string ID.
 - (Resolved: Long Toss's owner code 7 and its place on Bentley's grid do not conflict; see characters.md 6.)
 - All [R] behaviour needs checking in play.

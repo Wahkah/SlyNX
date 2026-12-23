@@ -94,8 +94,8 @@ const HIT_HITTER: u16 = 1644;
 const TRIGGER_CLASS: i16 = 21;
 const TRIGGER_MEMBERS: u16 = 479;
 const TRIGGER_FLAG: u16 = 28;
-/// "Derived from class n" (script ID 3, stream 2 on any class; missions.md 4.1a), read as a method.
-const DERIVED_FROM: u16 = 2;
+/// The class test (script ID 3, stream 2 on any class; missions.md 4.1a), read as a method.
+const CLASS_TEST: u16 = 2;
 /// Command-script method 751 (script ID 735; missions.md 4.1a, the gauntlet's buttons): sets an alarm on the script.
 const SET_ALARM: u16 = 751;
 /// The context object of the runner calling the module (script ID 741, stream 757; missions.md 4.1a), written.
@@ -370,8 +370,8 @@ impl WorldHost<'_> {
             return Some(Value::Bool(self.world.shared.sly3_failed.contains(&slot)));
         }
         // Whether the object is the one with an ID (or a copy of it): same object ID. Adding to and removing from the
-        // world. Whether its class derives from another. Re-parenting.
-        if matches!(option, IS_ID | ADD_TO_WORLD | REMOVE_FROM_WORLD | DERIVED_FROM | REPARENT) {
+        // world. The class test. Re-parenting.
+        if matches!(option, IS_ID | ADD_TO_WORLD | REMOVE_FROM_WORLD | CLASS_TEST | REPARENT) {
             return Some(Value::Method { object, option });
         }
         // The parent-chain test is a method on any object; a projectile's shooter is kept by its launcher.
@@ -556,13 +556,11 @@ impl WorldHost<'_> {
             let id = args.first().and_then(|a| a.as_i32());
             return Some(Value::Bool(id.is_some() && self.world.sly3_id(h) == id));
         }
-        if option == DERIVED_FROM {
+        if option == CLASS_TEST {
             let h = self.obj(object)?;
             let class = self.world.class(h)?;
-            let base = args.first().and_then(|a| a.as_i32()).unwrap_or(-1) as i16;
-            let derived =
-                class == base || self.world.shared.sly3_derived.get(&base).is_some_and(|d| d.contains(&class));
-            return Some(Value::Bool(derived));
+            let of = args.first().and_then(|a| a.as_i32()).unwrap_or(-1) as i16;
+            return Some(Value::Bool(self.world.shared.sly3_in_class_range(class, of)));
         }
         if matches!(option, ADD_TO_WORLD | REMOVE_FROM_WORLD) {
             let h = self.obj(object)?;

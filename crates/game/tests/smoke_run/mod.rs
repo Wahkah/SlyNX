@@ -378,7 +378,7 @@ fn route_target(s: &game::sly3::Sly3Session<NullBackend, DiscFile>) -> Option<en
                     .is_some_and(|o| o.entries().iter().any(|(_, v)| v.as_i32().is_some_and(|v| next.contains(&v))))
             };
             // Or a use point (class 33) whose (task, state) pairs (1170) name it.
-            // (Use points include the classes derived from 33: m1_run's blimp anchors, class 35.)
+            // (Use points include classes 34 and 35: m1_run's blimp anchors, class 35.)
             // A use point first: a trigger naming the same task may be one a state machine brought in that only
             // completes it once it is current (v_gauntlet's 139739 beside use point 50450 for 2308).
             let point = |h| engine::behavior::sly3::interactables::is_use_point(g, h);
@@ -2045,7 +2045,7 @@ fn sly2_play_for(s: &mut Sly2, t: usize, visited: &mut Vec<engine::object::Handl
                 35 if names(o.i32(1070), h) => Some((h, 1)),
                 35 if spot_names(h) => Some((h, 4)),
                 35 => None,
-                // An interaction spot of a derived class whose task requests (1076) name the task: the player uses it
+                // An interaction spot of class 36 or 37 whose task requests (1076) name the task: the player uses it
                 // (missions.md 4.3: m1_bug's spot 17366 asks for 1815).
                 // A treasure stand is used by hand (`sly2_treasure_play`).
                 c if engine::world::sly2::is_a(c, 35) && spot_names(h) => {
@@ -4733,10 +4733,10 @@ fn sly2_place_for_photo(s: &mut Sly2, h: engine::object::Handle) -> Option<()> {
     Some(())
 }
 
-/// The follow (missions.md 4.3): a trigger volume whose parent is a character (class 56 and derived) is a leash. Every
+/// The follow (missions.md 4.3): a trigger volume whose parent is a character (classes 56 to 67) is a leash. Every
 /// [`SLY2_FOLLOW_EVERY`] frames the played character is put on the floor [`SLY2_FOLLOW_BEHIND`] units behind the
 /// character (standing in for walking after it out of sight); once the character's command list is at its last
-/// command, inside the volume (class 22 and derived) that list's script names, if there is one. Returns whether a
+/// command, inside the volume (classes 22 to 27) that list's script names, if there is one. Returns whether a
 /// follow is on.
 fn sly2_follow(s: &mut Sly2, f: u32, trail: &mut Vec<[f32; 3]>) -> bool {
     use engine::behavior::Behavior;

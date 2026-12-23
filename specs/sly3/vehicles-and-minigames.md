@@ -213,10 +213,26 @@ The routines were found and read; the constants are Sly 2's
   | Piece | Health |
   |---|---:|
   | the ship | 100, so ten hits |
-  | small enemy, shield | 5 |
+  | small enemy, slow enemy, shield | 5 |
   | gunship, turret | 30 |
-  | carrier | 100 |
+  | gravity ship (`c_hall_a`) | 40 |
+  | carrier, dreadnought | 100 |
   | prince | 150 |
+
+  These are the templates' values. **Correction:** some placements set their own, which count [D]:
+
+  | Where | Piece | Health |
+  |---|---|---:|
+  | `c_hall_b`, round the prince | `hack_shield_prince` | **30** |
+  | `c_hall_a`, round the gravity ship 78381 | `hack_shield_gravity_ship` | **25** |
+  | `h_hack` (two players), round the boss | `hack_shield_prince` | **90** |
+  | `h_hack` | gunship 92975 | **20** |
+
+  The shields on Holland's carriers and dreadnoughts keep 5.
+- **How near an enemy comes** (option 1574, state 3 = chase: distance to start, distance to give up) is 2,000 and
+  2,500 on the templates, but 2,200 / 2,800 on the carriers and gravity ships, 2,500 / 3,000 on the dreadnought and
+  the prince, and 10,000 / 15,000 on the small enemies of `h_hack`. Holland's turrets aim and fire within 1,400 to
+  2,500, not the template's 1,000 [D].
 
 - **Sides.** Two pieces with the same option 1557 (68931, the ship, for the ship and its shots) never hurt or pull
   each other.
@@ -225,7 +241,9 @@ The routines were found and read; the constants are Sly 2's
 - **Gravity wells and black holes.** A piece with option 1558 pulls every piece of another side toward it. The
   acceleration is 1558 × the victim's 1560 × (1 − (distance − inner) ÷ (outer − inner)), the last factor limited to
   0 to 1; inner and outer are option 1559. The sum of all pulls on a piece is limited to 4,500. Gravity well: 3,000
-  within (200, 1,000). Black-hole shot: 4,000 within (20, 1,000).
+  within (200, 1,000); in maze 3 of Holland (115571) within (20, 500); in maze 2 (115590) 2,500 within (0, 500).
+  Black-hole shot: 4,000 within (20, 1,000) on the template and for the turrets, but **2,800 within (10, 300)** for
+  the one the ship fires (correction).
 - **Colour keys and locks** [D, from their modules]:
   1. Touching a key (74263) hangs it behind the ship. Only one can be carried.
   2. Touching a lock (74248) of the same colour (option 2310: 76124, 76125 or 76126) uses the key up, plays sound
@@ -234,7 +252,8 @@ The routines were found and read; the constants are Sly 2's
   4. A key dropped because the ship was lost goes back to where it started. A carrier (115511) holds a key and lets
      it go when it is destroyed.
 - **Generators** (78434) release one enemy of the kind in option 2337, wait until it is gone, and release the next
-  after a random time (option 2339, default 1.5 to 3 s). Carriers and the dreadnought also release enemies (option
+  after a random time (option 2339, default 1.5 to 3 s; Holland's take 2.5 to 4, 3 to 4, 3.5 to 5 or 3.5 to 5.5 s).
+  Carriers and the dreadnought also release enemies (option
   2327).
 - **The end of a maze: the lock** (class 77). When the ship comes within **50 units** of the lock's marker 74224 it
   docks (state 3). At the end of the docking clip task event **74** is sent, and the clip calls the lock's own
@@ -509,6 +528,19 @@ routine, which was not compared line by line.
 - **When it starts.** Both `0x22` commands run in the same frame. The first camera key lasts 7 s and the second waits
   for it, but the script goes on as soon as the second one *starts*. So hook 120592 comes **7.0 s** after the
   placing, not after a further 2.3 s ([scripts.md](scripts.md) 7.3, `0x45`). [X] [D]
+- **`0x22` never snaps the truck to the ground.** The scripts give 120590 and 120604 with the ground flag 0, and the
+  handler changes nothing in the pose for a vehicle. The body transform is the point that counts, for both. [X] [D]
+- **The pose at marker 120604 is right as it stands** [D]. The marker is at (42, 1187, **−49**). The floor below it is at
+  **−701** (object 121710; −684 with 121711, which takes its place later in the episode). The root lands at −650, and the
+  wheels' lowest points at −683: 18 above the floor. The copy as loaded has its root at −684. If the truck ends up
+  deep in the ground here, the marker's height or the surface under it was read wrongly. Above the floor at this
+  point lie only the water (class 101, about −565), parts of drill 120587, and barrier 120637 (class 97, top at
+  −157). That barrier stops class 51 only (option 512) and enters the world with task 2709, so it is no ground for the truck.
+- **So the two markers don't share a fault.** At 120590 the depth of 320 is real: the marker hangs over the outer edge of
+  the ramp. Under its middle is not the ramp but the cliff's outer face, which falls away at 64° (2516 under the
+  body, 1542 at the rear wheels). Only the front wheels are over the ramp's surface. [D]
+- **Where the truck is during these 7 s doesn't matter for what follows**: hook 120599 sets its position, rotation,
+  velocity and spin afresh. Only the camera shot from 7.0 s to the cut shows it coming over the edge. [D]
 - **Open:** what the truck does in those 7 s in the original. A wheel's push grows with its depth without a limit
   (only u stops at 1), so this pose is pushed up hard, and it has no support behind. The code gives no reason for it to
   stay. Until it has been watched in the original, keeping the truck at the marker until 120592 is a stand-in [I].
@@ -632,6 +664,21 @@ heading and pitch targets are set by the computer; the same flight step as mode 
 - The two-player plane also carries special shots, each used from a pick-up [I]: heat seeker (damage 100, blast
   400), nuke (20, blast 2,000), override (20), scatter, "toonami", and a mine (blast 600). None is available in the
   story.
+
+**How computer planes get past the barns, the windmills and the bridges** [D]. Each has a box around it. A computer plane
+that comes in is sent to a point (mode 2 of 7.2.2) and gets a present speed between its slow and its fast speed. When
+it leaves the box it goes back to mode 1.
+
+| Building | Box, half size | Which planes | The point |
+|---|---|---|---|
+| barn | 5,735 × 4,110, about 3,700 high | all | the place on a ring round the roof (radius 5,000) that is nearest to a point 10,000 ahead of its nose |
+| windmill | 3,000 × 1,750 × 3,000 | all | where its line leaves the box. The line is straight ahead, or square to the side away from the mill if the mill is less than 26.6° off the nose |
+| bridge, over it | 4,501 × 6,000, about 4,100 high | those with the next point less than 90° off the nose | the nearest place on a line over the bridge |
+| bridge, under it | 10,000 × 5,000, about 7,000 high | those with the bridge less than 0.25 (14°) off the nose | the nearest place on a short upright line in the opening |
+
+The box under the bridge is the only one that doesn't put a plane back to mode 1.
+
+**Ammunition crates**: 6 s after one is taken, a new one fades in at the same place [D].
 
 #### 7.2.4 The RC chopper 68717 (class 49), Holland's hangar defence [D]
 
@@ -826,10 +873,48 @@ has its own set-up, placement and per-frame routines [X].
   backward stroke by −6,000. Each step the raft is also turned about world +Z toward the wanted heading (+0x204)
   with the rate at +0x1C4 (default **2.5**) and a smoothing time of **0.25 s**.
 - **Tether** [X]: if two tether objects are set (+0x1D8, +0x1DC) and are farther apart than +0x1E0, the raft is
-  pulled along the line between them by +0x1E4 × (1 − +0x1E0 / d) + +0x1E8 / d, d being their distance (a spring)
-  [X; I for "tether"].
+  pulled along the line between them (7.3.1a; correction: the value given here before, +0x1E4 × (1 − +0x1E0 / d) +
+  +0x1E8 / d, is to be multiplied by the distance d) [X; I for "tether"].
 - **Path controllers** [X]: setting the raft's position or rotation also moves the controllers at +0x1D0 and
   +0x1D4, so scripted paths can carry it.
+
+#### 7.3.1a Raft and jolly boat in the water [X] [D]
+
+Both have a water rule of their own (`0x0020EEF0`), in place of the ordinary solids' rule. It works on
+accelerations, once per physics step for the water (class 101) the boat touches.
+
+- **How deep it is**, f: an upright line in the boat's own axes, from 100 below its origin to 100 above it, is cut
+  with the water. f is the share of the line that is in the water, 0 to 1. At f = 0 nothing below happens.
+- **Lift**: against gravity, gravity × f × option 61 of the boat × option 61 of the water (1 when not set [I]). The
+  raft has 61 = 2.0, so it rests at f = 0.5, with its origin at the water's surface. The jolly boat has 1.5: f =
+  0.67, its origin about 33 under the surface.
+- **Righting**: it is turned toward the water surface's upright by **20** rad/s² (field +0x1B8, option 1782) × the
+  sine of the tilt; from 90° on by the full 20. The steering's own turn comes on top.
+- **Turning is damped** by (1 + q × w) × w, w the turning speed in rad/s: q (option 1779) is 3 by default, so for
+  the raft, and 0.5 for the jolly boat. The 1 is option 1781.
+- **Moving is damped along each of its own axes** by k × v², v being the speed **relative to the water's current**
+  along that axis:
+
+  | | forward | sideways | up and down |
+  |---|---:|---:|---:|
+  | raft (default) | 0.001 | 0.01 | 0.025 |
+  | jolly boat (option 1778) | 0.0001 | 0.005 | 0.015 |
+
+  So they glide a long way forward and hardly drift sideways. A second set for damping in proportion to v (option
+  1780, 0.6 each) is read only when the relative speed is 0, so it has no effect.
+- Righting and damping are not scaled with f.
+- Option 62, the ordinary damping in water, isn't read by this rule, though both carry it.
+- **A stroke's gain** in speed is the stroke's acceleration × one physics step, because it lasts for one step: at
+  1/60 s that is 100 for the default 6,000, **150** for the raft in Holland (its placement in h_ext sets option
+  1783 to **9,000**), and about 417 for the jolly boat (25,000). A press gives one stroke; the clip has no
+  influence on it.
+- **Steering**: the turning speed wanted is that of the ordinary smoothing (at most option 1784: raft 2.5, jolly
+  boat 1.2 rad/s; time 0.25 s), and it is approached by at most 1.25 × 1784 ÷ 0.25 rad/s², so 12.5 and 6.
+- **The rope in Holland**: the same placement sets the tether to length 750 (1789), 0.005 (1790) and 300 (1791).
+  Beyond 750 the raft is pulled by **300 + 0.005 × (d − 750)** units/s², from the first tied point (1787) toward
+  the second (1788). Within 750 the rope does nothing.
+- A boat in the surface (0 < f < 1) on nearly level water makes a wake; its size is a quarter of the sum of the
+  boat's length and width.
 
 #### 7.3.2 Jolly boat per-frame control (second pass)
 
@@ -1126,15 +1211,15 @@ battle, 5 mast down, 6 boarding, 7 gone.
 
 ### 7.6 Still open after this pass
 
-- The raft and jolly-boat water model and the swimmer: their per-frame physics are spread over many routines not
-  traced here.
+- The swimmer: its per-frame physics are spread over many routines not traced here. (The boats' water rule is in
+  7.3.1a.)
 - The meaning of most defaulted fields in 7.2 to 7.5.
 - The camera of each machine in each job. (Which job drives which machine is in missions.md, job by job.)
 
 Still open after the second pass (7.0.1 to 7.5.1):
 
 - what the swimmer's direction records move (stroke, roll or dodge) and the meaning of states 3 to 5;
-- whether the raft's one-physics-step stroke acceleration is meant as an impulse of 6,000 × step [I].
+- (settled: the stroke is an acceleration for one step, 7.3.1a.)
 
 Still open after the third pass (7.2.2, 7.4.2, 7.5.2):
 

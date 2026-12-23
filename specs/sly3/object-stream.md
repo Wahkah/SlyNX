@@ -131,12 +131,15 @@ body of class 157 ([classes/effects-logic-ui.md](classes/effects-logic-ui.md) 6)
 
 ## 3. Class table
 
-### 3.1 The class table (executable)
+### 3.1 The class test
 
-249 entries of 20 bytes at virtual address `0x003409E0` [X]: `u32` address of the base class's entry (0 for the
-root), `s32` class ID, `s32` last derived class ID, `u32` object size, `u32` constructor address. The base pointers
-give the derivation used by the rule "a class derived from class 8 is a placement". [X] Only class 8 itself occurs as
-a placement on the disc. [D]
+**A test for class C is true for the class numbers C to end(C), both included** [X] (`0x0013B500`, then
+`0x0013BEC8`). Script ID 3 (stream option 2) and every rule here that names "the classes n to m" test this way.
+
+The ranges are in a table of 249 entries of 20 bytes at virtual address `0x003409E0` [X], one per class. The class
+number is the second 32-bit word, and the third is end(C) + 1. A port needs nothing else from it. Check values: class
+0 → 249 (every class), 8 → 9 (only class 8, the placements), 89 → 93 (89 to 92). **Correction 2026-12-23:** the third
+word is one more than the last class number; an earlier version called it the last number itself.
 
 ### 3.2 Classes on the disc
 

@@ -3,6 +3,7 @@
 
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::ops::Range;
 
 use formats::error::{Error, Result};
 use formats::hash::parse_hex32;
@@ -54,15 +55,21 @@ impl WorldSlot {
     }
 }
 
-/// One class-table entry.
+/// One class-table entry (object-stream.md 3.1): a test for class `class` is true for the class numbers from `class`
+/// up to, but not including, `end`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClassEntry {
-    /// Address of the base class's entry (0 for the root).
-    pub base: u32,
+    /// The class number (the second word).
     pub class: i32,
-    pub last_derived: i32,
-    pub size: u32,
-    pub constructor: u32,
+    /// One more than the last class number of its range (the third word).
+    pub end: i32,
+}
+
+/// The class numbers a test for class `class` is true for (object-stream.md 3.1). A class without an entry covers
+/// itself.
+pub fn class_range(classes: &[ClassEntry], class: i16) -> Range<i16> {
+    let end = classes.iter().find(|c| c.class == i32::from(class)).map(|c| c.end);
+    class..end.and_then(|e| i16::try_from(e).ok()).unwrap_or(class.saturating_add(1))
 }
 
 /// Whether `exe` is the supported Sly 3 executable.
@@ -118,7 +125,7 @@ pub fn class_table(exe: &Executable) -> Result<Vec<ClassEntry>> {
         .iter()
         .map(|e| {
             let w = |o: usize| u32::from_le_bytes([e[o], e[o + 1], e[o + 2], e[o + 3]]);
-            ClassEntry { base: w(0), class: w(4) as i32, last_derived: w(8) as i32, size: w(12), constructor: w(16) }
+            ClassEntry { class: w(4) as i32, end: w(8) as i32 }
         })
         .collect())
 }

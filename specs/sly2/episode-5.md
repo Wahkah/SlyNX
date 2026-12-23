@@ -104,6 +104,12 @@ Sly photographs four things on the grounds, climbs into the tower and photograph
 - **The way in** is the window spot 75122 (−367, −4599, 4941), r 250: sequence 75120, then exit 60226 to row 22.
 - Reminders: line 2153 and hint 1070 the first time the photo view closes before Sly is in; line 2154 when he passes
   volume 60301 (−1064, −4379, 3377).
+- **How the tasks end** (added 2026-12-23).
+  - 2632 needs the window spot: Sly uses it, its sequence plays and the exit takes him to row 22. The arrival there is what sets the task; volume 60301 only
+    plays a line.
+  - The pictures of the tower are of targets in the tower, and Carmelita's (2635) hangs on her body, which lies at (−14530, −10889, −424).
+  - 2639 becomes current with the last accepted picture, while the photo view is still open. Closing the view is what ends it. If a
+    picture is counted without the view being open, no event 11 follows and the task waits until the binocucom has been opened and closed once more.
 - **Exits:** any exit except the one to row 22 ends the job.
 
 ## 3. `m5_ghost` (2643): Ghost Capture
@@ -123,7 +129,8 @@ down Neyla's chimney.
 | 2662 `…_complete` | – (option 1272) | sequence 2663 |
 
 - **In the tomb.** 2646 becomes current when Sly enters volume 60312 (4491, −6291, −1059).
-  - The lid has four stages, one hit each. When the last is gone it raises event 5, and that starts 2647.
+  - The lid has four stages, one hit each. When the last is gone it raises event 5, and that starts 2647. Nothing else ends the task:
+    the wolves need not be beaten, and nothing done in row 17 counts. Sly has to go into the tomb through door 60083 (−1987, −7145, 80) first.
   - Six upright coffins stand around it: 60071 (2145, −5253, −1384), 60072 (1998, −5640, −1387), 60073
     (2256, −7255, −1387), 60074 (2089, −7000, −1387), 60075 (3229, −6776, −1389), 60076 (3209, −5930, −1350). When Sly
     comes near one, a wolf (60070) is made and sent at him, if the coffin holds a body and with the chance in option
@@ -170,12 +177,15 @@ Bentley carries a collector into four rooms. It fills by itself; he works the tr
   task hands it to him when it becomes current), and filling starts when he enters volume 59427. He carries it all the time.
 - **Losing it.** Task event 48 (carried treasure dropped) fails the job 0.5 s later with string 1072, "The Bad Mojo collector
   was destroyed." So one hit on Bentley is enough [I, from the fragile flag].
+- **The stand matters** (added 2026-12-23). In row 23 filling is started by the stand 30738 when Bentley takes the collector from it, not by the
+  collector. A collector handed to him in another way fills nothing.
 - **Filling is by time, not by kills.**
   - The room's statue launches one ghost missile at Bentley at once and one more every 5 s, 1.5 s in flight. In row 26
     two statues take turns.
   - Each arrival counts one. The gauge shows 0.92 × count ÷ needed.
   - When the count is reached no more wolves are made. 2 s later volume 59366 starts watching, and when no wolf (class 57)
-    is left inside it, the room's closing sequence runs.
+    is left inside it, the room's closing sequence runs. It looks at that moment and again each time a wolf leaves the volume (one that is removed counts as leaving [I]), and
+    only counts if Bentley still carries the collector. So a room takes at least the time below plus the 2 s, with nothing visible to do but survive.
 
 | Row | Needed | Time to fill (from the 5 s step) | A wolf every | Volume 59366 |
 |---:|---:|---:|---|---|
@@ -232,6 +242,8 @@ Bentley carries a collector into four rooms. It fills by itself; he works the tr
   | 29 | pursuing | at once given list 73688, one clip (45146), in its place: he never fights |
   | 30 | walking or waiting calmly | on adding: sequence 2688, line 2203; on removing: it stops |
 
+- **To finish it** Murray has to pick this copy up by hand and walk into the end volume with him; Murray in the volume without him does nothing, since the volume is
+  not there then (added 2026-12-23).
 - **Dropping him is no failure.** He can be picked up again as often as needed, and 2684 stays done. While he is carried he makes a noise
   every 1.0 s that guards hear [R].
 - **What kills him:** a contact of kind `0x800`, `0x1000`, `0x2000` or `0x4000` knocks him out at once, whatever his hit points. Every other
@@ -269,7 +281,9 @@ Three rounds of two keys, a door and a room.
 - **Failure:** a guard is killed while he still holds a key whose task is not done: 1 s later string 848, "A guard
   carrying a key was killed!"
 - **Doors.** Each door shows two padlocks while its task waits or is current; using the spot opens both, sets the door
-  task to 2 and asks for the room's task.
+  task to 2 and asks for the room's task. The first door's spot starts sequence 75221 while the job is current (Sly walks up, uses a key on each padlock, 2697
+  is done, 2698 is asked for) and then 75219, the ordinary way in; without the job it starts 75219 alone. The spot does not name the task
+  itself, only the sequence does (added 2026-12-23).
 - **Round 1's room** (row 20, west part) has a gate, 60148. Only the **first** guard detection (task event 19) counts. If
   no player character is in volume 60147 (−12383, −11515, 80) at that moment, the gate goes from state 5394 to 5395 in
   0.5 s: it shuts [I: 5394 is its starting state, and the way in leads through it]. It goes back to 5394, in 1.67 s, when
@@ -336,6 +350,9 @@ Bentley carries an acid battery through the crypt tunnel of row 22 to three stat
 
 - **The battery** is treasure 17819, fragile. Losing it (task event 48) fails the job 0.5 s later: string 1073, "The portable
   battery was destroyed." On each path task Bentley is given it again.
+- **Taking it** (added 2026-12-23). The stand 60176 starts 2731 when the battery is taken from it. 2731 sets 2730 to 2 and then runs station 1's own
+  sequence (28058), so Bentley walks to the first station by himself and the hack begins. A battery handed to him in another way does not
+  end 2730.
 - **A station** is spot 28060 of the receptacle, Bentley only, r 50, from the front; the station object's option 1260
   names the task, which becomes current.
 - **The hack fields.** The job's method 1286 gives the station's focus and field; the rules are in
@@ -392,10 +409,19 @@ own losing scene).
 - Volume 60483 (its cabin deck) then waits until Sly is in it and no swarming creature (class 57) is. That starts 2754.
 - **Falling:** leaving volume 60479 (−5384, 3195, 4472; about 13,800 × 11,600 × 7,100) with hit points left starts 2751: the wolves go,
   the blimp's clip starts again and Sly is back at the start. It is not a failure.
+- **All of it is needed** (added 2026-12-23): 60478 has to be entered by Sly on the moving blimp, both wolves have to be beaten, and Sly has to be inside 60483 when the
+  last one goes. 60483 is brought into the world by 2753 only, and it is looked at when a creature leaves it, not when Sly enters. Entering it before
+  the wolves are there, or with one of them alive, does nothing.
 
 ### 9.2 The hack in the tower
 
 As in section 8; the field has two slow generators for gunships and two middle ones. Ship lost (event 16, handled by the task itself): the field is reset and restarted with sequence 2764.
+
+**Carmelita's scene** (2765; added 2026-12-23). Sequence 2770 is all there is to the task, and it waits for her. It gives Carmelita (12710) command
+list 2766 without waiting, then twice waits for signal 60516. The list sends that signal only after its first command: use the marker 60515
+(−14646, −11154, −427), 290 from the table she lies on, which puts her there. The list then plays clip 13191 and holds. Later 2770 gives her lists 2767 and 2769 and
+the Contessa lists 2768 and 2759, all without waiting; five lines are spoken, and at the end it sets 2765 to 2. So if she does not run lists given by command 711 in this
+row, the scene stands still at the first wait and the job with it.
 
 ### 9.3 Neyla
 
@@ -420,7 +446,8 @@ As in section 8; the field has two slow generators for gunships and two middle o
 - **The bomb** (`mortar_bullet`, class 79, object 72277) appears 0.5 s later under the plane with 0.3 of its speed and falls with
   2,000 per s²; it lasts at most 4 s [I for the 4]. Value **−10**, radius **400** against the playable characters and 450 against
   other things. It does not aim.
-- The count starts at 20. The gauge shows the part done; every third kill plays a line.
+- The count starts at 20. The gauge shows the part done; every third kill plays a line. Only planes shot down count, each reported by its last stage;
+  the volumes 60572 to 60577 are for the turret's flight and end nothing (added 2026-12-23).
 
 ### 9.5 The Contessa
 

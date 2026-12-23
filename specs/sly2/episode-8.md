@@ -88,6 +88,10 @@ Characters: 7 Sly, 8 Bentley, 9 Murray. The safe house spot is 17240 (11286, 44,
 
 - **Photo target sizes:** eggs 100, Clockwerk 220, platforms 400, Neyla and Arpeggio 60. The last two only count while Sly is
   in volume 17485; from outside, a line says to get closer.
+- **3355 and 3356** (added 2026-12-23). The volume reaches from x 3,927 to 4,483, y −499 to 624 and z −271 to 730 (its box, if it is not turned). Leaving it
+  switches both targets to "too far", entering switches them back, and entering also makes 3353 current. The targets themselves stand at Neyla and
+  Arpeggio (70 above her for hers), about 1,000 further on, so a picture taken right beside them, (5242, 442, 26) for example, is **outside** and does not count.
+  Both pictures have to be taken from the volume after 3353 is done.
 - **The key guards:** 22022 (1840, 791, −652) → 3359; 22017 (−1203, 0, −684) → 3360; 22008 (63, 0, −684) → 3361; 21999 (−4001, 0, −4) → 3362.
 - **Failure:** a guard is killed while its key task isn't done. 1 s later: string 3244 before 3357 is done, string 848 after it.
 - **The platforms.** Two rigs, 17245 and 17246, each carry two decks and turn the opposite way to each other.
@@ -149,6 +153,9 @@ Clock-La flies. No play. On event 16 the job restarts. Then briefing 3378 is ope
 
   Only hits of kind `0x10000` hurt them. The first hit raises an alarm and calls three pelicans (none at 17296). **The third
   hit** breaks it: three stages, each with the default count of one [R]. Only then does the box's task become current, and it is done at once.
+- **3398** (added 2026-12-23) waits for Murray at the door's own spot (r 100) and his presses; nothing else sets it, and it does not end by waiting.
+- **3402** needs no act of its own: it counts as done for 3403 from the start (option 1271). So 3403 can follow as soon as Sly works the switch 18592. A test must go on to
+  that switch and not wait for 3402.
 - **The door** is worked by repeated presses and falls back between them [I]; volume 17543 (−1585, 5938, 1112) leads back in once 3399
   is done.
 - **Failures:** none of its own; the job has no event 29 handling. **Exits:** any but the one to row 42 ends it.
@@ -170,6 +177,10 @@ Clock-La flies. No play. On event 16 the job restarts. Then briefing 3378 is ope
 - **The bulbs** (17316 to 17327) are twelve pairs, two pairs on each of six turning rings.
   - A pair breaks at the second hit. After the first one the current goes to the other bulb of the pair [I: from hint line 2947].
   - **Hitting another pair first** starts sequence 3407: a body of 1,000 damage fills the whole room, so Bentley dies.
+- **Volume 17567 only makes 3417 current** (option 440, state 4); it never completes it. The job keeps a list of the bulb pairs and one of the boxes still whole, and
+  sets 3416 or 3417 to 2 when the list is empty. Things broken while another job is current do not leave the list. Both lists are full again each time the job
+  begins (added 2026-12-23).
+- Each box takes no hit but the kind 256 (`0x100`), the bombs' [I for the name], and tells the job when it breaks.
 - **The boxes** are 17328 to 17339. During 3417 generator 17343 sends enemies: at most four at a time, tried every 1.5 s.
 - **Exits:** any but the one to row 41 ends the job.
 
@@ -248,6 +259,7 @@ Clock-La flies. No play. On event 16 the job restarts. Then briefing 3378 is ope
 - **Eyes.** 10 s after the start, and then every **22 s + 10 s × the help**, her eyes light up and she slows to half. If she
   loses 60 points from then on, the eyes go out; otherwise they fire a laser missile.
 - There is no exit rule and no abandon icon.
+- **3469 never ends by waiting** (added 2026-12-23): without fire from the turret nothing changes her points, and her own shots destroy the turret in the end.
 
 ## 10. `m8_boss` (3471): Showdown with Clock-La
 
@@ -265,6 +277,9 @@ Clock-La flies. No play. On event 16 the job restarts. Then briefing 3378 is ope
 
 - **The eyes** are 8292 and 8348. The bar counts down **20** hits, both eyes together; each eye breaks after ten: ten stages of one hit each [R for the one hit]. They can only
   be hurt during 3476.
+- **What ends 3476** (added 2026-12-23): only the second eye breaking. The volumes 7741 and 7743 just tell the task which side Sly is on; entering them completes nothing. They and the
+  eyes are parts of her body and move with her head, so their places have to be taken from her pose at that moment. The eyes report hits only while 3476 is the current task. Before
+  and after it they take no damage at all.
 - **Her defence** goes by where Sly is. Each side of her head has a volume (7741, 7743).
   - While he is on a side whose eye is whole, that eye lights up after **1 s**, and after its shot again every **6 to 8 s**.
   - The lit eye charges in its own time, faster with less difficulty help (clip speed 0.25 without help, 0.15 with full help),
@@ -281,6 +296,11 @@ Clock-La flies. No play. On event 16 the job restarts. Then briefing 3378 is ope
 - Package `a_blimp_boss_sweep` also has a sweeping attack over a bridge (state machine 11205). The two script entries that would set
   her up for it are called by nothing in this job [I: not used].
 - After 3490 the exit 3494 leaves for row 1.
+- **The end, in order** (added 2026-12-23) [D for the steps]. Using the chip's spot 8159 runs sequence 8161, whose only step makes 3488 **current** (state 4); it does not complete it. 3488 then starts sequence 3490. So a
+  test that makes 3488 current by itself skips the generators and the chip. Near its end 3490 fades out, holds a last
+  view for 7 s, asks for 3488 done and raises the signal on which its script fires exit 3494. 3492 becomes current; after a timer of 0 s it starts 3493, whose only step sets 3492 to 2. That
+  completes the job. **The world has to keep running through the exit's wipe for this**; [level-flow.md](level-flow.md) 4.2 and 10 tell what follows, and what a build has to do if it
+  loads at once. 3495 is only an end marker: nothing completes it and nothing waits for it.
 
 ## 11. To build
 

@@ -100,6 +100,9 @@ Characters: 7 Sly, 8 Bentley, 9 Murray. The safe house spot is 49525 (−748, �
 - **Failure: Jean Bison notices.** Bison is 32248 (−8920, −6401, 20), class 62, in cabin 1. Task event 19, 21, 23 or 24
   about him fails the job: string 1083, "You can't let Jean Bison see you". So hitting him fails it too.
 - This job's fail sequence is 2863, with a spoken line before the dialog 2837.
+- **2852 can be undone** (added 2026-12-23). Taking the plans sets it to 2 at once, but 2853 is done only by arriving in row 27, and 2852 is the task with
+  the checkpoint (49691). If Bison notices Sly between the two, the job restarts at 2852 and the plans have to be taken again. So the
+  task is finished for good only by leaving the cabin unseen.
 - The other cabins hold five geese (cabin 2) and four moose guards (cabin 3).
 - **Exits:** leaving for any row but 27 and 28 ends the job.
 
@@ -135,6 +138,8 @@ Murray's ice plane lifts Sly. He pops balloons to fill a gas tank, then has to l
 - **In the air** Sly's property 351 is changed by two volumes: 0.7 inside the upper one 49538, 4.2 inside the lower one
   49539, 1.3 outside. 351 is the character's **size**: a scale of the whole body, default 1, never below 0.1; his mass goes
   with it (added 2026-12-23) [R; X for the setter `0x00204DA8`]. How this looks beside the gas balloon wasn't seen in play.
+- **Nothing is done on foot** (added 2026-12-23). All six open tasks (2869 to 2874) are ended by sequence 2878 only, and that runs only when Sly comes down on
+  an unopened caboose from the air with five balloons' gas. Standing at a checkpoint or being put on a caboose without a full tank ends nothing.
 - **Exits:** any exit ends the job. There is no event 29 handling.
 
 ## 4. `m6_train_red` (2888): Ride the Iron Horse
@@ -168,6 +173,12 @@ Murray's ice plane lifts Sly. He pops balloons to fill a gas tank, then has to l
 - **Carmelita** is a copy of 49587 (−9688, 846, 297), carrying the three keys.
 - **The tail.** She walks a chain of lists: 49591, 56606, 56604, 56602, 56600, 56598, 56596. At the end she makes 2897 current.
   Sly has to be inside volume 49592 (9550, 228, 1644) at that moment; if not, string 1079.
+  - **When 2897 is current** (added 2026-12-23): it is only *available* during the walk. Becoming current is the end test itself: Sly in 49592, done; Sly elsewhere, failed at once.
+    So nothing but her last list may make it current. An engine or a test that makes the next available task current by itself
+    fails the job at the start.
+  - Her way is seven walks along curves, joined by jumps over spires and ledges (command 606 on two-point curves, between commands 607 and 608): from
+    (−9688, 846, 297) by way of (−5930, −4340, 230), (−2810, −9740, −605), (3310, −7230, −390) and (6400, 370, 500) to (8870, −540, 1410). Each
+    list names the next at its end; a jump that does not end stops the walk and with it the task.
   - **Too far:** he leaves volume 49579, a cube of ±5,000 around her: string 1079, "You have to stay close to Carmelita."
   - **Seen:** she notices him (task event 19, she being class 63, with her notice of him at 1): sequence 2898, then string
     1078, "You have to follow Carmelita without being seen."
@@ -181,6 +192,8 @@ Murray's ice plane lifts Sly. He pops balloons to fill a gas tank, then has to l
     (property 437).
   - 5 s after the theft, and then every second, the job looks whether Sly is still her target. If not, the round is done.
     If Sly has no hit points at such a look, the looking ends for good; the restart begins the round again.
+  - So the second task of a round cannot end soon after the theft: she is held on Sly for those 20 s, and only then can she lose him (added
+    2026-12-23) [I: that 437 keeps him her target].
 - The spot 49758 is there once 2911 is done, but 2913 needs 2912 as well. Asking too early plays line 2546, "Lose
   Carmelita before you try to free Murray."
 - **Exits:** any exit ends the job.
@@ -225,6 +238,8 @@ Murray's ice plane lifts Sly. He pops balloons to fill a gas tank, then has to l
   - Bomb (Cross, each press): at most one every 0.5 s, value −20, radius 400, dropped away from the camera at 8,000.
   - **100 hit points.** A hit takes the bullet's value, anything else 20. Then 1.67 s without further harm. At 0 the job fails
     2 s later.
+- **To finish 2922** (added 2026-12-23) only the chopper's own shots and bombs matter, on launchers and shooters. Bentley himself is out of play, and none of
+  the creatures of row 29 counts.
 - **Exits:** any exit but the one to row 29 ends the job.
 
 ## 7. `m6_train_blue` (2924): Theft on the Rails
@@ -253,6 +268,8 @@ Murray's ice plane lifts Sly. He pops balloons to fill a gas tank, then has to l
 | 2939 `…_throw_in_cage2` | throws it over the fence | the cub enters volume 56708, by 49797 (934, −5876, 223) |
 | 2940 `…_complete` | – (option 1272) | sequence 2941 |
 
+- **The grabs** (2932, 2938) are ended by the cub's own state 22, being held by Murray, and by nothing else; volume 49796 only takes the train away
+  (added 2026-12-23). Killing the cub fails the job, so he has to pick it up, not fight it.
 - The two fence volumes are boxes of ±75 × ±75 × ±50 and each answers only its own cub.
 - **A cub that gets loose** (its state becomes 30 or 31) puts its grab task back to 1: it has to be caught again.
 - **Failure:** a cub is killed (task event 23 or 24 about it): string 1098, "You must keep the bear cub from dying!" A cub
@@ -312,6 +329,23 @@ The same object 49642 fights twice. The chopper is that of section 6, with a fre
 | 50563 | six drifting objects, one each 1.25 s, from alternating sides; aimed pieces all the while |
 | 50565 | crosses the field shooting straight pieces from both sides, a pair each 0.3 s |
 | 50567 | three pairs of homing missiles, 0.5 s apart, then three fans |
+
+**How long an attack lasts** (added 2026-12-23). Every attack is a sequence that steers her machine with command 638 on the state machine 49649 and
+**waits for each change**. The changes are clips of the machine:
+
+| Change to | Clip length |
+|---|---:|
+| 11700, 4486, 4491 (the crossing places), 51236, 51237 | 1.67 s each |
+| 51233 (standing to shoot) | 1.67 s; 3.33 s if she is there already |
+| 51234 | 2.0 s, back to the start 5.0 s |
+| 51235 | 4.17 s, back to the start 1.67 s |
+
+So 50565, five changes and 1 s, takes about 9 s; 50555, one change and Neyla's list 50650 of six 1 s clips (command 711, also waited for), 7 to 8 s;
+50557 about 7 s; 50553 about 11 to 15 s. The shots come during these times. If the attacks end within a frame or about a second, the machine is
+not moving through its states, or Neyla (8436) is not running her lists: then hardly any shot is fired, and the fight is empty but still endless.
+
+**What ends the fights.** Only her health at 0, and only the chopper's shots lower it: with no help 200 missiles, 50 s of steady hits at one
+each 0.25 s, or 67 bombs. There is no time limit. Nothing Sly, Murray or Bentley do on the train counts.
 
 | Shot | Numbers |
 |---|---|

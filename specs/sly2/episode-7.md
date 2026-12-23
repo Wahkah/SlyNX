@@ -152,6 +152,12 @@ Characters: 7 Sly, 8 Bentley, 9 Murray. The safe house spot is 17240 (2513, −3
 
 - **Failures in row 33:** being noticed (event 19): string 1137. A guard killed (23 or 24): string 1138. The own drone
   destroyed: string 1139.
+- **3077** (added 2026-12-23) is set by the barrel 33674 itself, when Murray has got into it (Circle beside it); standing at its place does nothing.
+- **The end of the duel** (added 2026-12-23). When the other drone is destroyed, its script first makes the player's drone proof against every contact and then sets
+  3081 to 2. If the player's drone goes first, sequence 3088 waits 0.75 s and fails the job, unless 3081 is done by then.
+- **The closing scene 3089** brings a moose guard, 33433, into the ring after 1 s, right before Murray, with the game paused (kind 3) for the whole scene. The rule against being noticed still holds
+  for the job. In the game he does not notice Murray [I: guards do not look while the game is paused]. If he does, the job fails with string 1137 one second into the
+  scene and goes back to 3081, again and again.
 - While 3081 runs, the seven guards on patrol, 33450 to 33456, are gone; five spectators, copies of 33457 to 33461, stand
   around the ring.
 - **The duel.** The driving, the weapons and the other drone's tactics are in
@@ -284,6 +290,9 @@ Three times.
 
 - **The columns:** 33536 (−10047, −270, 789), 33537 (−7323, 5657, 1900), 33538 (−750, 5565, 2763), 33539 (2476, 984, 3463), 33540. While Sly
   glides inside one, every 0.5 s his velocity is set to **700** towards a point in its middle, with at least 700 upwards.
+- **3180 needs the glide** (added 2026-12-23): each column's object has the property 1480 for a task, and only the last one, 33540, names 3180. Sly has to be gliding inside it. It stands at
+  z 3,200 with no floor, so standing or walking near a column does nothing. When the task
+  becomes available the five hatches 33906 and 33908 to 33911 below the columns open.
 - **Failures:**
   - **He must stay in the air.** Once Sly has left the start volume 33905 (−13750, −4005, 4836), the job looks every 0.1 s whether he is
     still airborne (his state 1); if not: string 3152. This ends at the iceberg volume 33913.
@@ -339,12 +348,27 @@ Six rounds against Jean Bison: three events, each first won by skill, then by ch
 - **Round 6.**
   - A judge is out when he enters volume 34002 (4569, −3743, −893). He is then replaced by Bentley, the second by Murray and
     the third by Sly.
-  - Only one judge at a time can be drawn away (property 447: −1 for the first left, 4 for the rest) [I]. The alarm clock is
+  - Only one judge at a time can be drawn away (property 447: −1 for the first left, 4 for the rest; see below). The alarm clock is
     meant to draw him: using one (4029) within 10,000 closes the reminder task 3256; until then line 3215 is said from
     the second try on. The barrel 34003 (5153, −3544, −880) is there to hide in.
   - "Near the logs" is volume 33633, ±501 × ±984 (event 26 about it) [I: Sly in it].
 - After round 6 sequence 2595 sets 3271 and asks for 3278; the exit leads to row 37.
 - There is no event 26 and no event 29 handling in the job.
+- **What the player has to do in each round, in short** (added 2026-12-23). None of the rounds ends by waiting, except round 5; the others end lost then.
+
+| Round | The act that ends it |
+|---:|---|
+| 1 | Each stroke waits for Cross without limit, and the pointer starts at 0 each time. Pressing 0.27 to 0.48 s after it starts, ten times, wins. Then 3196 (the judges), 3209, 3205 done |
+| 2 | Bentley, with the egg, enters volume 33941 (±921 × about ±1,060 × ±611) in time. Sequences 3224 and 3226 follow |
+| 3 | Sly enters volume 33952 (±1,264 × ±264 × ±218, on top of the wall) in time |
+| 4 | Murray uses each turret's spot, aims at Bison and fires; the next turret has to be manned after each hit. A target box is spent with the first hit |
+| 5 | Bentley is on the logs when 50 s have passed, without one hit or fall |
+| 6 | Three times: draw a judge into volume 34002 (±338 × ±500 × ±500) |
+
+- **Round 5, the logs' rhythm:** 2 s of rest once, at the start. Then every 4.5 s a new set of spins: the first log at once, the other two after 0 and 1 s, in either order.
+- **Round 6, drawing a judge.** Property 447 is **the least kind of noise the creature takes** (option 323, [guards.md](guards.md) 4.2) [X: `0x00208C10`; field `0xE68`]. The first judge left has
+  −1 and goes after every noise; the others have 4 and take alarms of kind 4 only. The job also sets their property 407 to true, without which they
+  take no noise at all [R for this meaning]. So a noise the first judge can hear, best the alarm clock laid near the barrel, brings him to it. Volume 34002 answers every creature of class 56 and its kin and does not test that it is a judge.
 - **Everything that can bring up sequence 1749 here** (added 2026-12-23). The job never makes a fail call. Two places start
   1749:
   - **Task 3236** (round 4), on task event 19, 21, 22, 23 or 24. It does not check what the event is about, so any character
@@ -423,4 +447,4 @@ Six rounds against Jean Bison: three events, each first won by skill, then by ch
 4. (Closed: property 1464 of Bison, section 11.)
 5. How the throw tasks 3148, 3159 and 3167 lead to the hack station in play: the station names its own task (option 1260), and the
    throws count as done for what follows, so the job does not depend on it (section 8).
-6. The eagles' flight in section 9, and what property 447 of the judges is (section 10).
+6. The eagles' flight in section 9. (Property 447 of the judges: closed, section 10.)

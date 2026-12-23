@@ -50,8 +50,8 @@ pub struct SceneOptions {
     /// Most records visited, placed copies included ([`MAX_SCENE_RECORDS`] by default): placements that place
     /// placements can fan out without bound in corrupt data.
     pub record_budget: u32,
-    /// Light classes: 4 up to its last derived class (the executable's class table, object-stream.md 3.1;
-    /// [`light_classes`]). Default: class 4 alone.
+    /// Light classes, first and last (the executable's class table, object-stream.md 3.1; [`light_classes`]).
+    /// Default: class 4 alone.
     pub lights: (i16, i16),
 }
 
@@ -64,11 +64,10 @@ pub use formats_sly2::scene::BakedColour;
 /// Strip-list flag: the colours come from the colour table (geometry.md 4.2).
 pub const LIST_TABLE_COLOURS: i32 = 0x20;
 
-/// The light classes of the executable's class table: class 4 and the classes derived from it (IDs up to its last
-/// derived class).
+/// The first and last light class: class 4's range in the executable's class table (object-stream.md 3.1), which is
+/// class 4 alone on the disc.
 pub fn light_classes(classes: &[crate::exe::ClassEntry]) -> (i16, i16) {
-    let last = classes.iter().find(|c| c.class == LIGHT_CLASS as i32).map_or(LIGHT_CLASS as i32, |c| c.last_derived);
-    (LIGHT_CLASS, last.clamp(LIGHT_CLASS as i32, i16::MAX as i32) as i16)
+    (LIGHT_CLASS, (crate::exe::class_range(classes, LIGHT_CLASS).end - 1).max(LIGHT_CLASS))
 }
 
 impl Default for SceneOptions {
@@ -114,7 +113,7 @@ pub struct SceneBuild {
     pub submesh_flags: Vec<i32>,
     /// Per scene mesh: its strips body's flags byte (bit 0: lit per frame, as Sly 2's rendering.md 2.3).
     pub mesh_flags: Vec<u8>,
-    /// The lights (class 4 and derived classes, options 159 to 165, rendering.md 2.1) of the drawn objects, in world
+    /// The lights ([`SceneOptions::lights`], options 159 to 165, rendering.md 2.1) of the drawn objects, in world
     /// space.
     pub lights: Vec<formats_sly2::scene::SceneLight>,
 }

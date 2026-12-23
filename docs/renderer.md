@@ -641,7 +641,7 @@ camera's mask (0xFF, outside every visibility volume, shows all); it does nothin
 **Characters** (`game::sly2::skin`, both games): each character's rigid meshes become skinned meshes posed every
 frame from their bone tables (`CharacterSkins::update`, culled by a sphere around the posed mesh). Only what is drawn
 as the character is kept: meshes admitted by the row (Sly 2 level conditions) or the world filter (Sly 3), whose
-shader kind and pass are drawn as the level's are (shadow hulls and projected volumes, kinds 2 and 3, are left
+shader kind and pass are drawn as the level's are (shadow hulls and light-and-shadow volumes, kinds 2 and 3, are left
 out); each gets the material its shader's look calls for and two colours per vertex as a moving object (four
 strongest lights at the character's centre) computed in the vertex shader every frame, so characters relight as
 they move. Sly 3's crew (classes 52 to 60) is drawn the same

@@ -54,11 +54,10 @@ copy-extra placements to the top-level counts.)
 - the target object takes the options (custom properties through option 8, removal through 27, and so on);
 - when the **module index is not −1**, the target is also attached to **module n of the placement's own group**,
   not the placed group.
-- The loader (`0x001FA778`, the reference's LoadProxyFromBrx) looks the module up in the current block
-  (`0x00249B78`). The module's frame takes **the object's previous frame as its parent**, and the object's
-  environment becomes the module frame (scripts.md 7.4).
-- A handler in the override can reach the object's original handler with built-in 141 (the symbol's value in
-  the defining environment), as `(op141 (quote s5))` does.
+- The loader (`0x001FA778`) looks the module up in the current block (`0x00249B78`). The module's frame takes **the
+  object's previous frame as its parent**, and the object's environment becomes the module frame (scripts.md 7.4).
+- A handler in the override can reach the object's original handler with built-in 141 and the quoted symbol of the
+  event (the symbol's value in the defining environment).
 - **Example** (v_canal, group `v_canal_canal_chase`). Placements 139842, 139845 and 139848 place copies of
   `v_boat_enemy`, each with two binds:
   - target 7 (the placement) gets option 8 (2736 = 2330, 2738 = 139853 / 139852 / 139851) and option 27

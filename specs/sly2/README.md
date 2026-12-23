@@ -51,7 +51,7 @@ section and states only the differences. Read the Sly 1 conventions first.
 | 28 | [user-interface.md](user-interface.md) | Screen-movie objects (126 to 131), streamed screens, drawing, text and button icons, HUD gauge and counters, menus |
 | 29 | [saving.md](saving.md) | The save-variable tree, value kinds, what is saved when, the load check, restore order, memory-card files |
 | 30 | [options-by-class.md](options-by-class.md) | How options apply, meanings gathered from the other specs, the options each class uses on the disc with counts |
-| 31 | [rendering.md](rendering.md) | Lighting and how shader kinds combine their palettes, texture frames, the passes and their draw state, shadows and projected volumes, colour scales, fog |
+| 31 | [rendering.md](rendering.md) | Lighting and how shader kinds combine their palettes, texture frames, the passes and their draw state, shadows and light-and-shadow volumes, colour scales, fog |
 | 32 | [sequence-commands.md](sequence-commands.md) | Every command a sequence object can hold: arguments, what it does, what it waits for |
 | 33 | [episode-3.md](episode-3.md) | Episode 3 (temple), job by job: tasks, what the player does, what completes each task |
 | 34 | [episode-4.md](episode-4.md) | Episode 4 (prison), job by job, the same way |

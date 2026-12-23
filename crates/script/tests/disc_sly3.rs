@@ -313,6 +313,11 @@ fn event_signatures_and_handlers() {
     assert_eq!(off, BTreeMap::from([((28, -1), 5), ((32, 4), 5)]));
 }
 
+/// The length and SHA-256 of a decoded module's text form, so that no game script is quoted here.
+fn text_hash(text: &str) -> (usize, String) {
+    (text.chars().count(), formats::hash::hex(&formats::hash::sha256(text.as_bytes())))
+}
+
 /// The test vectors of section 8 (v_apt, group `v_macro`).
 #[test]
 fn decoded_modules() {
@@ -324,11 +329,9 @@ fn decoded_modules() {
         let id = w.program.package_module(g, m).unwrap();
         w.program.module(id as usize).iter().map(|&n| w.program.display(n).to_string()).collect::<String>()
     };
-    assert_eq!(text(1), "(begin (define s0 (lambda (s1240) ((op117 (op124) 290) 46))))");
-    assert_eq!(
-        text(117),
-        "(begin (define s24 (lambda (s1240) ((op117 (op117 s1240 1295) 2717) s1240 140196 (quote (140197))))))"
-    );
+    let want = |n, hash: &str| (n, hash.to_string());
+    assert_eq!(text_hash(&text(1)), want(61, "c78f88fc85964cd9651fbaa92835f5290759948ef77dcf3c3ba0ae1bbc75e83e"));
+    assert_eq!(text_hash(&text(117)), want(101, "6b6c368d24932154f7700999cc5c32fc02d792c7e3616fccac38fd9542821801"));
 }
 
 /// Answers every query with something plausible (Sly 3 game operations by their Sly 3 numbers).

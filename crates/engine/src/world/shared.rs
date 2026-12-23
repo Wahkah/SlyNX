@@ -316,9 +316,9 @@ pub struct Shared {
     /// Sly 3 hook: objects projectiles no longer hit (the canal chase's defeated enemy boats; stand-in, set by the
     /// session).
     pub sly3_unhittable: Vec<Handle>,
-    /// Sly 3 hook: each class's derived classes (a class derives from itself), set by the session at load, for
-    /// scripts' "derived from class n" test (script ID 3).
-    pub sly3_derived: BTreeMap<i16, Vec<i16>>,
+    /// Sly 3 hook: the ranges of the classes whose test covers more than their own number (sly3/object-stream.md
+    /// 3.1), set by the session at load, for scripts' class test (script ID 3) and the class lists.
+    pub sly3_class_ranges: BTreeMap<i16, core::ops::Range<i16>>,
     /// Sly 3 hook: crew members moved (0x36) or turned (0x77) by scripts: (member, position, heading), for the crew.
     pub sly3_crew_moves: Vec<(Handle, Option<[f32; 3]>, Option<f32>)>,
     /// Sly 3 hook (interactables.md 5): each use point's last user, by the point's slot (option 1162 for scripts).
@@ -443,9 +443,9 @@ pub struct Shared {
 }
 
 impl Shared {
-    /// Sly 3: whether class `class` is `base` or derived from it (`sly3_derived`); 0 is every class's base.
-    pub fn sly3_derives(&self, class: i16, base: i16) -> bool {
-        base == 0 || class == base || self.sly3_derived.get(&base).is_some_and(|d| d.contains(&class))
+    /// Sly 3: whether class `class` is in the range of class `of` (`sly3_class_ranges`); class 0 covers every class.
+    pub fn sly3_in_class_range(&self, class: i16, of: i16) -> bool {
+        of == 0 || class == of || self.sly3_class_ranges.get(&of).is_some_and(|r| r.contains(&class))
     }
 }
 
@@ -489,7 +489,7 @@ impl Default for Shared {
             sly3_knocked_out: Vec::new(),
             sly3_last_hit: BTreeMap::new(),
             sly3_unhittable: Vec::new(),
-            sly3_derived: BTreeMap::new(),
+            sly3_class_ranges: BTreeMap::new(),
             sly3_crew_moves: Vec::new(),
             sly3_use_users: BTreeMap::new(),
             sly3_event5: Vec::new(),

@@ -115,7 +115,7 @@ that ID]. So 497 is the bounce animation, not a launch target. This corrects the
 with four arguments, (1, 30844, 153894, 162883) on `p_catapult` [X] [D]. 30844 is the catapult's own placement ID.
 *Interpretation:* 469 is a state-machine goal on launch, the same shape as Sly 2's option 424 [I].
 
-**Launch** [X]. Class 94 derives from 93 (the contact trigger; object size 624). Its own options and fields:
+**Launch** [X]. A bouncer (class 94) also has the options of the contact trigger (class 93). Its own options and fields:
 
 | Option | Field | Kind | Default (start-up code `0x0015D6D8`) | On the disc |
 |---:|---|---|---|---|

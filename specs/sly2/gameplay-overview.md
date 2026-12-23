@@ -202,6 +202,26 @@ pointer), **delta** (write only the differences), **new**.
 The Sly 1 specs that apply unchanged as written: none in full; the closest are `../sly1/effects.md` (emitter
 behaviour) and `../sly1/dialogue-and-voice.md` (talk events), pending a check of their option numbers [I].
 
+## 9.1 Everything outside the story: is it specified? (added 2026-12-23)
+
+Checked part by part against the executable and the reference. "Complete" means that it can be built from the specs; nothing here was tried in play.
+
+| Part | Where | State |
+|---|---|---|
+| Clue bottles, vaults, combinations, rewards | [pickpocket-and-pickups.md](pickpocket-and-pickups.md) 5, 6 | complete |
+| Treasures in the hubs | the same, 7.1, 7.2 | complete: places, values and times added |
+| Pickpocketing, pocket prizes | the same, 2 | complete |
+| Coins, medicine, gadget power | the same, 3, 4; [characters.md](characters.md) | complete; the coin limit of 9,999 is not confirmed |
+| Shop, selling | [safehouse-and-shop.md](safehouse-and-shop.md) 3 to 5 | complete; the buttons were wrong and are corrected |
+| Gadgets | [gadgets.md](gadgets.md) | complete except for what three bomb states do to guards. Tornado Strike, TOM and Time Rush can't be had in the game |
+| Gadget choice (Select) | [user-interface.md](user-interface.md) 6.3 | complete |
+| Episode menu, movies, percentages | [level-flow.md](level-flow.md) 4, 10 | complete |
+| Title | [user-interface.md](user-interface.md) 6.4 | complete |
+| Pause menu, options, save pages | the same, 6.1, 6.2 | complete |
+| Saving and loading | [saving.md](saving.md) | complete for a build with its own save files. The memory card's file layout is not compared with a real save |
+| Job help | [safehouse-and-shop.md](safehouse-and-shop.md) 7 | complete; the buttons were wrong and are corrected |
+| Hints, L3, markers | [user-interface.md](user-interface.md) 5.2, 5.5 | complete; was missing |
+
 ## 10. Open questions
 
 1. Whether character choice is free in hubs or only at the safe house [O to confirm].

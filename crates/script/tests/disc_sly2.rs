@@ -404,30 +404,30 @@ fn text(w: &WorldScripts, m: u32) -> String {
     p.module(m as usize).iter().map(|&n| format!("{}", p.display(n))).collect()
 }
 
+/// The length and SHA-256 of a decoded module's text form, so that no game script is quoted here.
+fn text_hash(text: &str) -> (usize, String) {
+    (text.chars().count(), formats::hash::hex(&formats::hash::sha256(text.as_bytes())))
+}
+
+/// The test vectors of scripts.md, and `bentley_mine`'s first module.
 #[test]
 fn decoded_modules() {
     let Some(d) = disc("decoded_modules") else { return };
     let (w, p, m) = find_module(d, "f_nightclub_cellar_rig", 12);
-    assert_eq!(text(w, m), "(begin (define s6 (lambda (s1002) ((op111 s1002 40)))))");
+    let want = (55, "afa1ab4ba6e8edff1ad48c11fe52a543804305aaa6d180aa9daa9214b94c6831".to_string());
+    assert_eq!(text_hash(&text(w, m)), want);
     let classes: Vec<i16> = w.records.iter().filter(|r| r.0 == p && r.2 == 12).map(|r| r.1).collect();
     assert_eq!(classes, [15]);
     let (w, _, m) = find_module(d, "f_nightclub_macro", 10);
-    assert_eq!(text(w, m), "(begin (define s0 (lambda (s1002) ((op111 (op118) 273) 28))))");
+    let want = (61, "8ec80b02b22248d08bc0604690f301bfec7b6f0e9660a6b6147d3fb1245d132c".to_string());
+    assert_eq!(text_hash(&text(w, m)), want);
     let (w, p, m0) = find_module(d, "f_nightclub_cellar_rig", 0);
-    let want = "(begin (define s5 (lambda (s1002) ((op111 (op137) 979) 762 5))))";
-    assert_eq!(text(w, m0), want);
-    assert_eq!(text(w, w.program.package_module(p, 1).unwrap()), want);
+    let want = (64, "35e4bc08246499227161e781cc9da636cae0cc8dfa8ce7c882691703480efffe".to_string());
+    assert_eq!(text_hash(&text(w, m0)), want);
+    assert_eq!(text_hash(&text(w, w.program.package_module(p, 1).unwrap())), want);
     let (w, _, m) = find_module(d, "bentley_mine", 0);
-    let t = text(w, m);
-    assert!(
-        t.starts_with(
-            "(begin (define s1020 (lambda (s1002) (define s1021 -1) (case (op111 s1002 960) ((5 7) (set s1021 3968)) \
-             ((9) (set s1021 3965))"
-        ),
-        "{}",
-        &t[..200.min(t.len())]
-    );
-    assert!(t.contains("(op108 s1002 1238 (lambda () ((op111 s1002 110) (s1020 s1002))))"));
+    let want = (1473, "f3236cde23120e3c2db4ca074d8468734cb958a918449b6be85329acb4ab666c".to_string());
+    assert_eq!(text_hash(&text(w, m)), want);
 }
 
 /// Answers every query with something plausible and records calls into the game.

@@ -225,7 +225,7 @@ pass 1) [R]. 19 sky objects in 18 worlds [D]; option 30 (a `vec3`, (0, 0, 0)) oc
 
 ## 4. Shadows
 
-Blob shadows are meshes with kind-2 shaders; larger shadows and light shafts are kind-3 projected volumes (render
+Blob shadows are meshes with kind-2 shaders; larger shadows and light shafts are kind-3 light-and-shadow volumes (render
 passes 11 and 13) ([textures.md](textures.md) 4, [geometry.md](geometry.md)) [D for the shader kinds, R for the
 roles]. The direction of an object's cast shadow comes from the strongest of its chosen lights that have option 156
 on [R].

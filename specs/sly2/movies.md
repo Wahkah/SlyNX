@@ -68,9 +68,9 @@ rows ([`disc.md`](disc.md) 6):
 | `0x7FB`, `0x7D5` | rows 38–43 (episode 8) [D] |
 | `0x7D4`, `0x801`, `0x802`, `0x808`, `0x80A`, `0x80B` | no world; started by the executable [D] |
 
-*Interpretation [I]:* the menu world's eight are the episode openings shown in a movie menu, each episode's own
-record is the movie it plays (opening or ending), and the executable-only movies are logos, the long credits
-(`0x801`, 578.7 s) and short inserts. Which screen plays which is not determined from the data.
+*Corrected 2026-12-23:* the menu world's eight are the episode openings and each episode's own record is its ending. `0x7D5` is the credits. The
+long `0x801` (578.7 s) is not: it is the making-of movie. `0x80B`, `0x802`, `0x7D4`, `0x801` and `0x7D5` are the extras the episode menu offers for the finished episodes
+1, 3, 5, 7 and 8 ([level-flow.md](level-flow.md) 10) [X for the table, R for what they show]. `0x808` and `0x80A` are logos [R for the one at start].
 
 ## Test vectors
 

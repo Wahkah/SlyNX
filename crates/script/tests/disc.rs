@@ -210,21 +210,19 @@ fn cell_and_form_counts() {
     eprintln!("modules no record names: {unnamed} of {modules}");
 }
 
-const SPLASH: &str = "(begin (define s0 (lambda (s66) (op101 s66 1015 2))))";
-const PARIS_2: &str = "(begin (define s0 (lambda (s66) ((op102 s66 10)))))";
-const PARIS_5: &str = "(begin (define s75 null-object) \
-     (define s0 (lambda (s66) (op99 s66 1173 #f) (set s75 (op103 1398 null-object)))) \
-     (define s76 (lambda (s66 s75) (if (op31 (op102 s66 1173)) (begin ((op102 s75 267)))))) \
-     (define s2 (lambda (s66) ((op102 (op103 1397 null-object) 10)) \
-     (if (op31 (op102 s75 1006)) (op97 2.5 s76 s66 s75)) ((op102 s66 10)))))";
+/// The length and SHA-256 of a decoded module's text form, so that no game script is quoted here.
+fn text_hash(text: &str) -> (usize, String) {
+    (text.chars().count(), formats::hash::hex(&formats::hash::sha256(text.as_bytes())))
+}
 
+/// scripts.md 10.
 #[test]
 fn decoded_test_vectors() {
     let Some(d) = disc("decoded_test_vectors") else { return };
-    for (name, module, range, text) in [
-        ("Splash", 0usize, 0x1B..0x41, SPLASH),
-        ("Paris, France", 2, 0x72..0x94, PARIS_2),
-        ("Paris, France", 5, 0x1AE..0x2A4, PARIS_5),
+    for (name, module, range, (length, hash)) in [
+        ("Splash", 0usize, 0x1B..0x41, (53, "8216c54d4760132e738cea451b8c964028d2fe8a232a845f78415a02a6bcbc9f")),
+        ("Paris, France", 2, 0x72..0x94, (51, "0d95e2e6d4627861534b846040ec8a81537f6e1bb30bf6b859dd8d686392657c")),
+        ("Paris, France", 5, 0x1AE..0x2A4, (334, "c3fa23af1f4283f0026f45d43887e10da9acd383dd3e98d9b604116e377101ac")),
     ] {
         let w = world(d, name);
         assert_eq!(w.layout.scripts.scripts[module], range.start, "{name} module {module} start");
@@ -232,7 +230,8 @@ fn decoded_test_vectors() {
         let end = p.read_module(&w.bytes, range.start, false).unwrap();
         assert_eq!(end, range.end, "{name} module {module} end");
         let top = w.program.module(module)[0];
-        assert_eq!(w.program.display(top).to_string(), text, "{name} module {module}");
+        let text = w.program.display(top).to_string();
+        assert_eq!(text_hash(&text), (length, hash.to_string()), "{name} module {module}");
     }
     let splash = world(d, "Splash");
     assert_eq!((splash.program.module_count(), splash.program.custom_options), (1, 0));

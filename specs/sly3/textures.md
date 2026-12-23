@@ -157,7 +157,7 @@ without error. [D]
 Sly 2. [D for the spot checks, R]
 
 Pass meanings follow Sly 2's minus one [R]: 0 sky (kind 4), 2 opaque (most scenery), 9 alpha-blended (foliage,
-glass, effects), 6 kind-2 blob shadows, 10 and 14 kind-3 projected volumes, 4 kind 7, 1 kind 6, 15 kind 5.
+glass, effects), 6 kind-2 blob shadows, 10 and 14 kind-3 light-and-shadow volumes, 4 kind 7, 1 kind 6, 15 kind 5.
 **Flag bit 0** selects additive blending (source × source alpha + destination) instead of ordinary blending, as in
 Sly 2. [R] For a first render: passes 0 (sky), 2 and 3 opaque with the depth-write threshold below, 9 blended. [I]
 

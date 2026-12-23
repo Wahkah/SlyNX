@@ -110,7 +110,7 @@ Shader record:
 | 1 | u8 | Blend flags (section 4.2) |
 | 2 | s16 | Object id of the shader |
 | 4 | 4 x u8 | **Material colour** R, G, B, A. Almost always `ff ff ff ff` or a tint with alpha 0xE0..0xFF |
-| 4 | 4 x u8 | Second colour (used by projected-volume shaders); equal to the first in 8,502 of 8,535 shaders sampled |
+| 4 | 4 x u8 | Second colour (used by light-and-shadow-volume shaders); equal to the first in 8,502 of 8,535 shaders sampled |
 | 4 | u32 | Zone mask |
 | 2 | u16 | Alternate object id (0xFFFF = none on every shader seen) |
 | 1 | u8 | **Render pass** (section 4.1) |

@@ -5,7 +5,7 @@
 //!   as `formats::collision` meshes and trees), each placed at its object's world matrix. The characters' own parts
 //!   are left out. One shape per record, shared by its copies.
 //! - **Arrival** (specs/sly3/characters.md 2, level-flow.md 5): the arrival id (default [`DEFAULT_ARRIVAL`], 424) is
-//!   matched to a checkpoint (class 40 or a class derived from it) by its OID, or by alias (option 843 answers 424,
+//!   matched to a checkpoint (class 40) by its OID, or by alias (option 843 answers 424,
 //!   844 answers 425); option 848 places characters at markers. A world with no such checkpoint is entered at its
 //!   first checkpoint (the spec's advice for a port that loads a world directly); a world without checkpoints leaves
 //!   the characters at their records' placements.
@@ -55,7 +55,7 @@ fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
 pub const DEFAULT_ARRIVAL: i32 = 424;
 /// The checkpoint class.
 pub const CHECKPOINT_CLASS: i16 = 40;
-/// The lion boss's class (`v_lion_boss`, derived from the guard class 58).
+/// The lion boss's class (`v_lion_boss`, one of the guard classes, 58 to 67).
 pub const BOSS_CLASS: i16 = 62;
 /// Script IDs 940 and 939 on characters (streams 938, 937): current and maximum health.
 const HEALTH: u16 = 938;
@@ -170,7 +170,7 @@ pub struct CrewPlayer {
     pub arrival: Option<Arrival>,
     /// The arrival id asked for.
     pub arrival_id: i32,
-    /// Classes counted as checkpoints (40 and the classes derived from it).
+    /// Classes counted as checkpoints (class 40).
     pub checkpoint_classes: Vec<i16>,
     /// The collision world the crew moves through (built on load).
     pub(crate) collision: Option<CollisionWorld>,

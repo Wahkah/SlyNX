@@ -92,3 +92,27 @@ check  = "similarity"
 path   = "crates/game/tests/smoke_run/mod.rs"
 match  = "*/ps2-gs/src/batch.rs"
 reason = "Token-shape match only. The shared fingerprints are generic iterator chains and closures spread over a very large test file; the code on the two sides has unrelated purposes and names, and the comparison found no copying. The file is to be split. Reviewed 2026-12-23."
+
+[[allow]]
+check  = "similarity"
+path   = "crates/harness/src/png.rs"
+match  = "*/stb/stb_image.h"
+reason = "Number tables only. The shared region is the four DEFLATE base and extra-bits tables for lengths and distances and the code-length order, values printed in RFC 1951 sections 3.2.5 and 3.2.7, in the standard's order; any implementation must hold them. Names, table sizes (29 and 30 entries, without the library's padding zeros), types and the surrounding encoder and decoder differ. The file states its sources (PNG, RFC 1950, RFC 1951). Reviewed 2026-12-23."
+
+[[allow]]
+check  = "similarity"
+path   = "crates/harness/src/png.rs"
+match  = "*/stb/deprecated/stb_image.c"
+reason = "Number tables only. The shared region is the four DEFLATE base and extra-bits tables for lengths and distances and the code-length order, values printed in RFC 1951 sections 3.2.5 and 3.2.7, in the standard's order; any implementation must hold them. Names, table sizes (29 and 30 entries, without the library's padding zeros), types and the surrounding encoder and decoder differ. The file states its sources (PNG, RFC 1950, RFC 1951). Reviewed 2026-12-23."
+
+[[allow]]
+check  = "similarity"
+path   = "crates/harness/src/png.rs"
+match  = "*/Libraries/miniz/miniz.c"
+reason = "Number tables only. The shared region is the four DEFLATE base and extra-bits tables for lengths and distances and the code-length order, values printed in RFC 1951 sections 3.2.5 and 3.2.7, in the standard's order; any implementation must hold them. Names, table sizes (29 and 30 entries, without the library's padding zeros), types and the surrounding encoder and decoder differ. The file states its sources (PNG, RFC 1950, RFC 1951). Reviewed 2026-12-23."
+
+[[allow]]
+check  = "similarity"
+path   = "crates/video/src/tables.rs"
+match  = "*/stb/stb_image_write.h"
+reason = "Number table only. The shared region is the 8 by 8 zigzag scan order, printed in ISO/IEC 13818-2 Figure 7-2 (the same order as in JPEG, ITU-T T.81), in raster order; the file cites the figure. The library is a JPEG writer: names, layout and all other code differ. Reviewed 2026-12-23."

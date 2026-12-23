@@ -65,9 +65,8 @@ float (267), flag (2,121 single, 5 arrays), world ID (2).
 | 101 challenges `w<n>_…` | | 20,956 to 21,760 | new: `high_score` (float), `is_complete` (flag), 8 bytes each |
 
 Job prefixes `m0` to `m6` hold 8, 11, 11, 14, 12, 12, 8 jobs; challenge prefixes `w0` to `w6` hold 1, 18, 19, 20,
-14, 16, 13. The 101 challenges match the 101 class-170 records of the menu world
-([gameplay-overview.md](gameplay-overview.md) 5) [I], and the job-complete screen's "Replay Challenge" text
-([user-interface.md](user-interface.md) 3).
+14, 16, 13. Each of the 101 challenges belongs to one of the 101 class-170 records of the menu world, which names
+its two fields in options 1456 and 1457 ([missions.md](missions.md) 17.3) [D].
 
 **Gone from Sly 2** [D]: `oidPoCurrent`, the per-character `hpCur`, `mpCur` and `oidBooty`, the loot counts
 `mplootkc`, and the per-level `booty`, `afClue` and `fVault` entries. Loot is not kept as counts
@@ -153,6 +152,13 @@ gives it to scripts:
 shifts in a 1 bit. For a job with option 1362, event 12 also adds **0.1** to the job's value; event 32 adds 0.1; event
 41 (task state changed), for a task of the current job that is finished for the first time, adds **−0.2**. The
 job's value stays between 0 and 1 (constants at `0x00344898`).
+
+**So every defeat of the player raises the job's value by 0.1, once, whichever kind of job it is** [X]. An ordinary job
+(1362 false) answers event 12 by failing, and failing sends event 32 ([missions.md](missions.md) 2, "What failing a job
+does"): that adds the 0.1. A job with 1362 does not fail, so event 12 adds it directly. Two things follow:
+
+- A job that fails for **any other reason** (time up, someone seen, a line of 1259 to 1262) also gets 0.1, by event 32.
+- A 1362 job whose own script answers a defeat by failing the job gets it **twice**: 0.2.
 
 f changes the damage a player's character takes, the dodge odds of guards ([guards.md](guards.md) 4c) and the hits of
 class-85 enemies. It does not change the damage guards take.

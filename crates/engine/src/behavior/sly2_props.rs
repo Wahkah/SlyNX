@@ -139,7 +139,7 @@ pub struct Prop {
     pub hits_taken: u32,
     /// Sly 2: the sender of the last accepted hit (script ID 929, stream option 1028; interactables.md 3.2), and that
     /// hit's flags (script ID 935, stream option 1046): `0xE` from the current player, 8 for kinds 0x100, 0x10000 and
-    /// 0x20000 or a sender of class 59 and derived, else 0.
+    /// 0x20000 or a sender of class 59, else 0.
     pub last_hitter: Option<Handle>,
     pub hit_flags: i32,
     /// Sly 2, a prop with a script: accepted hits waiting (sender, kind), and the one whose event 16 has been raised;
@@ -546,7 +546,7 @@ impl TriggerVolume {
         }
         let class = world.class(h).unwrap_or(0) as i32;
         let character = super::sly3::character_classes(world).contains(&(class as i16)); // Sly 3 hook
-        // Sly 2 counts a class and the classes derived from it (object-stream.md 3.1: 19960's 56 counts the rats,
+        // Sly 2 counts a class's whole range (object-stream.md 3.1: 19960's 56 counts the rats,
         // class 57).
         let sly2 = world.sly2.is_some();
         ids.iter().any(|&id| world.sly2_id(h).or_else(|| world.sly3_id(h)) == Some(id)) // Sly 3 hook: Sly 3 IDs
@@ -596,7 +596,7 @@ impl ClassBehavior for TriggerVolume {
                         .unwrap_or_default();
                     let classes: Vec<i16> = classes.into_iter().filter(|&c| !matches!(c, 51..=54)).collect();
                     if cx.world.sly2.is_some() {
-                        // Sly 2: the classes derived from them too (the counting test above).
+                        // Sly 2: the classes' whole ranges (the counting test above).
                         if !classes.is_empty() {
                             let found: Vec<(Handle, [f32; 3])> = cx
                                 .world

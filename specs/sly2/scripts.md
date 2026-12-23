@@ -129,9 +129,10 @@ what changed. Notation as in the Sly 1 specs; `sN` is symbol N and `opN` built-i
     remove-at-start pass, in object order [R]. So every copy starts from the module's freshly evaluated values, and
     a `set` (`k1`) in a handler finds the variable in that object's own frame first.
   - **Row 7 example.** Copy placements 123918 and 123919 place package `f_powerbox` (root 125050, class 98, its own
-    module 0). Each patches the root with option 8, custom property 1374: tasks 1880 and 1881 [D]. Module 0's event-0
-    handler does `(set s1102 (op112 (op111 s1002 1374) …))`. The two roots are copy 0 and a clone, so each stores its
-    own task in its own s1102, and the event-4 and event-5 handlers ask the right task.
+    module 0). Each patches the root with option 8, custom property 1374: tasks 1880 and 1881 [D]. Module 0's
+    event-0 handler looks up the object named by its property 1374 and keeps it in the module variable s1102. The
+    two roots are copy 0 and a clone, so each stores its own task in its own s1102, and the event-4 and event-5
+    handlers ask the right task.
   - **Binding placements do not isolate.** A placement patch with a module index binds the copy's object to a module
     of the **placement's** package. The bound frame is that module's single frame: the object's old frame is added
     as a parent, and the module frame becomes the object's frame (`0x001C9F74` calls `0x001FFA40`). Nothing is
@@ -319,7 +320,7 @@ direction, subtract the matrix's own position afterwards. Test: a matrix that tu
 | 117 | 0 | 770 | the world object (the object that reads world option list 1) [R] | 108 |
 | 118 | 0 | 1,454 | the **sound manager** object (music and sound control; the scripts use the options of class 152 on it) [R]; not the player | |
 | 119 | 0 | 194 | the camera object (the object that reads world option list 2) [R] | 109 |
-| 120 | 2 | 302 | find all objects of a class: `(op120 class context)` gives a list (at most 384). The class test is is-a: every class from C to 198 that derives from C is searched, so class 6 also returns class 7. With a context object (search flags `0x401`) only objects whose parent chain reaches the context are kept: the context itself and its descendants. With the null object (flags `0x405`) every object of the class in the world is returned. Handler `0x00124730`, search `0x0015E9C8` [D for the calls and the flag choice, R for the context rule] | 110 |
+| 120 | 2 | 302 | find all objects of a class: `(op120 class context)` gives a list (at most 384). The class test is the one of [object-stream.md](object-stream.md) 3.1, so class 6 also returns class 7. With a context object (search flags `0x401`) only objects whose parent chain reaches the context are kept: the context itself and its descendants. With the null object (flags `0x405`) every object of the class in the world is returned. Handler `0x00124730`, search `0x0015E9C8` [D for the calls and the flag choice, R for the context rule] | 110 |
 | 121 | 2 | 1 | the solid objects whose collision overlaps an axis-aligned box given by two corner points; a list, each object once (4.3) [R] | |
 | 123, 124 | 3 | 5, 6 | hit-test a segment against a list of objects (4.3): 123 gives every hit as (object, hit position, surface normal); 124 gives the first hit as (object, surface normal) [R] | |
 | 125, 126 | 3 | 55, 51 | convert a position, a direction between object spaces | 115, 116 |
@@ -549,7 +550,7 @@ object's script ID 810 (stream option 888, a field at +0x150 on classes 50 and 6
      - anything else: a ballistic arc that reaches the destination under the object's own gravity, lifted by the
        pitch share.
 
-     The speed is option 509 when set; the missile family (class 80 and derived) defaults to 800.
+     The speed is option 509 when set; missiles (classes 80 to 82) default to 800.
   5. A random spin is added if the spin range is set.
   6. A homing missile (class 82) is also given the target: the target object with the aim point in its frame, or the
      aim point in the world.
@@ -581,7 +582,7 @@ object's script ID 810 (stream option 888, a field at +0x150 on classes 50 and 6
   - With option 402 on, its x axis is turned along the motion. Its flight clip loops.
 - **Straight missiles (class 81)** fly without gravity. Their speed moves smoothly from the launch speed (406) toward
   option 409 (default 2,000), at the rate of option 408 (default 5,000) [R; X for the fields].
-- **Ownership.** A projectile (class 79 and derived) records the launcher as its thrower, so its noise is the
+- **Ownership.** A projectile (classes 79 to 82) records the launcher as its thrower, so its noise is the
   thrower's (guards.md 4.2).
 - **Returning it.** The launch keeps no lease of its own. The thrown copy stays leased until its holder unlocks or
   re-leases it (classes/placement.md 2.1). A projectile leaves the world when it ends.
@@ -606,9 +607,9 @@ R for "alias"].
   aliases.
 
 **The class test** (added 2026-11-21) [D]. Script ID 3 maps to stream option 2 on every class. Its handler
-`0x00100228` passes the class number to the class test `0x00132B10`, which answers **is-a** (the class or any class
-derived from it), not exact match. So `((op111 x 3) 56)` is true for every class 56–67, `52` for 52–55 and `90` for
-90–95. 26, 81 and 92 are leaves, so they match exactly. The full tree is in [object-stream.md](object-stream.md) 3.1.
+`0x00100228` asks whether the object's class number lies in a range that starts at the given number. So asking for 56
+is true for the classes 56 to 67, 52 for 52 to 55 and 90 for 90 to 95; 26, 81 and 92 match exactly. The ranges are
+in [object-stream.md](object-stream.md) 3.1.
 
 ## 6. Events
 
@@ -625,14 +626,14 @@ that was hit and event **10** on the one that hit it [R].
 
 **When event 1 (the per-frame update) is raised** (added 2026-11-26):
 
-- The base update (`0x001A5E28`, vtable slot 16) raises script event 1 when the object's next-update time (+0x30) is
-  not after the clock [D].
+- The per-frame update of a placed object (`0x001A5E28`) raises script event 1 when the object's next-update time
+  (+0x30) is not after the clock [D].
 - At world start, an object whose module binds symbol 1 is put in the update list, and its state 2 becomes 0. Every
   other object gets next-update = the largest `f32`, so it never receives event 1 [R].
 - It then runs only while the object updates: it must be in the world and active, which includes the visibility
   mask ([clock-and-loop.md](clock-and-loop.md) 3) [R].
 - `op107` spaces the calls by setting next-update to now + dt [R].
-- Classes that replace slot 16 raise event 1 only if they call the base update (projectiles and spawners do) [R].
+- Classes with an update of their own don't all do this; projectiles and spawners do [R].
 - So there is no gate by class: what matters is the module's binding, being in the world and active, and the op107
   time.
 
@@ -727,29 +728,22 @@ counts of section 3 [D].
 
 ### 7.3 Decoded modules (nightclub cellar)
 
-Package `f_nightclub_cellar_rig`, module 12, attached to one object of class 15:
+As in Sly 1 ([../sly1/scripts.md](../sly1/scripts.md) 10, which also defines the text form), the scripts are not
+printed; the table gives the length and SHA-256 of their text form.
 
-    (begin (define s6 (lambda (s1002) ((op111 s1002 40)))))
+| Package, module | Attached to | Characters | SHA-256 of the text form |
+|---|---|---:|---|
+| `f_nightclub_cellar_rig`, 12 | one object of class 15 | 55 | `afa1ab4ba6e8edff1ad48c11fe52a543804305aaa6d180aa9daa9214b94c6831` |
+| `f_nightclub_macro`, 10 | object 1745 (class 2) | 61 | `8ec80b02b22248d08bc0604690f301bfec7b6f0e9660a6b6147d3fb1245d132c` |
+| `f_nightclub_cellar_rig`, 0 and 1 (identical) | class-24 volumes 136514 and 136516 | 64 | `35e4bc08246499227161e781cc9da636cae0cc8dfa8ce7c882691703480efffe` |
 
-On event 6 the object reads its own script option 40 (an action) and runs it.
-
-Package `f_nightclub_macro`, module 10, attached to object 1745 (class 2):
-
-    (begin (define s0 (lambda (s1002) ((op111 (op118) 273) 28))))
-
-On load: call option 273 of the object returned by operation 118 with the argument 28.
-
-Package `f_nightclub_cellar_rig`, modules 0 and 1 (identical; attached to class-24 volumes 136514 and 136516):
-
-    (begin (define s5 (lambda (s1002) ((op111 (op137) 979) 762 5))))
-
-Package `bentley_mine`, module 0 (attached to object 3931, class 101) begins with
-
-    (begin (define s1020 (lambda (s1002) (define s1021 -1)
-                          (case (op111 s1002 960) ((5 7) (set s1021 3968)) ((9) (set s1021 3965)) ...
-
-and its load handler adds custom properties 1238 to 1242 holding procedures, for example
-`(op108 s1002 1238 (lambda () ((op111 s1002 110) (s1020 s1002))))`.
+- **Module 12:** on event 6 the object reads its own script option 40 (an action) and runs it.
+- **Module 10:** on load it calls option 273 of the object returned by operation 118 with the argument 28.
+- **Modules 0 and 1:** on event 5 they call option 979 of the object returned by operation 137 with (762, 5).
+- **Package `bentley_mine`, module 0** (attached to object 3931, class 101) defines a helper that chooses a number by
+  the object's option 960: 3968 for 5 and 7, 3965 for 9, and others for further values. Its load handler adds the
+  custom properties 1238 to 1242, which hold procedures. The one in 1238 calls the object's option 110 with the
+  helper's number.
 
 ## 8. Open questions
 

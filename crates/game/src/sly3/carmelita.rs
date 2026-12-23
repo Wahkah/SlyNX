@@ -1,6 +1,6 @@
 //! Carmelita played (specs/sly3/missions.md 4.1a, the turf-war battles of m1_turf_war): each battle's script gives
 //! player 0 control (`0x13`) of a Carmelita copy (pool placement 139252: copy root 28, class 60, option 937 = 600 her
-//! maximum health), and the battle's enemies take damage only from her shots (class-89-derived projectiles, 2659).
+//! maximum health), and the battle's enemies take damage only from her shots (projectiles, classes 89 to 92, 2659).
 //!
 //! What the spec gives is used as given; her controls, fire button, fire rate, shot speed, damage and aim are **not
 //! traced**, so they are stand-ins here, each labelled [I]:

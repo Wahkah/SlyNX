@@ -65,8 +65,8 @@ layout (std430, binding = 3) readonly buffer Weights
 
 layout (std430, binding = 4) readonly buffer OutlinePoints
 {
-    vec4 edgePoints[];  // four per edge: far corner, end, end, far corner; placed meshes: four per piece (three
-                        // transform rows, then texture layer, tint bits and grey image layer)
+    vec4 outlinePoints[];  // four per edge: far corner, end, end, far corner; placed meshes: four per piece
+                           // (three transform rows, then texture layer, tint bits and grey image layer)
 };
 
 layout (location = 0) out vec2 vUv;
@@ -135,10 +135,10 @@ void main()
     vec4 m0 = i.row0, m1 = i.row1, m2 = i.row2;
     if ((flags & 8192u) != 0u) {
         uint b = i.data2.x + (inBones.x | (inBones.y << 8u) | (inBones.z << 16u) | (inBones.w << 24u)) * 4u;
-        m0 = edgePoints[b];
-        m1 = edgePoints[b + 1u];
-        m2 = edgePoints[b + 2u];
-        vec4 extra = edgePoints[b + 3u];
+        m0 = outlinePoints[b];
+        m1 = outlinePoints[b + 1u];
+        m2 = outlinePoints[b + 2u];
+        vec4 extra = outlinePoints[b + 3u];
         layer = uint(extra.x);
         pieceTint = unpackUnorm4x8(floatBitsToUint(extra.y));
         if ((i.data2.y & 0x1000000u) != 0u)
@@ -156,7 +156,7 @@ void main()
         vec4 c[4];
         bool behind = false;
         for (int k = 0; k < 4; k++) {
-            vec4 q = vec4(edgePoints[b + uint(k)].xyz, 1.0);
+            vec4 q = vec4(outlinePoints[b + uint(k)].xyz, 1.0);
             c[k] = frame.viewProj * vec4(dot(i.row0, q), dot(i.row1, q), dot(i.row2, q), 1.0);
             behind = behind || c[k].w <= 1e-3;
         }

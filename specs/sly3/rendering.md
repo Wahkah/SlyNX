@@ -83,7 +83,7 @@ The evaluation is Sly 2's (../sly2/rendering.md 2.1), including the default ligh
 2,348 class-4 records in all 39 worlds. Every one carries 159 to 162, 2,158 carry 163, 2,342 carry 164, 2,368
 occurrences of 165 appear, and 28 carry 166 [D]. In the option survey, no other class carries any of 159 to 166
 [D]. "A record with option 160 is a light" therefore picks out exactly the class-4 records on this disc. The sound
-rule is the class: a light is a class-4 object, or one derived from it. A light that relied on the class defaults
+rule is the class: a light is a class-4 object. A light that relied on the class defaults
 for its colour (no option 160) would be missed by the option test, although the disc has none. Option 160's
 descriptor (value type 2, a vector; setter `0x001C54F0`) [X] is used only by the light class.
 
@@ -146,7 +146,7 @@ As ../sly2/rendering.md 4, with these Sly 3 differences [D]:
 | 6, 7 | 7, 8 | kind-2 shadow hulls (6: effect outlines and indexed bodies; 7: 18 indexed) |
 | 8 | 9 | ink outlines (outline bodies) |
 | 9 | 10 | translucent, sorted far to near |
-| 10, 14 | 11, 13 | kind-3 projected volumes |
+| 10, 14 | 11, 13 | kind-3 light-and-shadow volumes |
 | 15 | — | kind 5 (44 shaders): colour only, no depth |
 
 Kind 2 in Sly 3: two untextured passes as in Sly 2; the depth test of the counting passes depends on flag `0x04`

@@ -46,8 +46,8 @@ confirmed by comparing frames with the game in an emulator, [I] inferred.
 | 1 | Lighting; palette slots of kinds 1 and 7 | Each vertex gets two computed colours A and B from the lights (section 2). Kind 1 draws the grey palette (slot 1) modulated by A, then **adds** the coloured palette (slot 0) modulated by B (section 3.2). Kind 7 adds a first pass on slot 2 that only writes the frame's alpha (3.3). [R] |
 | 2 | Grey filter | A colour adjustment applied to palettes, shader colours and light colours at load when a global switch is on. The switch is **off** in the retail game, so nothing changes (section 7). [R] |
 | 3 | Texture frames | Chosen by the shader's animation record (the node reference after the 24-byte header), not by flag `0x40` and not by bytes 20–21, which are self-illumination (section 4). [D] [R] |
-| 4 | Passes; sky | Section 5: 1 sky, 2 background, 3 static opaque, 4 moving opaque, 5 cel scenery, 7 / 8 shadow volumes and hulls, 9 ink outlines, 10 translucent, 11 / 13 projected volumes. The sky follows the camera horizontally (effects.md 3). [R] [D for the combinations] |
-| 5 | Kinds 2, 3, 6; flags `0x08`, `0x02` | Kind 2 = darkening shadow hulls in a stencil phase; flag `0x08` turns off the destination-alpha mask. Kind 3 = projected volumes; flag `0x02` = the volume also draws its texture. Kind 6 = like kind 0 but without depth test or depth writes, drawn in pass 2 (sections 3, 5). [R] |
+| 4 | Passes; sky | Section 5: 1 sky, 2 background, 3 static opaque, 4 moving opaque, 5 cel scenery, 7 / 8 shadow volumes and hulls, 9 ink outlines, 10 translucent, 11 / 13 light-and-shadow volumes. The sky follows the camera horizontally (effects.md 3). [R] [D for the combinations] |
+| 5 | Kinds 2, 3, 6; flags `0x08`, `0x02` | Kind 2 = darkening shadow hulls in a stencil phase; flag `0x08` turns off the destination-alpha mask. Kind 3 = light-and-shadow volumes; flag `0x02` = the volume also draws its texture. Kind 6 = like kind 0 but without depth test or depth writes, drawn in pass 2 (sections 3, 5). [R] |
 | 6 | Material colour scale | 0xFF = 1.0 for colour (multiplied in as /256), alpha halved onto the 0x80 = 1.0 scale (section 8). [R] |
 | 7 | Clear colour, fog, darkening | The frame is cleared to black; fog comes from world options 166–169 (table in section 6); there is no per-world darkening option, only the shadow phase's fixed ramps. [D] [R] |
 | 8 | Stray objects in the intro hub | They are 201 mesh copies of the level's own geometry object (object 1), placed 60,649 to 90,827 units west of the origin; the game simply never brings the camera near them (section 9). [D] [I] |
@@ -245,7 +245,7 @@ Pass 7 holds the streamed meshes (body type 2, whose records are edges; extruded
 shadow volume) and indexed hulls (body type 3); pass 8 only indexed hulls. [D for the combinations: streamed body +
 kind 2 + pass 7; type 3 + kind 2 + passes 7 and 8] [R for the extrusion]
 
-### 3.5 Kind 3: projected volumes (passes 11 and 13)
+### 3.5 Kind 3: light-and-shadow volumes (passes 11 and 13)
 
 Constant colour `(second colour + 1) / 2` (from 0xFF to 0x80 scale), blended `(Cs − Cd)·As + Cd`, additive with flag
 `0x01` [R]:
@@ -300,8 +300,8 @@ blended. [R]
 | 8 | indexed shadow hulls (kind 2), section 3.4 |
 | 9 | ink outlines (body type 1, the cel-border edges): drawn after the scenery |
 | 10 | translucent meshes (kinds 0 and 1, blended), sorted far to near |
-| 11 | projected volumes (kind 3), section 3.5 |
-| 13 | projected volumes (kind 3), section 3.5; the untextured ("murk") kind |
+| 11 | light-and-shadow volumes (kind 3), section 3.5 |
+| 13 | light-and-shadow volumes (kind 3), section 3.5; the untextured kind |
 
 The frame is cleared to black, colour and depth, before pass 1 [R].
 

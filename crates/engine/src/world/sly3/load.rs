@@ -81,8 +81,8 @@ struct Cx<'e> {
     held: bool,
 }
 
-/// The guard and projectile classes (pooled for spawn points). The projectile family is class 89 and the classes
-/// derived from it, 89 to 92 (missions.md 4.1a: Carmelita's shots are classes 91 and 92).
+/// The guard and projectile classes (pooled for spawn points). The projectiles are classes
+/// 89 to 92 (missions.md 4.1a: Carmelita's shots are classes 91 and 92).
 const GUARD_CLASS: i16 = 58;
 const PROJECTILE_CLASSES: core::ops::RangeInclusive<i16> = 89..=92;
 

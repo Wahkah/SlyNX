@@ -245,7 +245,7 @@ pub fn load_world_sly2<R: ReadAt>(disc: &mut Sly2Disc<R>, index: usize) -> Resul
     let bytes = disc.read_world(row).map_err(|e| format!("{label}: {e}"))?;
     let world = formats_sly2::world::World::parse(&bytes, &disc.options).map_err(|e| format!("{label}: {e}"))?;
     let name = format!("{} - {label}", world.level_package().0.name);
-    // The default passes plus the shadow hulls (7) and projected volumes (11, 13), rendering.md 5.
+    // The default passes plus the shadow hulls (7) and light-and-shadow volumes (11, 13), rendering.md 5.
     let defaults = formats_sly2::scene::SceneOptions::default();
     let opts = formats_sly2::scene::SceneOptions {
         row: Some(row as i16),

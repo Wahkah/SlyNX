@@ -138,7 +138,7 @@ object stands on them or hits them. On the disc they are mostly launch pads (pac
 |---:|---|---|---|
 | 413 | **kind**: 0 touched by a listed object; 1 hit once; 2 hit toggles on and off; 3 the player using the pad's action object (option 414) | 0 | 0 (87 records), 1 (5) |
 | 417 | object IDs that count (up to 8; none = any) | — | one record: object 9 (Murray) |
-| 418 | classes that count, derived classes included (up to 8; none = any) | — | class 52 and derived (the three playable characters, 53 to 55) on 77 records |
+| 418 | classes that count, by the test of [object-stream.md](object-stream.md) 3.1 (up to 8; none = any) | — | 52 (true for 52 to 55, the three playable characters) on 77 records |
 | 419 | re-arm time in seconds | 1.0 | 0.25 (59), 4.0 (6), 0.1 (3), 1.0 (3), 15.0 (1) |
 | 421 | no sound on trigger | 0 | 1 on 78 records |
 | 422 | (an unknown flag, field +0x1F0) | 0 | 1 (3) |
@@ -195,7 +195,7 @@ The options are read in order and build the list; an item belongs to the event t
 
 | Option | Adds | Data [D] |
 |---:|---|---|
-| 1025 | a **trigger class**. With any in the list, only hits from objects of a listed class (or derived) count (3.2); with the flag on, such an object also sets the prop off by touching it | class, flag. Values: (0, off) 159, (56 guards, on) 158, (101 mine, off) 12, (0, on) 11, (52 playable characters, on) 9 |
+| 1025 | a **trigger class**. With any in the list, only hits from objects of a listed class, by the test of [object-stream.md](object-stream.md) 3.1, count (3.2); with the flag on, such an object also sets the prop off by touching it | class, flag. Values: (0, off) 159, (56 guards, on) 158, (101 mine, off) 12, (0, on) 11, (52 playable characters, on) 9 |
 | 1030 | a **new event**, which becomes current | event ID: −1 on 891 of 935 |
 | 1031 | the **every-event** entry (its items run with every hit) | — (7 records) |
 | 1032 | the current event's **hit count** | −1 (139), 25, 3, 7, 5, 2 |
@@ -221,7 +221,7 @@ holds at most 32 events of at most 64 items each [R].
   - script ID **929** is stream option 1028, a field at +0x16C holding an object: the **last hitter**, the sender of
     the last accepted hit;
   - script ID **935** (stream option 1046, +0x168) is that hit's flags: `0xE` when the current player character hit
-    it, 8 for a hit of kind 0x100, 0x10000 or 0x20000 or from a class-59-derived sender, else 0. A script may set
+    it, 8 for a hit of kind 0x100, 0x10000 or 0x20000 or from a class-59 sender, else 0. A script may set
     bit 1 to stop the event's items.
 
   Both are set when a hit is accepted, before the prop's deferred hit runs. That hit raises script event 16 first,
@@ -383,6 +383,24 @@ away from the impact (500 at `0x002BC9E0`, [D]); the owner's explosion plays; th
 unless option 396 is 0; the object leaves the world and raises script event 5. A hit by another thrown object ends a
 flight 0.25 s later.
 
+**Values that a placement replaces** (added 2026-12-23) [D: every class 81 and 82 template and placement of all 43 worlds].
+The template's value holds only where no placement gives its own. These do; a build that takes the template's value
+gets the wrong damage or speed:
+
+| Placement | Fired by | Template: value, speed | In the game: value, speed | Also |
+|---|---|---|---|---|
+| 12734 `bullet` | boar (episode 1), moose (6, 7), pelican (8) and vulture guards (4, 5) | −10, 6,000 | **−5, 10,000** | impact radius 100, against characters 5 |
+| 12734 `npc_dimitri_bullet` | Dimitri | −10, 6,000 | **−5, 10,000** | impact radius 20, against characters 5; contact filter `0x800` |
+| 73399, 73402 | the outside turrets of episodes 3 and 5 (`i_turret_ext`, `p_blimp_turret`) | −20, 18,000 | **−40**, 18,000 | episode 2's `i_turret` replaces nothing: −20, 12,000 |
+| 73232, 73235 | the enemy biplanes of episode 5 | −20, 12,000 | **−1**, 12,000 | |
+| 100661 | the four helicopters of episode 3 | 0, flight time 7 s | 0, flight time **2 s** | ends when slower than 50 |
+| 72831 | the enemy tanks of episode 5 | −20, 4,000 | −20, **1,500** | episode-5.md |
+| 19728 `tank_bullet` | the same tank package's second gun | −20, 4,000 | −20, **3,000** | |
+| 50708, 50715 | `npc_rc_boss` (episode 6) | 0, 2,000 | the same | |
+
+Option 406 is the speed at launch and 409 the speed it changes to in flight (scripts.md 7); 12734, 72831 and 19728 set
+both to the same number, so theirs is constant. The guards' second, homing bullet `p_vulture_guard_bullet_hs` is not replaced: −2, 2,000.
+
 **When a flight ends** (classes 79 to 82; added 2026-12-23) [R; X for the field of 392]. A leased or placed projectile has
 **no lifetime of its own**. It ends at the first of these:
 
@@ -409,7 +427,7 @@ the jump would take at most 1.25 s, otherwise by moving it there at once with a 
 - **Class 27** (38 records, one per level rig on average): a volume whose only data is option 1182, an object ID (all
   38), and option 1189 on 3 [D]. **It is a crawl space** (added 2026-11-26) [R unless marked]:
   - **Entering.** When the player presses Circle, the Circle-button choice goes through the tracked targets within
-    250 units. A class-27 volume (or a derived class) starts **interaction kind 8, the crawl**.
+    250 units. A class-27 volume starts **interaction kind 8, the crawl**.
   - **Event 5.** The crawl starts in state 7 (crouching in). Entering that state stops the character, plays the
     crouch-in clip and raises **script event 5** on the volume. That also broadcasts task event 26 with the volume.
   - **Crawling.** In the crawl the stick moves the character forward, back and sideways at the crawl clips' speeds.

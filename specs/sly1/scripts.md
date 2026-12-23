@@ -297,32 +297,25 @@ The layout is in classes/animation-and-state.md. Behaviour:
 
 ## 10. Test vectors (decoded scripts)
 
-Written with `sN` for symbol N and `opN` for built-in operation N.
+The scripts themselves are not printed here, because they are the game's code. For each module this section gives
+what it does, and the length and SHA-256 of its text form, so that a parser can be checked. The **text form** writes
+a list as its parts in brackets with one space between them, `sN` for symbol N, `opN` for built-in operation N,
+integers and floats as decimal numbers (2.5), `#t` and `#f`, `null-object`, and the keyword names of section 4. An
+example of our own: `(begin (define s1 (lambda (s2) (op0 s2 1))))`.
 
-**Splash, the only module** (script table bytes `0x1B..0x41`):
+| Module | Script table bytes | Characters | SHA-256 of the text form |
+|---|---|---:|---|
+| Splash, the only one | `0x1B..0x41` | 53 | `8216c54d4760132e738cea451b8c964028d2fe8a232a845f78415a02a6bcbc9f` |
+| Paris, France, 2 | `0x72..0x94` | 51 | `0d95e2e6d4627861534b846040ec8a81537f6e1bb30bf6b859dd8d686392657c` |
+| Paris, France, 5 | `0x1AE..0x2A4` | 334 | `c3fa23af1f4283f0026f45d43887e10da9acd383dd3e98d9b604116e377101ac` |
 
-  (begin (define s0 (lambda (s66) (op101 s66 1015 2))))
-
-On load (event 0), every object attached to this module sets its script option 1015 to 2.
-
-**Paris, France, module 2** (bytes `0x72..0x94`):
-
-  (begin (define s0 (lambda (s66) ((op102 s66 10)))))
-
-On load, the object reads script option 10 (an action option: for placed objects it maps to stream option 2, code
-`0`, "remove from the world") and calls it: the object takes itself out of the world.
-
-**Paris, France, module 5** (bytes `0x1AE..0x2A4`):
-
-  (begin (define s75 null-object)
-         (define s0 (lambda (s66) (op99 s66 1173 #f) (set s75 (op103 1398 null-object))))
-         (define s76 (lambda (s66 s75) (if (op31 (op102 s66 1173)) (begin ((op102 s75 267))))))
-         (define s2 (lambda (s66) ((op102 (op103 1397 null-object) 10))
-                                  (if (op31 (op102 s75 1006)) (op97 2.5 s76 s66 s75))
-                                  ((op102 s66 10)))))
-
-On load: give the object the custom property 1173 = false and remember object 1398. When triggered (event 2): remove
-object 1397 from the world; if object 1398's option 1006 is false, schedule s76 in 2.5 seconds; remove itself.
+- **Splash:** on load (event 0), every object attached to this module sets its script option 1015 to 2.
+- **Paris 2:** on load, the object reads script option 10 (an action option: for placed objects it maps to stream
+  option 2, code `0`, "remove from the world") and calls it: the object takes itself out of the world.
+- **Paris 5:** on load, the object gets the custom property 1173 = false, and object 1398 is remembered. When
+  triggered (event 2), object 1397 is removed from the world. If object 1398's option 1006 is false, a procedure is
+  scheduled 2.5 seconds later: if property 1173 is still false, it runs option 267 of object 1398. Then the triggered
+  object removes itself.
 
 Counts to check a script parser against (all 46 worlds): 52,799 list cells, 31,754 symbol cells, 24,379 integer
 cells, 21,112 built-in cells, 1,804 float cells, 672 booleans, 633 empty lists, 3,825 null objects, one vector and
@@ -341,10 +334,9 @@ These answer the questions raised while implementing this spec. [D] disc, [X] ex
    attaches a module, to the override's target [D] [R]. Override entries name 415 modules that no object header
    names, among them Splash's only module: Splash has one override, target OID 1356 (a class-87 object), script
    index 0. With headers (2,075 records) and overrides (415 records), **101 modules remain unattached**. 96 of them
-   are the one-line "remove myself on load" module (`(begin (define s0 (lambda (s66) ((op102 s66 10)))))`), the
-   other 5 are larger. Every module is evaluated when the world loads [R], so their definitions exist, but no
-   object receives their events and no script reaches them (the import keyword, kind 16, never occurs). Treat them
-   as unused.
+   are the "remove myself on load" module (Paris 2 of section 10), the other 5 are larger. Every module is evaluated
+   when the world loads [R], so their definitions exist, but no object receives their events and no script reaches
+   them (the import keyword, kind 16, never occurs). Treat them as unused.
 3. **Scripts on proxies.** No proxy record names a script module in its own header (0 of 7,925) [D]. A proxy attaches
    modules only through its override entries (415 on the disc): the module goes to the override's target, the placed
    object with that OID (searched among the proxy's placed objects and below them). If the target already had a

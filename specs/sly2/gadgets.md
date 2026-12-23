@@ -208,7 +208,7 @@ when the button is released, and at any time when power reaches 0.
 | 18 | Atlas Strength | While carrying, Murray can jump (Cross; jump kind 15) and run (R1 held) |
 | 27 | Paraglide | R1 in the air deploys the paraglider (jump state 19). Allowed only for the current player and not within 0.3 s of landing. Cost 0 |
 | 28 | Silent Obliteration | Changes Sly's finishing strike on a juggled enemy (his state 16): another clip and a homing motion (section 5.2) |
-| 32 | Tornado Strike | A spinning attack; not traced in the reference |
+| 32 | Tornado Strike | None: nothing gives it and no code asks for it (safehouse-and-shop.md 6) [X] |
 | 36 | Long Toss | Sly and Bentley throw at 1.5 × the maximum aim range, with 1.35 × the predicted flight time (characters.md 7) |
 
 ### 5.1 Move items in detail
@@ -470,7 +470,6 @@ returns to state 2.
 - What the Snooze, Reduction and Rage bombs' state codes (−60, −5) do to guards (guards.md). The radii are resolved
   (section 7.1).
 - What the bomb's script flags 501 and 961 are (section 7.1.1), and the time unit of the blink events.
-- Tornado Strike (32): not traced.
 - What the internal records 4, 5 and 6 are for.
 - Whether option 1305 = 30 is the starting power, and what options 1304 and 1307 mean.
 - (Resolved: the Rage Bomb uses the `bentley_mine` package with bomb kind 37; section 7.1.)

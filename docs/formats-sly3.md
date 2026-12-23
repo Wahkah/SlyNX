@@ -92,7 +92,7 @@ become per-axis `ScalarCurve::Hermite` curves at the frames of their time list (
 - Textures are frame 0, palette slot 0, graded (`SceneOptions::grade`).
 - Kinds 1 and 7 also get palette slot 1 (`SceneBuild::slot1`); `SceneBuild::self_illum` is each shader's
   parameter bytes as a `u16`; `SceneBuild::lights` holds the lights as `formats_sly2` `SceneLight`s (options 159 to 165,
-  rendering.md 2.1): records of class 4 and its derived classes (`SceneOptions::lights`, from the executable's class
+  rendering.md 2.1): records of class 4 (`SceneOptions::lights`, from the executable's class
   table with `light_classes`).
 - `SceneBuild::baked` / `baked_colours`: the colour table in effect (geometry.md 4.2) per scene instance and submesh
   whose strip list has flag `0x20`; `mesh_flags`, `submesh_flags` and `color2` as in `formats-sly2`.

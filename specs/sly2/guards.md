@@ -46,7 +46,7 @@ sources:
     what: SafeHouse @ c70803ce, Sly2-Release (alo.cpp collision-part loader, so.cpp contact dispatch, asegevent.cpp events 13-16, aihit.cpp, guardstart.cpp boss options, sly.cpp and gang.cpp clip slots)
     used_for: what the collision-part fields mean, how hits are delivered, which move uses which slot [R]
   - kind: executable
-    what: SCUS_973.16 (SHA-256 a511a94b…6a73), noise template table (709: 2,500, 0.35 s), clone-pool lease test 0x001CA8F4 (2026-11-21)
+    what: SCUS_973.16 (SHA-256 a511a94b…6a73), noise template table (709 = 2,500, 0.35 s), clone-pool lease test 0x001CA8F4 (2026-11-21)
     used_for: section 4.2, noises from idle projectiles [D]
   - kind: reference-project
     what: SafeHouse @ c70803ce, Sly2-Release/ainoise.cpp (own-noise test), projectile.cpp (update, contacts, end)
@@ -125,7 +125,7 @@ Each guard has a **stack of jobs**; the top job runs each frame and may push a c
 | investigate | walks to a noise it accepted (section 4), looks, searches, then gives up |
 | pursue | chases a seen target, surrounds it, picks attacks and shots (section 6) |
 | act | plays one attack (an action object) at the target |
-| shoot | plays the guard's gun animation at the target |
+| shoot | plays the guard's gun animation at the target; an ordinary bullet takes **5** health and flies at 10,000 (interactables.md 8) [D] |
 | hit / knocked out | reactions to being hit (section 7) |
 | held | carried and thrown by Murray ([characters.md](characters.md)) |
 | wait while paused | stands still while the game pauses the guards (briefings, menus) |
@@ -242,7 +242,7 @@ Investigating [R]:
   noise owned by anything else is taken, even an object of the guard's own package or copy.
 - **A projectile's noise.** A projectile (classes 79 to 82) makes a noise only when it **ends**, as one of its final
   actions. That noise is the fixed template 709 (kind 1, radius 2,500, 0.35 s [D]), placed at the impact and owned by
-  the thrower: the projectile's launcher, or the launcher's parent for a class-112-derived launcher, or else the
+  the thrower: the projectile's launcher, or the launcher's parent for a class-112 launcher, or else the
   projectile itself. Unless the guard itself threw it, the guard will investigate.
 - **When a projectile ends:**
   - its end time passes;
@@ -580,7 +580,7 @@ state machine 122437), Jean Bison (19643 → 32389, 2.0 s; 32373 → 32387, 0.66
   (classes 58, 59 and the rest of 56–67), script ID 454 is stream option 330 (handler `0x00103FE8` → `0x00206820`)
   [D for the calls]. It:
   1. raises script event 15 on the guard;
-  2. runs the guard's reset (vtable slot 26);
+  2. resets the guard;
   3. raises script event 14.
 
   The reset [R]:

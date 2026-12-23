@@ -174,6 +174,10 @@ Sly finds Murray's cell; Murray beats fifty prisoners.
   (2755, −3051, 416) and 80896 (4532, −3160, 408), which are fixed templates (option 1178). The one Murray meets is
   77433; with it the total is 49 + 1 = **50** [I: that nothing else is within reach]. An implementation that counts only
   spawned wolves can never finish the job.
+- **How it gets going** (added 2026-12-23). Wolf 77433 is an ordinary placement and is there from the start, about 2,600 from where Murray starts
+  (7512, −2080, −1213). Until he has noticed Murray or been hit, 2449 is not current and nothing is spawned. The fixed templates
+  80885, 80896 and 77190 to 77194 are not opponents: they are never in the world themselves, so nothing can be fought at their
+  positions, and Murray standing there meets nobody.
 
 ## 6. `m4_lightning` (2453): Lightning Action
 
@@ -272,6 +276,19 @@ Sly takes the place of broken statues and knocks out patrols while Bentley plant
     the others follows another at the stored offset (0, 0, 500). Outside it they stop following.
 - **Failure:** a guard detects **Bentley** (task event 19 with him as the guard's target): string 1011, "You must protect
   Bentley…". Being seen as Sly is no failure in itself.
+- **Where the first patrol comes from** (added 2026-12-23). 77238 is a fixed template (option 1178), a vulture guard at (6994, −9127, −423) that walks
+  the path 88781 (command list 88783). The guard to beat is a **copy** of it, made together with the job's set-up:
+  - on the first play when task event 12 arrives, that is, when sequence 1953's radio talk opens its window ([missions.md](missions.md), the
+    binocucom events);
+  - on later plays when 2475 becomes current.
+
+  So a game that does not raise event 12 for a radio talk has no guard here on the first play, and 2476 cannot be finished.
+- **2476 step by step.** Sequence 2477 has Bentley walk between four places, a new one every 4 s and never the same twice running.
+  Any knock-out (23 or 24) while 2476 is current ends that: 2 s later he goes to the spot, plants the bomb (a copy of template 77236, placed
+  at 77237), and 2477 sets 2476 to 2. Who is knocked out is not tested.
+- **2480 step by step.** Becoming current sends wave 1. Each knock-out takes that guard off the wave's list. Standing in the arrival volumes
+  or the volumes on the bridge does nothing for the task. Each end of the bridge has eight pairs of places for Bentley and his bomb; a
+  used pair is not used again. The placed bombs are removed when 2483 becomes current.
 
 ## 8. `m4_spycam` (2485): Code Capture
 
@@ -332,13 +349,16 @@ Sly takes three things from the Contessa, who walks behind bodyguards.
 - **The line.** The first guard leads; each of the others, and then the Contessa, follows the one before, 400 behind. If one
   is knocked out the line closes up: the next in line follows the one in front, or leads.
 - After a theft, `_item_N_complete` runs sequence 2516: the camera watches her find out (she plays list 2523), the remaining
-  guards are removed, and the task becomes 2. After the first, hint 1008. The next group is made when 2526 or 2528
+  guards are removed, and the task becomes 2. After the first, hint 1008, after the second, hint 1009. The next group is made when 2526 or 2528
   becomes current. 2530 runs sequence 2531.
 - **Failures:**
   - she sees Sly (task event 19 on her) unless he is holding up something he has just stolen (his property 756; its
     meaning is [R]): sequence
     2514, then string 1012;
   - she is hit (21) or knocked out (23, 24): string 1013.
+- **The groups are copies** (added 2026-12-23): the placements in the table are templates. The job makes the group of the item task that is current and
+  hangs the waypoint 100 above the Contessa of that group. So the pocket to pick is the copy's; the boss's own body (class 64) is never the
+  target. What a theft needs is in [pickpocket-and-pickups.md](pickpocket-and-pickups.md) 2.1.
 
 ## 10. `m4_heist` (2534): Operation: Trojan Tank
 
@@ -395,6 +415,8 @@ Sly takes three things from the Contessa, who walks behind bodyguards.
 - **The chase.** The Contessa 77369 runs from checkpoint to checkpoint. At each she waits until Murray has reached the
   volume that goes with it (77600 to 77607, checked every 0.25 s; a later one counts too). Sly and Bentley follow
   Murray at (−150, 100, 0) and (−150, −100, 0). Music 17. No time limit or failure other than defeat was found.
+  - **The end** (added 2026-12-23): at her last stop, 77607, she plays an idle clip (8656) over and over like at the others. When Murray has entered volume 77607,
+    her list goes on to its last command, a message that sets 2600 to 2. Murray being anywhere else, or in earlier volumes only, does not end it.
 
 **To build:** Murray's rage job, the tank with crawl spaces under it, hacks chosen by count, a runner who waits for
 volumes, and followers at a fixed offset.

@@ -2,7 +2,7 @@
 //! Walking in is what starts a job; the waypoint reads no button.
 //!
 //! Each frame, for every waypoint in the world: the player (player 0's controlled object) counts only when its class
-//! derives from option 1483's (default 49). It is in when nearer than the enter radius, or than the leave radius
+//! is in the range of option 1483's (default 49). It is in when nearer than the enter radius, or than the leave radius
 //! once in (option 1484; defaults 300 and 500). Kinds 0 and 2 (option 1486) do not count while a job runs. When the
 //! state changes the waypoint gets script event 5 (enter) or 6 (leave), then task event 29 or 30 is broadcast with
 //! the waypoint as its object, to the available tasks and then the current job; the task's script starts the job.
@@ -30,7 +30,7 @@ pub const TASK_LEAVE: u32 = 30;
 
 /// Option IDs.
 pub mod opt {
-    /// The class the player must derive from.
+    /// The class whose range must hold the player's.
     pub const PLAYER_CLASS: u16 = 1483;
     /// Enter and leave radii.
     pub const RADII: u16 = 1484;
@@ -43,7 +43,7 @@ pub mod opt {
 pub struct Waypoint {
     /// The object.
     pub handle: Handle,
-    /// Option 1483: the player's class must derive from it.
+    /// Option 1483: the player's class must be in its range.
     pub player_class: i16,
     /// Option 1484.
     pub enter: f32,
@@ -87,13 +87,13 @@ pub fn waypoints(world: &World) -> Vec<Waypoint> {
         .collect()
 }
 
-/// One frame: each waypoint's in/out state for the player, and the events on a change. `derives(class, base)`
-/// says whether `class` derives from `base`.
+/// One frame: each waypoint's in/out state for the player, and the events on a change. `in_range(class, of)`
+/// says whether `class` is in the range of class `of` (object-stream.md 3.1).
 pub fn update(
     list: &mut [Waypoint],
     world: &mut World,
     mut jobs: Option<&mut Jobs>,
-    derives: &dyn Fn(i16, i16) -> bool,
+    in_range: &dyn Fn(i16, i16) -> bool,
 ) -> Vec<Change> {
     let player = world.player;
     let at = player.and_then(|p| world.position(p));
@@ -105,7 +105,7 @@ pub fn update(
             continue;
         }
         let Some(me) = world.position(w.handle) else { continue };
-        let counts = class.is_some_and(|c| derives(c, w.player_class)) && !(job_running && matches!(w.kind, 0 | 2));
+        let counts = class.is_some_and(|c| in_range(c, w.player_class)) && !(job_running && matches!(w.kind, 0 | 2));
         let inside = counts
             && at.is_some_and(|p| {
                 let (dx, dy, dz) = (p[0] - me[0], p[1] - me[1], p[2] - me[2]);

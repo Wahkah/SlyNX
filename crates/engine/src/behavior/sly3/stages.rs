@@ -5,7 +5,7 @@
 //!   current stage, its counter and the items played.
 //! - **Which hits count.** A hit (an attack notice: the sender and the contact kind) is accepted only when the prop is
 //!   not broken, the OR of its response bytes for the kind's bits has bit value [`HIT_BIT`], and the 1125 class list is
-//!   empty or holds the sender's class or a class it derives from (0 is every class's base; the sender not being the
+//!   empty or holds a class whose range covers the sender's (0 covers every class; the sender not being the
 //!   prop). The response bytes start at [`HIT_BIT`], those of [`UNHIT_KINDS`] at 0, and option 53 is applied on top, at
 //!   load and when a script calls it (script ID 127).
 //! - **Applying it.** Script ID 1110 (stream [`HIT_CLASS`]) is set to 14 for player 0's object, 8 for the kinds
@@ -50,7 +50,7 @@ pub struct Stages {
     pub prop: Prop,
     /// The response byte of each contact-kind bit (option 53).
     pub responses: [u8; CONTACT_KINDS],
-    /// The classes whose hits count, with those derived from them (option 1125); empty: any.
+    /// The classes whose hits count, each with its whole range (option 1125); empty: any.
     pub classes: Vec<i16>,
     /// A hit waiting on its event-19 handler: the sender.
     pending: Option<Handle>,
@@ -123,10 +123,12 @@ impl Stages {
         }
         self.classes.is_empty()
             || (by != me
-                && world.class(by).is_some_and(|c| self.classes.iter().any(|&l| world.shared.sly3_derives(c, l))))
+                && world
+                    .class(by)
+                    .is_some_and(|c| self.classes.iter().any(|&l| world.shared.sly3_in_class_range(c, l))))
     }
 
-    /// Script ID 1110 for a hit of `kind` from `by`. (Class 59 has no derived classes, so its test is exact.)
+    /// Script ID 1110 for a hit of `kind` from `by`. (Class 59's range is itself, so its test is exact.)
     pub fn classify(world: &World, by: Handle, kind: u32) -> i32 {
         if Some(by) == world.player {
             14
@@ -197,14 +199,14 @@ mod tests {
     const BOSS: i16 = 62;
     const SLY: i16 = 52;
 
-    /// A world with a prop, Sly (the player), a guard and a lion boss (62, derived from the guard class 58).
+    /// A world with a prop, Sly (the player), a guard and a lion boss (62, one of the guard classes, 58 to 67).
     fn world() -> (World, [Handle; 4]) {
         let mut f = Fixture::new();
         for (i, class) in [111, SLY, GUARD, BOSS].into_iter().enumerate() {
             f.top(class, 50 + i as i16, at(0.0, 0.0, 0.0));
         }
         let mut w = f.world(WorldInfo::default());
-        w.shared.sly3_derived.insert(GUARD, alloc::vec![GUARD, BOSS]);
+        w.shared.sly3_class_ranges.insert(GUARD, GUARD..BOSS + 1);
         let h: Vec<Handle> = w.handles().collect();
         w.player = Some(h[1]);
         (w, [h[0], h[1], h[2], h[3]])
@@ -261,17 +263,17 @@ mod tests {
     }
 
     #[test]
-    fn the_class_list_takes_derived_classes_and_zero_takes_all() {
+    fn the_class_list_takes_whole_ranges_and_zero_takes_all() {
         let (w, [prop, sly, guard, boss]) = world();
         let with = |classes: &[i16]| Stages { classes: classes.to_vec(), ..stages(1) };
         let takes = |s: &Stages, by| s.accepts(&w, prop, by, contact::STRIKE);
         let guards = with(&[GUARD]);
-        assert!(takes(&guards, guard) && takes(&guards, boss), "listed, and derived from a listed class");
+        assert!(takes(&guards, guard) && takes(&guards, boss), "listed, and in a listed class's range");
         assert!(!takes(&guards, sly), "unlisted");
         let bosses = with(&[BOSS]);
-        assert!(takes(&bosses, boss) && !takes(&bosses, guard), "not a listed class's base");
+        assert!(takes(&bosses, boss) && !takes(&bosses, guard), "a range starts at its own class");
         let any = with(&[0]);
-        assert!([sly, guard, boss].into_iter().all(|h| takes(&any, h)), "class 0 is every class's base");
+        assert!([sly, guard, boss].into_iter().all(|h| takes(&any, h)), "class 0 covers every class");
         assert!(!takes(&any, prop), "not the prop itself");
         assert!(takes(&stages(1), prop), "the sender is only checked against a list");
     }

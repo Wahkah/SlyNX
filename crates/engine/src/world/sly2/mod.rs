@@ -381,20 +381,16 @@ impl World {
     }
 }
 
-/// The Sly 2 classes with descendants and the end of each one's range (object-stream.md 3.1): class C covers
-/// C ≤ c < end. Every other class is a leaf and covers only itself.
-const CLASS_RANGES: [(i16, i16); 32] = [
+/// The Sly 2 classes whose test covers more than their own number and the end of each one's range
+/// (object-stream.md 3.1): a test for class C is true for C ≤ c < end. A test for any other class
+/// that the disc uses is exact.
+const CLASS_RANGES: [(i16, i16); 19] = [
     (0, 199),
-    (2, 134),
-    (3, 48),
     (6, 8),
-    (8, 10),
     (10, 15),
-    (18, 20),
     (22, 28),
     (24, 26),
     (30, 34),
-    (32, 34),
     (35, 38),
     (48, 109),
     (50, 79),
@@ -405,20 +401,12 @@ const CLASS_RANGES: [(i16, i16); 32] = [
     (71, 77),
     (79, 83),
     (80, 83),
-    (84, 86),
     (90, 96),
     (100, 103),
     (109, 111),
-    (126, 132),
-    (138, 145),
-    (148, 151),
-    (155, 199),
-    (157, 164),
-    (160, 164),
-    (166, 169),
 ];
 
-/// The Sly 2 class test (object-stream.md 3.1): whether class `class` is `of` or derived from it.
+/// The Sly 2 class test (object-stream.md 3.1): whether class `class` is in the range of class `of`.
 pub fn is_a(class: i16, of: i32) -> bool {
     let Ok(of) = i16::try_from(of) else { return false };
     let end = CLASS_RANGES.iter().find(|r| r.0 == of).map_or(of.saturating_add(1), |r| r.1);

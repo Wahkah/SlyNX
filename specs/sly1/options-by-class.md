@@ -38,7 +38,7 @@ Tags: [D] disc data, [R] reference behaviour to confirm, [I] inferred.
 Scripts reach some stream options that never appear in an option list on the disc [D]. Their encodings and meanings
 [R] (codes as in option-encodings.md):
 
-| Option | Class (and derived) | Code | Meaning | Live value |
+| Option | Applies to class | Code | Meaning | Live value |
 |---:|---|---|---|---|
 | 28 | 2 placed objects | `b` | frozen (read only) | yes |
 | 29 | 2 | `v` | local position; writing moves the object there | yes |
